@@ -127,16 +127,20 @@ window.__ModuleLoader__.load({
     let applyLocationFn = null;
     let pickDirectoryFn = null;
 
-    function loadPath() {
+    // Per-workspace manual override map: { [workspaceCwd]: chosenPath }.
+    // A single global "last path" is deliberately NOT used, so switching
+    // workspaces follows the new workspace instead of a stale path.
+    const LS_OVR = 'dsh-git-branch-spec.overrides';
+    function loadOverrides() {
       try {
-        return localStorage.getItem(LS_PATH) || '';
+        return JSON.parse(localStorage.getItem(LS_OVR) || '{}') || {};
       } catch {
-        return '';
+        return {};
       }
     }
-    function savePath(p) {
+    function saveOverrides(m) {
       try {
-        if (p) localStorage.setItem(LS_PATH, p);
+        localStorage.setItem(LS_OVR, JSON.stringify(m || {}));
       } catch {}
     }
 
@@ -312,7 +316,28 @@ window.__ModuleLoader__.load({
       return JSON.stringify(d, null, 2);
     }
 
-    function Panel() {
+    function Panel(props) {
+      // Current-workspace directory derived from the slot-provided session hooks.
+      // `useSessions(state => state)` gives { ids, byId } where each SessionSummary
+      // carries `cwd`; `usePanelInfo` may carry the active session id.
+      const useSessions = props && props.useSessions;
+      const usePanelInfo = props && props.usePanelInfo;
+      const sessionsState = typeof useSessions === 'function' ? useSessions((s) => s) : null;
+      const panelInfo = typeof usePanelInfo === 'function' ? usePanelInfo((i) => i) : null;
+      function deriveWorkspaceCwd() {
+        const byId = sessionsState && sessionsState.byId;
+        if (!byId) return null;
+        const activeId = panelInfo && (panelInfo.activeSessionId || panelInfo.sessionId);
+        if (activeId && byId[activeId] && byId[activeId].cwd) return byId[activeId].cwd;
+        const ids = (sessionsState && sessionsState.ids) || [];
+        for (const id of ids) {
+          if (byId[id] && byId[id].cwd) return byId[id].cwd;
+        }
+        return null;
+      }
+      const workspaceCwd = deriveWorkspaceCwd();
+      const [overrides, setOverrides] = React.useState(loadOverrides);
+
       const state = useStore();
       const [cwd, setCwd] = React.useState('');
       const [selected, setSelected] = React.useState(null);
@@ -346,41 +371,55 @@ window.__ModuleLoader__.load({
             const caps = await getJson('/capabilities');
             if (!cancelled && caps && caps.version) setVersion(caps.version);
           } catch {}
-          let p = loadPath();
-          if (!p) {
+          const ov = loadOverrides();
+          // Follow the current workspace; a manual override for THIS workspace wins.
+          let target = (workspaceCwd && ov[workspaceCwd]) || workspaceCwd || '';
+          if (!target) {
             try {
               const d = await getJson('/default');
               const dd = d && (d.data || d);
-              if (dd && dd.cwd) p = dd.cwd;
+              if (dd && dd.cwd) target = dd.cwd;
             } catch {}
           }
           if (cancelled) return;
-          if (p) {
-            setCwd(p);
-            savePath(p);
-            await detectAt(p);
-          } else {
-            await detectAt('');
-          }
+          setCwd(target);
+          await detectAt(target);
         })();
         return () => {
           cancelled = true;
         };
+        // Re-resolve whenever the current workspace (active session cwd) changes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, []);
+      }, [workspaceCwd]);
 
       async function chooseDirectory() {
         try {
           const p = pickDirectoryFn ? await pickDirectoryFn() : null;
           if (p) {
+            const key = workspaceCwd || '*';
+            const m = { ...loadOverrides(), [key]: p };
+            saveOverrides(m);
+            setOverrides(m);
             setCwd(p);
-            savePath(p);
             await detectAt(p);
           }
         } catch (e) {
           setResult({ ok: false, message: String((e && e.message) || e) });
         }
       }
+
+      async function followWorkspace() {
+        const m = { ...loadOverrides() };
+        if (workspaceCwd) delete m[workspaceCwd];
+        delete m['*'];
+        saveOverrides(m);
+        setOverrides(m);
+        setCwd(workspaceCwd || '');
+        await detectAt(workspaceCwd || '');
+      }
+
+      const overridePath = workspaceCwd ? overrides[workspaceCwd] : overrides['*'];
+      const followingWorkspace = !overridePath;
 
       const base = () => (cwd ? { cwd } : {});
       const sel = MODELS.find((m) => m.id === selected) || null;
@@ -470,9 +509,16 @@ window.__ModuleLoader__.load({
             }),
             h('button', { style: BTN, disabled: busy, onClick: chooseDirectory }, '选择目录'),
             h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => getJson('/detect', base()).then((r) => (savePath(cwd), r))) }, '检测'),
-            h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
+            h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检'),
+            overridePath
+              ? h('button', { style: BTN, disabled: busy, onClick: followWorkspace, title: '清除手动指定，跟随当前工作区' }, '跟随工作区')
+              : null
           ),
-          cwd ? h('div', { style: { ...SUB, marginTop: 4, wordBreak: 'break-all' } }, '当前路径：' + cwd) : null
+          h(
+            'div',
+            { style: { ...SUB, marginTop: 4, wordBreak: 'break-all' } },
+            '当前路径：' + (cwd || '（未选择）') + (workspaceCwd ? (followingWorkspace ? ' · 已跟随当前工作区' : ' · 手动指定（当前工作区）') : '')
+          )
         ),
 
         // ---- ② model selection (education-first) ----
@@ -600,11 +646,15 @@ window.__ModuleLoader__.load({
     }
 
     // Main-panel page: full-height scroll; Settings section: inline.
-    function PanelPage() {
-      return h('div', { style: { height: '100%', overflowY: 'auto', display: 'flex', justifyContent: 'center' } }, h('div', { style: { width: '100%' } }, h(Panel)));
+    function PanelPage(props) {
+      return h(
+        'div',
+        { style: { height: '100%', overflowY: 'auto', display: 'flex', justifyContent: 'center' } },
+        h('div', { style: { width: '100%' } }, h(Panel, props))
+      );
     }
-    function PanelSection() {
-      return h('div', null, h(Panel));
+    function PanelSection(props) {
+      return h('div', null, h(Panel, props));
     }
 
     // Sidebar icon (ownerProps: { size, active })
