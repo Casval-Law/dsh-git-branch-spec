@@ -1,44 +1,114 @@
-// Settings panel for dsh-git-branch-spec. Plain-JS React (no build step).
-// Entry can show in settings and/or sidebar (choice persisted in localStorage).
-// Talks only to /api/dsh-git-branch-spec via GET + query params.
+// dsh-git-branch-spec client entry.
+// Sidebar entry = `sidebar.panellist` icon + a `main` panel (DSH-native navigation),
+// NOT a footer button. Settings entry = `settings.section`. Styling follows the DSH
+// settings row language (see @michengai/dsh-archive-manager as reference); only
+// --dsw-alias-* tokens are used, no client packages are imported.
 window.__ModuleLoader__.load({
   id: 'dsh-git-branch-spec',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
     const API = '/api/dsh-git-branch-spec';
-    const LS_KEY = 'dsh-git-branch-spec.entryLocation';
+    const PANEL_ID = 'git-branch-spec';
+    const LS_LOC = 'dsh-git-branch-spec.entryLocation';
+    const LS_REPO = 'dsh-git-branch-spec.repo';
     const LOCATIONS = [
-      { id: 'both', label: '两边显示' },
-      { id: 'sidebar', label: '仅侧边栏' },
-      { id: 'settings', label: '仅设置' },
+      { value: 'both', label: '两边显示' },
+      { value: 'sidebar', label: '仅侧边栏' },
+      { value: 'settings', label: '仅设置' },
     ];
     const MODELS = [
-      { id: 'git-flow', label: 'git-flow', note: '推荐 · 本地可用' },
-      { id: 'github-flow', label: 'GitHub Flow', note: '本地可用' },
-      { id: 'gitlab-flow', label: 'GitLab Flow', note: '本地可用' },
-      { id: 'trunk-based', label: 'Trunk-based', note: '本地可用' },
+      { id: 'git-flow', label: 'git-flow' },
+      { id: 'github-flow', label: 'GitHub Flow' },
+      { id: 'gitlab-flow', label: 'GitLab Flow' },
+      { id: 'trunk-based', label: 'Trunk-based' },
     ];
     const TYPES = ['feature', 'release', 'hotfix', 'support'];
 
+    const STYLE_ID = 'dgbm-style';
+    const CSS = `
+.dgbm_page{box-sizing:border-box;height:100%;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:18px;padding:24px clamp(20px,4vw,44px) 40px;font:inherit;color:var(--dsw-alias-label-primary)}
+.dgbm_page>*{width:100%;max-width:820px;margin-left:auto;margin-right:auto}
+.dgbm_h2{font-size:15px;font-weight:600;line-height:22px;margin:0}
+.dgbm_sub{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);margin:2px 0 0}
+.dgbm_section{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:0.5px solid var(--dsw-alias-border-l1)}
+.dgbm_section:first-of-type{border-top:none;padding-top:0}
+.dgbm_title{font-size:13px;font-weight:600;line-height:20px;color:var(--dsw-alias-label-primary)}
+.dgbm_desc{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.dgbm_row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dgbm_label_box{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dgbm_input,.dgbm_select{box-sizing:border-box;height:28px;padding:0 8px;border-radius:6px;border:0.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;outline:none;min-width:180px}
+.dgbm_input:focus,.dgbm_select:focus{border-color:var(--dsw-alias-brand-primary)}
+.dgbm_btn{box-sizing:border-box;height:28px;padding:0 12px;border-radius:6px;border:0.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;cursor:pointer}
+.dgbm_btn:hover{background:var(--dsw-alias-bg-layer-1)}
+.dgbm_btn:disabled{opacity:.5;cursor:default}
+.dgbm_btn_primary{box-sizing:border-box;height:28px;padding:0 14px;border-radius:6px;border:0.5px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-base);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.dgbm_btn_primary:disabled{opacity:.5;cursor:default}
+.dgbm_seg{display:inline-flex;border:0.5px solid var(--dsw-alias-border-l2);border-radius:7px;overflow:hidden}
+.dgbm_seg_btn{height:26px;padding:0 12px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
+.dgbm_seg_btn+.dgbm_seg_btn{border-left:0.5px solid var(--dsw-alias-border-l2)}
+.dgbm_seg_on{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:500}
+.dgbm_result{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:12px;line-height:18px;padding:10px 12px;border-radius:6px;background:var(--dsw-alias-bg-layer-1);border:0.5px solid var(--dsw-alias-border-l1);max-height:260px;overflow:auto}
+.dgbm_ok{color:var(--dsw-alias-state-success-primary)}
+.dgbm_err{color:var(--dsw-alias-state-error-primary)}
+`;
+    function ensureStyle() {
+      if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+      if (document.getElementById(STYLE_ID) !== null) return;
+      if (typeof document.createElement !== 'function') return;
+      const style = document.createElement('style');
+      style.id = STYLE_ID;
+      style.textContent = CSS;
+      (document.head ?? document.documentElement)?.appendChild?.(style);
+    }
+
     function loadLocation() {
       try {
-        const v = localStorage.getItem(LS_KEY);
-        return LOCATIONS.some((l) => l.id === v) ? v : 'both';
+        const v = localStorage.getItem(LS_LOC);
+        return LOCATIONS.some((l) => l.value === v) ? v : 'both';
       } catch {
         return 'both';
       }
     }
     function saveLocation(v) {
       try {
-        localStorage.setItem(LS_KEY, v);
+        localStorage.setItem(LS_LOC, v);
+      } catch {}
+    }
+    function loadRepo() {
+      try {
+        return localStorage.getItem(LS_REPO) || '';
       } catch {
-        /* ignore */
+        return '';
       }
     }
+    function saveRepo(v) {
+      try {
+        if (v) localStorage.setItem(LS_REPO, v);
+      } catch {}
+    }
 
-    // Shared UI state across the settings page, the sidebar button and the overlay.
-    const store = { location: loadLocation(), overlayOpen: false, listeners: new Set() };
+    async function getJson(sub, params) {
+      const qs = new URLSearchParams();
+      Object.entries(params || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+      });
+      const r = await fetch(API + sub + (qs.toString() ? '?' + qs.toString() : ''));
+      return r.json();
+    }
+
+    // Client context (set in apply) for native directory picker.
+    let uiCtx = null;
+    async function pickDirectory() {
+      try {
+        const ui = uiCtx && typeof uiCtx.get === 'function' ? uiCtx.get('uiWorkspace') : null;
+        if (ui && typeof ui.pickDirectory === 'function') return await ui.pickDirectory();
+      } catch {}
+      return null;
+    }
+
+    // Shared location state across main panel + settings page.
+    const store = { location: loadLocation(), listeners: new Set() };
     function setStore(patch) {
       Object.assign(store, patch);
       for (const fn of store.listeners) fn();
@@ -52,70 +122,41 @@ window.__ModuleLoader__.load({
       }, []);
       return store;
     }
-    // Set by apply() so the radio group can re-register slots immediately.
     let applyLocationFn = null;
 
-    async function getJson(sub, params) {
-      const qs = new URLSearchParams();
-      Object.entries(params || {}).forEach(([k, v]) => {
-        if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
-      });
-      const r = await fetch(API + sub + (qs.toString() ? '?' + qs.toString() : ''));
-      return r.json();
+    function BranchIcon(props) {
+      const size = props && typeof props.size === 'number' ? props.size : 16;
+      const active = !!(props && props.active);
+      const color = active ? 'var(--dsw-alias-brand-primary)' : 'currentColor';
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 16 16', 'aria-hidden': true, style: { display: 'block', color } },
+        h('circle', { cx: 4, cy: 3.5, r: 1.9, fill: 'currentColor' }),
+        h('circle', { cx: 4, cy: 12.5, r: 1.9, fill: 'currentColor' }),
+        h('circle', { cx: 12, cy: 8, r: 1.9, fill: 'currentColor' }),
+        h('path', { d: 'M4 5.4V10.6', stroke: 'currentColor', strokeWidth: 1.6, fill: 'none', strokeLinecap: 'round' }),
+        h('path', { d: 'M4 6C4 8.4 12 6.4 12 8', stroke: 'currentColor', strokeWidth: 1.5, fill: 'none', strokeLinecap: 'round' })
+      );
     }
 
-    const S = {
-      card: {
-        border: '1px solid var(--dsw-alias-border-l1)',
-        borderRadius: 8,
-        padding: 12,
-        marginBottom: 12,
-        background: 'var(--dsw-alias-bg-layer-1)',
-      },
-      row: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 },
-      input: {
-        padding: '6px 8px',
-        borderRadius: 6,
-        border: '1px solid var(--dsw-alias-border-l2)',
-        background: 'var(--dsw-alias-bg-layer-2)',
-        color: 'var(--dsw-alias-label-primary)',
-        minWidth: 200,
-      },
-      btn: {
-        padding: '6px 12px',
-        borderRadius: 6,
-        border: '1px solid var(--dsw-alias-border-l2)',
-        background: 'var(--dsw-alias-bg-layer-2)',
-        color: 'var(--dsw-alias-label-primary)',
-        cursor: 'pointer',
-      },
-      primary: {
-        padding: '8px 14px',
-        borderRadius: 6,
-        border: '1px solid var(--dsw-alias-brand-primary)',
-        background: 'var(--dsw-alias-brand-primary)',
-        color: 'var(--dsw-alias-bg-base)',
-        cursor: 'pointer',
-        fontWeight: 600,
-      },
-      h3: { fontSize: 14, fontWeight: 600, margin: '0 0 8px', color: 'var(--dsw-alias-label-primary)' },
-      muted: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' },
-      pre: {
-        margin: '8px 0 0',
-        padding: 8,
-        borderRadius: 6,
-        background: 'var(--dsw-alias-bg-layer-2)',
-        whiteSpace: 'pre-wrap',
-        wordBreak: 'break-word',
-        fontSize: 12,
-        maxHeight: 280,
-        overflow: 'auto',
-      },
-    };
+    function Segmented(props) {
+      const { value, onChange, options, disabled } = props;
+      return h(
+        'div',
+        { className: 'dgbm_seg', role: 'group', 'aria-label': '入口展示位置' },
+        options.map((o) =>
+          h(
+            'button',
+            { key: o.value, type: 'button', disabled, className: 'dgbm_seg_btn' + (value === o.value ? ' dgbm_seg_on' : ''), onClick: () => onChange(o.value) },
+            o.label
+          )
+        )
+      );
+    }
 
     function summarize(status) {
       if (!status) return null;
-      if (status.ok === false) return [status.error || status.message || '操作失败'];
+      if (status.ok === false) return status.error || status.message || '操作失败';
       const d = status.data || status;
       if (d && typeof d === 'object' && 'repo' in d) {
         return [
@@ -123,47 +164,63 @@ window.__ModuleLoader__.load({
           `当前分支：${d.currentBranch ?? '（无）'}`,
           `git-flow 已初始化：${d.gitflow ? '是' : '否'}`,
           `本地分支：${(d.localBranches || []).join(', ') || '（无）'}`,
-        ];
+        ].join('\n');
       }
-      if (d && d.created) return [`已创建分支：${d.created}`, `起点：${d.startPoint || '（默认）'}`];
-      if (d && d.initialized) return [`已应用分支模型，分支类型：${(d.branches || []).length} 个`, (d.branches || []).join(', ')];
-      if (d && 'violations' in d) return [`体检完成：${d.branchCount ?? '?'} 个分支，${(d.violations || []).length} 处违规`, ...(d.violations || []).map((v) => `• ${v.branch}：${v.reason}`)];
-      return [JSON.stringify(d, null, 2)];
+      if (d && d.created) return `已创建分支：${d.created}\n起点：${d.startPoint || '（默认）'}`;
+      if (d && d.initialized) return `已应用分支模型（${(d.branches || []).length} 个分支类型）\n${(d.branches || []).join(', ')}`;
+      if (d && 'violations' in d) return `体检完成：${d.branchCount ?? '?'} 个分支，${(d.violations || []).length} 处违规\n${(d.violations || []).map((v) => `• ${v.branch}：${v.reason}`).join('\n')}`;
+      return JSON.stringify(d, null, 2);
     }
 
-    function Panel({ inOverlay }) {
+    function Panel() {
       const state = useStore();
-      const [cwd, setCwd] = React.useState('');
+      const [cwd, setCwd] = React.useState(loadRepo());
       const [status, setStatus] = React.useState(null);
       const [busy, setBusy] = React.useState(false);
       const [type, setType] = React.useState('feature');
       const [name, setName] = React.useState('');
-      const [capabilities, setCapabilities] = React.useState(null);
 
       async function guarded(fn) {
         setBusy(true);
         try {
           const out = await fn();
-          setStatus(out && out.ok === false ? out : out);
+          setStatus(out);
           return out;
         } catch (e) {
-          setStatus({ ok: false, error: String((e && e.message) || e) });
-          return { ok: false, error: String((e && e.message) || e) };
+          const err = { ok: false, error: String((e && e.message) || e) };
+          setStatus(err);
+          return err;
         } finally {
           setBusy(false);
         }
       }
-
+      function applyPath(p) {
+        if (!p) return;
+        setCwd(p);
+        saveRepo(p);
+        guarded(() => getJson('/detect', { cwd: p }));
+      }
+      async function chooseDir() {
+        const p = await pickDirectory();
+        if (p) applyPath(p);
+      }
       React.useEffect(() => {
         let cancelled = false;
         (async () => {
-          try {
-            const caps = await getJson('/capabilities');
-            if (!cancelled) setCapabilities(caps && (caps.data || caps));
-          } catch {
-            /* ignore */
+          let path = loadRepo();
+          if (!path) {
+            try {
+              const def = await getJson('/default');
+              const d = def && (def.data || def);
+              if (d && d.cwd) path = d.cwd;
+            } catch {}
           }
-          if (!cancelled) await guarded(() => getJson('/detect', {}));
+          if (cancelled) return;
+          if (path) {
+            setCwd(path);
+            saveRepo(path);
+            await guarded(() => getJson('/detect', { cwd: path }));
+          }
         })();
         return () => {
           cancelled = true;
@@ -172,224 +229,123 @@ window.__ModuleLoader__.load({
       }, []);
 
       const base = () => (cwd ? { cwd } : {});
-      const lines = summarize(status);
-      const statusColor =
-        status && status.ok === false
-          ? 'var(--dsw-alias-state-error-primary)'
-          : 'var(--dsw-alias-label-primary)';
+      const text = summarize(status);
+      const cls = status && status.ok === false ? 'dgbm_result dgbm_err' : 'dgbm_result' + (status ? ' dgbm_ok' : '');
 
       return h(
         'div',
-        { style: { maxWidth: 720, color: 'var(--dsw-alias-label-primary)' } },
-        h('h2', { style: { fontSize: 16, margin: '0 0 4px' } }, 'Git 分支规范'),
-        h('p', { style: { ...S.muted, margin: '0 0 10px' } }, '三步：① 选仓库 → ② 选模型或一键推荐 → ③ 开分支 / 体检。'),
+        { className: 'dgbm_page' },
+        h('div', null, h('h2', { className: 'dgbm_h2' }, 'Git 分支规范'), h('div', { className: 'dgbm_sub' }, '三步：① 选仓库 → ② 选模型或一键推荐 → ③ 开分支 / 体检。')),
         h(
-          'div',
-          { style: S.card },
-          h('div', { style: S.h3 }, '① 仓库'),
+          'section',
+          { className: 'dgbm_section' },
+          h('div', { className: 'dgbm_title' }, '① 仓库'),
           h(
             'div',
-            { style: S.row },
-            h('input', {
-              style: { ...S.input, flex: 1 },
-              placeholder: '仓库路径（默认使用应用默认工作目录）',
-              value: cwd,
-              onChange: (e) => setCwd(e.target.value),
-            }),
-            h('button', { style: S.btn, disabled: busy, onClick: () => guarded(() => getJson('/detect', base())) }, '检测'),
-            h('button', { style: S.btn, disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
+            { className: 'dgbm_row' },
+            h('input', { className: 'dgbm_input', style: { flex: 1 }, placeholder: '仓库路径', value: cwd, onChange: (e) => setCwd(e.target.value) }),
+            h('button', { className: 'dgbm_btn', onClick: chooseDir }, '选择目录'),
+            h('button', { className: 'dgbm_btn', disabled: busy, onClick: () => guarded(() => getJson('/detect', base())) }, '检测'),
+            h('button', { className: 'dgbm_btn', disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
+          ),
+          cwd ? h('div', { className: 'dgbm_desc' }, '当前路径：' + cwd) : h('div', { className: 'dgbm_desc' }, '未选择仓库，可点「选择目录」。')
+        ),
+        h(
+          'section',
+          { className: 'dgbm_section' },
+          h('div', { className: 'dgbm_title' }, '② 选择分支模型'),
+          h(
+            'div',
+            { className: 'dgbm_row' },
+            h('button', { className: 'dgbm_btn_primary', disabled: busy, onClick: () => guarded(async () => { const o = await getJson('/select', { ...base(), model: 'git-flow' }); await getJson('/detect', base()); return o; }) }, '一键初始化推荐模型（git-flow）')
+          ),
+          h(
+            'div',
+            { className: 'dgbm_row' },
+            MODELS.map((m) => h('button', { key: m.id, className: 'dgbm_btn', disabled: busy, onClick: () => guarded(() => getJson('/select', { ...base(), model: m.id })) }, '应用 ' + m.label))
+          ),
+          h('div', { className: 'dgbm_desc' }, 'GitHub/GitLab/trunk-based 本地命令已移植（无需外部 CLI）；forge/PR 不在范围。git-town 命令经助手工具执行。')
+        ),
+        h(
+          'section',
+          { className: 'dgbm_section' },
+          h('div', { className: 'dgbm_title' }, '③ 开分支'),
+          h(
+            'div',
+            { className: 'dgbm_row' },
+            h('select', { className: 'dgbm_select', style: { minWidth: 120 }, value: type, onChange: (e) => setType(e.target.value) }, TYPES.map((t) => h('option', { key: t, value: t }, t))),
+            h('input', { className: 'dgbm_input', placeholder: '分支名，如 login', value: name, onChange: (e) => setName(e.target.value) }),
+            h('button', { className: 'dgbm_btn', disabled: busy || !name, onClick: () => guarded(() => getJson('/run', { ...base(), engine: 'gitflow', command: type + '.start', type, name })) }, busy ? '处理中…' : '开始')
+          ),
+          h('div', { className: 'dgbm_desc' }, '需要独立工作树时，让助手调用 git_branch_model 工具。')
+        ),
+        h(
+          'section',
+          { className: 'dgbm_section' },
+          h(
+            'div',
+            { className: 'dgbm_row', style: { justifyContent: 'space-between' } },
+            h('div', { className: 'dgbm_label_box' }, h('span', { className: 'dgbm_title' }, '入口展示位置'), h('span', { className: 'dgbm_desc' }, '至少保留一处入口（单选）。')),
+            h(Segmented, {
+              value: state.location,
+              options: LOCATIONS,
+              onChange: (v) => {
+                saveLocation(v);
+                setStore({ location: v });
+                if (applyLocationFn) applyLocationFn(v);
+              },
+            })
           )
         ),
-        h(
-          'div',
-          { style: S.card },
-          h('div', { style: S.h3 }, '② 选择分支模型'),
-          h(
-            'div',
-            { style: S.row, marginBottom: 4 },
-            h(
-              'button',
-              {
-                style: S.primary,
-                disabled: busy,
-                onClick: () =>
-                  guarded(async () => {
-                    const out = await getJson('/select', { ...base(), model: 'git-flow' });
-                    await getJson('/detect', base());
-                    return out;
-                  }),
-              },
-              '一键初始化推荐模型（git-flow）'
-            )
-          ),
-          h(
-            'div',
-            { style: S.row },
-            MODELS.map((m) =>
-              h(
-                'button',
-                { key: m.id, style: S.btn, disabled: busy, title: m.note, onClick: () => guarded(() => getJson('/select', { ...base(), model: m.id })) },
-                '应用 ' + m.label
-              )
-            )
-          ),
-          h('p', { style: { ...S.muted, margin: '6px 0 0' } }, 'GitHub/GitLab/trunk-based 的本地命令已移植（无需外部 CLI）；forge/PR 相关不在范围内。面板「开分支」目前走 git-flow，git-town 命令可用助手工具执行。')
-        ),
-        h(
-          'div',
-          { style: S.card },
-          h('div', { style: S.h3 }, '③ 开分支'),
-          h(
-            'div',
-            { style: S.row },
-            h('select', { style: S.input, value: type, onChange: (e) => setType(e.target.value) }, TYPES.map((t) => h('option', { key: t, value: t }, t))),
-            h('input', { style: S.input, placeholder: '分支名，如 login', value: name, onChange: (e) => setName(e.target.value) }),
-            h(
-              'button',
-              { style: S.btn, disabled: busy || !name, onClick: () => guarded(() => getJson('/run', { ...base(), engine: 'gitflow', command: type + '.start', type, name })) },
-              busy ? '处理中…' : '开始'
-            )
-          ),
-          h('p', { style: { ...S.muted, margin: '6px 0 0' } }, '需要独立工作树时，让助手调用 git_branch_model 工具。')
-        ),
-        h(
-          'div',
-          { style: S.card },
-          h('div', { style: S.h3 }, '入口展示位置'),
-          h(
-            'div',
-            { style: S.row, marginBottom: 0 },
-            LOCATIONS.map((l) =>
-              h(
-                'label',
-                { key: l.id, style: { display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, marginRight: 12 } },
-                h('input', {
-                  type: 'radio',
-                  name: 'entry-location',
-                  checked: state.location === l.id,
-                  onChange: () => {
-                    saveLocation(l.id);
-                    setStore({ location: l.id });
-                    if (applyLocationFn) applyLocationFn(l.id);
-                  },
-                }),
-                l.label
-              )
-            )
-          ),
-          h('p', { style: { ...S.muted, margin: '6px 0 0' } }, '至少保留一处入口（单选）。')
-        ),
-        lines
-          ? h('pre', { style: { ...S.pre, color: statusColor } }, lines.join('\n'))
-          : h('p', { style: S.muted }, busy ? '检测中…' : '尚无操作结果。')
-      );
-    }
-
-    function SidebarButton() {
-      const state = useStore();
-      return h(
-        'button',
-        {
-          style: S.btn,
-          title: 'Git 分支规范',
-          onClick: () => setStore({ overlayOpen: !state.overlayOpen }),
-        },
-        'Git 分支规范'
-      );
-    }
-
-    function OverlayModal() {
-      const state = useStore();
-      React.useEffect(() => {
-        if (!state.overlayOpen) return undefined;
-        const onKey = (e) => {
-          if (e.key === 'Escape') setStore({ overlayOpen: false });
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-      }, [state.overlayOpen]);
-      if (!state.overlayOpen) return null;
-      return h(
-        'div',
-        {
-          role: 'dialog',
-          'aria-modal': 'true',
-          'aria-label': 'Git 分支规范',
-          style: {
-            position: 'fixed',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            background: 'rgba(0,0,0,0.35)',
-            pointerEvents: 'auto',
-            zIndex: 1000,
-          },
-          onClick: (e) => {
-            if (e.target === e.currentTarget) setStore({ overlayOpen: false });
-          },
-        },
-        h(
-          'div',
-          {
-            style: {
-              maxWidth: 760,
-              width: '92%',
-              maxHeight: '88vh',
-              overflow: 'auto',
-              padding: 16,
-              borderRadius: 10,
-              background: 'var(--dsw-alias-bg-overlay)',
-              border: '1px solid var(--dsw-alias-border-l2)',
-            },
-          },
-          h(
-            'div',
-            { style: { display: 'flex', justifyContent: 'flex-end', marginBottom: 4 } },
-            h('button', { style: S.btn, onClick: () => setStore({ overlayOpen: false }) }, '关闭')
-          ),
-          h(Panel, { inOverlay: true })
-        )
+        text ? h('div', { className: cls }, text) : h('div', { className: 'dgbm_desc' }, busy ? '检测中…' : '尚无操作结果。')
       );
     }
 
     return {
       inject: ['slots'],
       apply(ctx) {
-        const locDisposers = [];
-        function clearLoc() {
-          while (locDisposers.length) {
-            const d = locDisposers.pop();
+        uiCtx = ctx;
+        ensureStyle();
+        const disposers = [];
+        function clearAll() {
+          while (disposers.length) {
+            const d = disposers.pop();
             try {
               if (typeof d === 'function') d();
-            } catch {
-              /* ignore */
-            }
+            } catch {}
           }
         }
-        function applyLocation(loc) {
-          clearLoc();
-          if (loc === 'both' || loc === 'settings') {
-            locDisposers.push(
+        function mountFor(loc) {
+          clearAll();
+          const sidebar = loc === 'both' || loc === 'sidebar';
+          const settings = loc === 'both' || loc === 'settings';
+          if (sidebar) {
+            disposers.push(
+              ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, Panel))
+            );
+            disposers.push(
+              ctx.slots.inject('sidebar.panellist', () =>
+                ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 6, label: () => 'Git 分支规范' }, (op) => h(BranchIcon, op))
+              )
+            );
+          } else {
+            try {
+              const layout = typeof ctx.get === 'function' ? ctx.get('layout') : null;
+              if (layout && layout.panelInfo && typeof layout.selectPanel === 'function' && typeof layout.panelInfo.getSnapshot === 'function' && layout.panelInfo.getSnapshot().activePanelId === PANEL_ID) {
+                layout.selectPanel(null);
+              }
+            } catch {}
+          }
+          if (settings) {
+            disposers.push(
               ctx.slots.inject('settings.section', () =>
-                ctx.slots.register({ name: 'settings.section', id: 'git-branch-spec', order: 50, label: 'Git 分支规范' }, Panel)
-              )
-            );
-          }
-          if (loc === 'both' || loc === 'sidebar') {
-            locDisposers.push(
-              ctx.slots.inject('sidebar.footer.action', () =>
-                ctx.slots.register({ name: 'sidebar.footer.action', id: 'git-branch-spec', order: 10, label: 'Git 分支规范' }, SidebarButton)
+                ctx.slots.register({ name: 'settings.section', id: PANEL_ID, order: 50, label: 'Git 分支规范' }, Panel)
               )
             );
           }
         }
-        applyLocationFn = applyLocation;
-        applyLocation(store.location);
-        // Overlay modal is always registered; it renders only while open.
-        ctx.slots.inject('shell.overlay', () =>
-          ctx.slots.register({ name: 'shell.overlay', id: 'dsh-git-branch-spec.overlay', order: 60, label: 'Git 分支规范' }, OverlayModal)
-        );
+        applyLocationFn = mountFor;
+        mountFor(store.location);
       },
     };
   },

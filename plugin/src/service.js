@@ -22,6 +22,32 @@ export function createService({ client, ctx, defaultCwd }) {
     return client.call('capabilities', {});
   }
 
+  // Best-guess current repository path: probe registered workspaces (and the
+  // default directory) and return the first that is a git repo.
+  async function defaultRepo() {
+    const candidates = [];
+    try {
+      const reg = ctx.get('workspaceRegistry');
+      if (reg && typeof reg.list === 'function') {
+        for (const w of reg.list() || []) {
+          const p = w && (w.path || w.directory);
+          if (p) candidates.push(p);
+        }
+      }
+    } catch {}
+    if (defaultCwd) candidates.push(defaultCwd);
+    const seen = new Set();
+    for (const c of candidates) {
+      if (seen.has(c)) continue;
+      seen.add(c);
+      try {
+        const d = await client.call('detect', { cwd: c });
+        if (d && d.repo) return { cwd: c, repo: true, currentBranch: d.currentBranch };
+      } catch {}
+    }
+    return { cwd: candidates[0] || defaultCwd || '', repo: false };
+  }
+
   function audit(cwd) {
     return client.call('audit', { cwd });
   }
@@ -66,5 +92,5 @@ export function createService({ client, ctx, defaultCwd }) {
     return { ok: true, message: null, data: { worktree: created } };
   }
 
-  return { client, ctx, defaultCwd, cwdFor, detect, capabilities, audit, select, run };
+  return { client, ctx, defaultCwd, cwdFor, detect, capabilities, defaultRepo, audit, select, run };
 }

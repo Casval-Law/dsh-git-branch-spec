@@ -17,6 +17,7 @@ export function registerRoutes(ctx, service) {
     const cwd = q.get('cwd') || service.defaultCwd;
     try {
       if (sub === '/capabilities') return jsonResponse(await service.capabilities());
+      if (sub === '/default') return jsonResponse(await service.defaultRepo());
       if (sub === '/detect') return jsonResponse(await service.detect(cwd));
       if (sub === '/audit') return jsonResponse(await service.audit(cwd));
       if (sub === '/select')
