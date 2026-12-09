@@ -112,9 +112,11 @@ fn dispatch_gitflow(cwd: &Path, command: &str, params: &Value) -> Outcome {
     }
 }
 
-fn handle(req: Request, cwd: &Path) -> Response {
+fn handle(req: Request, default_cwd: &Path) -> Response {
     let id = req.id.clone();
     let p = &req.params;
+    let cwd_owned = p.get("cwd").and_then(|v| v.as_str()).map(PathBuf::from);
+    let cwd = cwd_owned.as_deref().unwrap_or(default_cwd);
     match req.method.as_str() {
         "version" => Response::result(
             id,

@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-git-flow-manage
+      name: '@local/dsh-git-flow-manage'
