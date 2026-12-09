@@ -11,9 +11,9 @@ export function registerTool(ctx, service) {
       properties: {
         action: {
           type: 'string',
-          enum: ['detect', 'select', 'audit', 'run'],
+          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch'],
           description:
-            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command.',
+            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide which branch the pending changes should live on (create/switch as needed, or ask the user when unsure).',
         },
         model: {
           type: 'string',
@@ -35,6 +35,10 @@ export function registerTool(ctx, service) {
           description: 'Branch type (feature/release/hotfix/support) for a git-flow start with worktree.',
         },
         name: { type: 'string', description: 'Short branch name for start/finish.' },
+        intent: {
+          type: 'string',
+          description: 'Short description of the pending work, for action=ensure-branch (helps pick the target branch).',
+        },
         base: { type: 'string', description: 'Optional start point override for a start.' },
         args: {
           type: 'array',
@@ -78,6 +82,8 @@ export function registerTool(ctx, service) {
             exec.agent,
             args.type
           );
+        case 'ensure-branch':
+          return service.ensureBranch(cwd, { type: args.type, name: args.name, intent: args.intent });
         default:
           throw new Error('unknown action: ' + args.action);
       }

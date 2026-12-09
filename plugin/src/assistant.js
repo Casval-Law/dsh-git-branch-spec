@@ -23,8 +23,9 @@ export const BRANCH_MODEL_SKILL = {
     '',
     '## 维护流程',
     '1. 打开面板/小窗时插件自动 reconcile：缺记录则按现有引擎配置采纳；配置漂移则按记录修复；补建缺失的必需长期分支；并审计分支命名。',
-    '2. 通过插件入口（面板「开分支」或 `git_branch_model` 工具）开/收分支时，按上述模型的起点与合流目标执行。',
+    '2. 通过插件入口（面板「手动新建分支」或 `git_branch_model` 工具）开/收分支时，按上述模型的起点与合流目标执行。',
     '3. 记录文件只存本地（被 `.git/info/exclude` 排除），不入库；换机器首次打开会依现有配置采纳。`trunk-based` 与 `github-flow` 的引擎配置相同，需依赖本记录区分。',
+    '4. 应用模型后自动管理：在改动代码或提交前，先调用 `git_branch_model` 的 `action=ensure-branch` 判断改动应落在哪条分支；若返回 `needInput`（无模型 / 缺分支名 / detached 等），先用提问工具向用户确认，再执行。手动新建分支只是覆盖手段。',
     '',
     '## 自动化脚本（插件 `scripts/`）',
     '- `node scripts/branch-model.mjs status`：查看当前仓库模型记录与生效模型。',
@@ -54,4 +55,4 @@ export const SETUP_SKILL = {
 };
 
 export const PROMPT_SECTION_TEXT =
-  '【Git 分支规范】若当前仓库存在 `.dsh/config/branch-model.json`，开分支/合并前先读取它，并按其 model、longLived、topicBranches（前缀/起点/合流目标）与 naming 规则执行。详细流程见 `git-branch-spec` skill。';
+  '【Git 分支规范】若当前仓库存在 `.dsh/config/branch-model.json`，开分支/合并前先读取它，并按其 model、longLived、topicBranches（前缀/起点/合流目标）与 naming 规则执行；改代码/提交前先用 `git_branch_model` action=ensure-branch 判断落点，拿不准先问用户。详细流程见 `git-branch-spec` skill。';

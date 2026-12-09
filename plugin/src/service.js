@@ -127,6 +127,11 @@ async function mainRef(cwd) {
   return 'main';
 }
 
+async function isDirty(cwd) {
+  const r = await git(cwd, ['status', '--porcelain']);
+  return r.ok && r.stdout.trim().length > 0;
+}
+
 async function ensureLongLived(cwd, model) {
   const want = model === 'git-flow' ? ['develop'] : model === 'gitlab-flow' ? ['staging', 'production'] : [];
   const created = [];
@@ -238,6 +243,52 @@ export function createService({ client, ctx, defaultCwd }) {
       return client.call('run', { engine: 'gitflow', command: t + '.start', name: n, cwd });
     }
     return client.call('run', { engine: 'gittown', command: 'hack', args: [n], cwd });
+  }
+
+  // Decide which branch the pending changes should live on. Returns a keep /
+  // create decision, or needInput so the agent can ask the user before acting.
+  async function ensureBranch(cwd, opts = {}) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const st = await modelStatus(cwd);
+    const model = st.data && st.data.effectiveModel;
+    if (!model) return { ok: true, data: { needInput: true, reason: 'no-model', models: MODELS } };
+    const dd = await detect(cwd);
+    if (!dd || !dd.repo) return { ok: true, data: { needInput: true, reason: 'not-repo' } };
+    const current = dd.currentBranch || '';
+    if (!current) return { ok: true, data: { needInput: true, reason: 'detached', model } };
+    const rules = rulesFor(model);
+    const longLived = rules.longLived || [];
+    const onLong = longLived.includes(current);
+    let onTopic;
+    if (model === 'git-flow') {
+      const prefixes = (rules.topicBranches || []).map((b) => b.prefix).filter(Boolean);
+      onTopic = prefixes.some((p) => current.startsWith(p));
+    } else {
+      onTopic = !onLong;
+    }
+    if (onTopic) return { ok: true, data: { action: 'keep', branch: current, model } };
+    const dirty = await isDirty(cwd);
+    if (!dirty && !opts.intent) {
+      return { ok: true, data: { action: 'keep', branch: current, model, reason: 'clean' } };
+    }
+    const name = (opts.name || '').trim();
+    if (!name) {
+      return {
+        ok: true,
+        data: {
+          needInput: true,
+          reason: 'need-branch-name',
+          model,
+          current,
+          suggestedType: model === 'git-flow' ? opts.type || 'feature' : null,
+        },
+      };
+    }
+    const type = model === 'git-flow' ? opts.type || 'feature' : null;
+    const created = await createBranch(cwd, model, type, name);
+    if (created && created.ok === false) return created;
+    const branch = (created && created.data && (created.data.created || created.data.branch)) || name;
+    return { ok: true, data: { action: 'create', branch, model } };
   }
 
   // Current model state: the plugin record is authoritative; a detect heuristic
@@ -387,5 +438,6 @@ export function createService({ client, ctx, defaultCwd }) {
     applyModel,
     reconcile,
     createBranch,
+    ensureBranch,
   };
 }

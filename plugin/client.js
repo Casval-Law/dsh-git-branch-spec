@@ -601,7 +601,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: CARD },
-          h('div', { style: H_TITLE }, '① 仓库'),
+          h('div', { style: H_TITLE }, '① 选择仓库'),
           h(
             'div',
             { style: ROW },
@@ -703,7 +703,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: CARD },
-          h('div', { style: H_TITLE }, '③ 开分支'),
+          h('div', { style: H_TITLE }, '③ 手动新建分支'),
           h(
             'div',
             { style: ROW },
@@ -1074,6 +1074,19 @@ window.__ModuleLoader__.load({
       const grid = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, margin: '8px 0' };
       const modelBtn = (m) => {
         const sel = selectedModel === m.id;
+        const applied = appliedModel === m.id;
+        const style = applied
+          ? { ...BTN_PRIMARY, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }
+          : {
+              ...BTN,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4,
+              border: '1px solid ' + (sel ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)'),
+              background: sel ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
+              fontWeight: sel ? 600 : 400,
+            };
         return h(
           'button',
           {
@@ -1085,19 +1098,10 @@ window.__ModuleLoader__.load({
               setConfirming(false);
               setMsg('');
             },
-            style: {
-              ...BTN,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4,
-              border: '1px solid ' + (sel ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)'),
-              background: sel ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
-              fontWeight: sel ? 600 : 400,
-            },
+            style,
           },
           m.label,
-          m.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null
+          !applied && m.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null
         );
       };
 
@@ -1129,9 +1133,14 @@ window.__ModuleLoader__.load({
         { className: 'gbs-root gbs-popover', ref: boxRef, style: posStyle },
         h(
           'div',
-          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 } },
+          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 8 } },
           h('span', { style: { fontSize: 13, fontWeight: 700 } }, 'Git 分支规范'),
-          h('button', { type: 'button', onClick: () => setPopover(false), style: { ...BTN, padding: '2px 8px' }, title: '关闭' }, '\u00d7')
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+            h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => { setPopover(false); if (openFullPanelFn) openFullPanelFn(); } }, '打开完整面板'),
+            h('button', { type: 'button', onClick: () => setPopover(false), style: { ...BTN, padding: '2px 8px' }, title: '关闭' }, '\u00d7')
+          )
         ),
         h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 8, wordBreak: 'break-all' } }, cwd || '（无工作区）'),
         h('div', { style: row }, h('span', { style: lab }, '状态'), h('span', { style: val }, busy && !confirming ? '处理中…' : statusText)),
@@ -1145,13 +1154,12 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
-                h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => { setPopover(false); if (openFullPanelFn) openFullPanelFn(); } }, '打开完整面板'),
                 h('button', { type: 'button', className: 'gbs-primary', style: applyStyle, disabled: applyDisabled, onClick: onApplyClick }, '应用')
               ),
               h(
                 'div',
                 { style: { marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
-                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, '开分支'),
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, '手动新建分支'),
                 appliedModel
                   ? h(
                       'div',
@@ -1181,7 +1189,7 @@ window.__ModuleLoader__.load({
                         branchBusy ? '处理中…' : '开始'
                       )
                     )
-                  : h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '先应用模型后可在小窗开分支。'),
+                  : h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '先应用模型后可在小窗手动新建分支。'),
                 branchMsg
                   ? h('div', { style: { marginTop: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, branchMsg)
                   : null
