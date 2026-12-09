@@ -159,7 +159,7 @@ window.__ModuleLoader__.load({
       fontFamily: 'inherit',
     };
     const H_TITLE = { fontSize: 15, fontWeight: 700, margin: '0 0 12px', color: 'var(--dsw-alias-label-primary)' };
-    const SUBTITLE = { fontSize: 13, fontWeight: 600, color: 'var(--dsw-alias-label-primary)', margin: '16px 0 8px' };
+    const SUBTITLE = { fontSize: 13, fontWeight: 600, color: 'var(--dsw-alias-label-primary)', margin: '24px 0 10px' };
     const SUB = { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '0 0 0' };
     const INPUT = {
       padding: '5px 8px',
@@ -237,7 +237,7 @@ window.__ModuleLoader__.load({
     function InfoTable(rows) {
       return h(
         'div',
-        { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, overflow: 'hidden', margin: '10px 0 16px' } },
+        { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, overflow: 'hidden', margin: '10px 0 20px' } },
         rows.map(([label, value], i) =>
           h(
             'div',
@@ -245,7 +245,7 @@ window.__ModuleLoader__.load({
               key: i,
               style: {
                 display: 'grid',
-                gridTemplateColumns: '128px 1fr',
+                gridTemplateColumns: '180px 1fr',
                 gap: 16,
                 alignItems: 'start',
                 padding: '10px 14px',
@@ -254,7 +254,7 @@ window.__ModuleLoader__.load({
                 lineHeight: 1.55,
               },
             },
-            h('span', { style: { color: 'var(--dsw-alias-label-primary)', fontWeight: 600 } }, label),
+            h('span', { style: { color: 'var(--dsw-alias-label-primary)', fontWeight: 600, whiteSpace: 'nowrap' } }, label),
             h('span', { style: { color: 'var(--dsw-alias-label-primary)' } }, value)
           )
         )
@@ -506,7 +506,7 @@ window.__ModuleLoader__.load({
             ? h(
                 'div',
                 { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)', padding: 12 } },
-                h('div', { style: { fontSize: 14, fontWeight: 600, marginBottom: 8 } }, sel.label, sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
+                h('div', { style: { fontSize: 15, fontWeight: 700, margin: '2px 0 18px' } }, sel.label, sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
                 h('p', { style: { fontSize: 13, margin: '0 0 12px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
                 InfoTable([
                   ['适用场景', sel.purpose],
@@ -519,7 +519,7 @@ window.__ModuleLoader__.load({
                 InfoTable(sel.scenarios.map((s) => ['当「' + s.when + '」', s.use])),
                 h(
                   'div',
-                  { style: { marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+                  { style: { marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
                   h('div', { style: { ...SUBTITLE, margin: '0 0 8px' } }, '将创建 / 影响的分支'),
                   h(
                     'div',
