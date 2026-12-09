@@ -28,6 +28,7 @@ window.__ModuleLoader__.load({
         temp: 'feature/*、release/*、hotfix/*、support/*',
         flow: 'feature 从 develop 出 → 回合 develop；release/hotfix 从 develop/main 出 → 回合 main → 再回灌 develop',
         purpose: '隔离并行开发、支撑版本冻结与线上紧急修复',
+        role: '长期分支承载生产与集成，临时分支隔离开发、发版与紧急修复',
         scenarios: [
           { when: '日常新功能', use: 'feature/* 从 develop 出，完成回合 develop' },
           { when: '准备发版', use: 'release/* 从 develop 出，稳定后回合 main 并回灌 develop' },
@@ -47,6 +48,7 @@ window.__ModuleLoader__.load({
         temp: 'feature/*（目标寿命 ≤ 2 天）',
         flow: 'feature 从 main 出 → PR 合并回 main → 立即部署',
         purpose: '轻量、快速迭代，适合小团队与 SaaS/Web',
+        role: 'main 随时可发布，feature 短命隔离小改动',
         scenarios: [
           { when: '小改动 / 新功能', use: 'feature/* 从 main 出，PR 合并回 main 即部署' },
         ],
@@ -64,6 +66,7 @@ window.__ModuleLoader__.load({
         temp: 'feature/*、hotfix/*',
         flow: 'feature 从 main 出 → 合并 main → 按环境推进 staging → production',
         purpose: '多环境部署，兼顾灵活性与控制力',
+        role: 'main 为基线，环境分支承载不同部署环境',
         scenarios: [
           { when: '需要分环境上线', use: '主干合并后依次推进 staging → production' },
           { when: '紧急修复', use: 'hotfix/* 修复后进 main 并同步环境分支' },
@@ -82,6 +85,7 @@ window.__ModuleLoader__.load({
         temp: '寿命数小时的超短分支；也可无分支直接提交',
         flow: '短分支从 main 出 → 尽快合并回 main（每天多次）',
         purpose: '工程成熟度高、DevOps 完善、追求快速可靠流水线',
+        role: '唯一主干保持可发布，短分支高频合入',
         scenarios: [
           { when: '小步快跑', use: '超短分支 / 直接提交 main，随时可发布' },
         ],
@@ -149,12 +153,12 @@ window.__ModuleLoader__.load({
     const CARD = {
       border: '1px solid var(--dsw-alias-border-l1)',
       borderRadius: 10,
-      padding: 16,
-      marginBottom: 12,
-      background: 'transparent',
+      padding: '16px 18px',
+      marginBottom: 0,
+      background: 'var(--dsw-alias-bg-layer-1)',
       fontFamily: 'inherit',
     };
-    const H_TITLE = { fontSize: 13, fontWeight: 600, margin: '0 0 10px', color: 'var(--dsw-alias-label-primary)' };
+    const H_TITLE = { fontSize: 15, fontWeight: 700, margin: '0 0 12px', color: 'var(--dsw-alias-label-primary)' };
     const SUB = { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '0 0 0' };
     const INPUT = {
       padding: '5px 8px',
@@ -225,6 +229,33 @@ window.__ModuleLoader__.load({
         { style: { display: 'flex', gap: 10, margin: '5px 0', fontSize: 13 } },
         h('span', { style: { color: 'var(--dsw-alias-label-secondary)', minWidth: 72 } }, label),
         h('span', { style: { color: 'var(--dsw-alias-label-primary)' } }, value)
+      );
+    }
+
+    // Two-column label/value table (referenced "位置/现象/含义" table style).
+    function InfoTable(rows) {
+      return h(
+        'div',
+        { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, overflow: 'hidden', margin: '8px 0' } },
+        rows.map(([label, value], i) =>
+          h(
+            'div',
+            {
+              key: i,
+              style: {
+                display: 'grid',
+                gridTemplateColumns: '100px 1fr',
+                gap: 12,
+                alignItems: 'start',
+                padding: '8px 10px',
+                borderTop: i === 0 ? 'none' : '1px solid var(--dsw-alias-border-l1)',
+                fontSize: 13,
+              },
+            },
+            h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, label),
+            h('span', { style: { color: 'var(--dsw-alias-label-primary)' } }, value)
+          )
+        )
       );
     }
 
@@ -359,12 +390,12 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { style: { maxWidth: 840, padding: '4px 4px 40px', fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
+        { style: { maxWidth: 840, padding: '4px 4px 40px', display: 'flex', flexDirection: 'column', gap: 16, fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
 
         // ---- header card ----
         h(
           'div',
-          { style: CARD },
+          { style: { ...CARD, padding: '22px 20px', background: 'var(--dsw-alias-bg-layer-2)' } },
           h(
             'div',
             { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
@@ -374,11 +405,11 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap' } },
-                h('span', { style: { fontSize: 20, fontWeight: 700 } }, 'Git 分支规范'),
+                h('span', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
                 h(Badge, null, 'v' + version),
                 h(Badge, null, '未发布')
               ),
-              h('p', { style: { ...SUB, marginTop: 6 } }, '选择并规范化仓库的分支模型；本地 Rust 核心，无需外部 CLI。')
+              h('p', { style: { ...SUB, fontSize: 13, marginTop: 8 } }, '选择并规范化仓库的分支模型；本地 Rust 核心，无需外部 CLI。')
             ),
             h(
               'div',
@@ -475,16 +506,15 @@ window.__ModuleLoader__.load({
                 { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)', padding: 12 } },
                 h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, sel.label, sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
                 h('p', { style: { fontSize: 13, margin: '0 0 8px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
-                field('适用场景', sel.purpose),
-                field('长期分支', sel.longTerm),
-                field('临时分支', sel.temp),
-                field('从/合并到', sel.flow),
-                h('div', { style: { marginTop: 8 } },
-                  h('div', { style: { ...SUB, marginBottom: 4 } }, '按场景选择'),
-                  sel.scenarios.map((s, i) =>
-                    h('div', { key: i, style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '2px 0' } }, `• 当「${s.when}」→ ${s.use}`)
-                  )
-                ),
+                InfoTable([
+                  ['适用场景', sel.purpose],
+                  ['长期分支', sel.longTerm],
+                  ['临时分支', sel.temp],
+                  ['从 / 合并到', sel.flow],
+                  ['分支作用', sel.role || '—'],
+                ]),
+                h('div', { style: { ...SUB, margin: '10px 0 6px' } }, '按场景选择'),
+                InfoTable(sel.scenarios.map((s) => ['当「' + s.when + '」', s.use])),
                 h(
                   'div',
                   { style: { marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
@@ -498,7 +528,8 @@ window.__ModuleLoader__.load({
                 ),
                 h(
                   'div',
-                  { style: { ...ROW, marginTop: 12, marginBottom: 0 } },
+                  { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+                  h('button', { style: BTN, disabled: busy, onClick: () => setSelected(null) }, '取消选择'),
                   h('button', {
                     style: BTN_PRIMARY,
                     disabled: busy,
@@ -507,8 +538,7 @@ window.__ModuleLoader__.load({
                         const out = await getJson('/select', { ...base(), model: sel.id });
                         return out;
                       }),
-                  }, '确认应用'),
-                  h('button', { style: BTN, disabled: busy, onClick: () => setSelected(null) }, '取消选择')
+                  }, '确认应用')
                 )
               )
             : h('p', { style: { ...SUB, marginTop: 4 } }, '请选择一个分支模型以查看介绍与分支预览；点击不会立即生效。'),
@@ -555,8 +585,8 @@ window.__ModuleLoader__.load({
                 borderRadius: 6,
                 background: 'var(--dsw-alias-bg-layer-2)',
                 color: result && result.ok === false ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-primary)',
-                fontFamily: 'var(--dsw-font-mono, ui-monospace, monospace)',
-                fontSize: 12,
+                fontFamily: 'inherit',
+                fontSize: 13,
                 whiteSpace: 'pre-wrap',
                 wordBreak: 'break-word',
               },
