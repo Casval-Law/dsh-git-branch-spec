@@ -17,7 +17,7 @@
 - **手动新建分支**：feature/release/hotfix/support 的 git-flow `start`。
 - **分支体检**：对 git-flow 配置检查命名是否符合前缀约定。
 - **入口**：输入框左侧小按键点开小窗（概览 + 四个分支模型的选择、应用/转换、打开完整面板）；侧边栏图标或设置页打开完整面板，面板头部可「返回会话」。`入口展示位置` 只管侧边图标与设置页，客户端 `localStorage` 记忆。
-- **模型状态与自动维护**：当前模型以仓库本地 `.dsh/config/branch-model.json`（可读 JSON，不入库、被 `.git/info/exclude` 排除）为准。无记录时不预选，已应用某模型时默认选中并提示「已应用该模型」；首次应用单击生效，**转换**（切到另一模型）需二次确认并展示预期结果与风险。打开面板/小窗时自动 reconcile：采纳现有配置、按记录修复漂移、补建必需的长期分支（git-flow 的 develop、GitLab 的 production/staging；不删除旧分支）、审计分支命名。应用后进入自动管理：助手在改代码/提交前可用 `git_branch_model` 的 `action=ensure-branch` 判断改动应落哪条分支，拿不准时先向用户确认。
+- **模型状态与自动维护**：当前模型以仓库本地 `.dsh/config/dsh-git-branch-spec/branch-model.json`（可读 JSON，不入库、被 `.git/info/exclude` 排除）为准。无记录时不预选，已应用某模型时默认选中并提示「已应用该模型」；首次应用单击生效，**转换**（切到另一模型）需二次确认并展示预期结果与风险。打开面板/小窗时自动 reconcile：采纳现有配置、按记录修复漂移、补建必需的长期分支（git-flow 的 develop、GitLab 的 production/staging；不删除旧分支）、审计分支命名。应用后进入自动管理：助手在改代码/提交前可用 `git_branch_model` 的 `action=ensure-branch` 判断改动应落哪条分支，拿不准时先向用户确认。
 - **助手上下文**：插件注册运行时 skill（`git-branch-spec`、`git-branch-spec-setup`）并注入静态系统提示指引；`plugin/scripts/branch-model.mjs`（模型记录维护）与 `setup.mjs`（安装自检）随包分发，均为通用内容、不含个人配置。
 
 ## 引擎与实现

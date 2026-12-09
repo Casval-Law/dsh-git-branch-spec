@@ -11,7 +11,7 @@
 
 ## Decision
 
-- **权威记录**：仓库本地 `.dsh/config/branch-model.json`（可读 JSON，含 model/长期分支/临时分支规则），不入库（`.git/info/exclude` 排除），作为「期望态」。
+- **权威记录**：仓库本地 `.dsh/config/dsh-git-branch-spec/branch-model.json`（可读 JSON，含 model/长期分支/临时分支规则），不入库（`.git/info/exclude` 排除），作为「期望态」。
 - **应用到 / 转换**：首次应用单击即写入；从已应用模型切到另一个 = **转换**，二次确认并显式展示预期结果与风险。转换为**配置级互换**（清旧引擎配置 + 写新配置）+ **补建新模型必需的长期分支**（git-flow 的 develop、GitLab 的 production/staging），**不删除任何旧分支**。
 - **自动维护**：打开面板/小窗时 reconcile——缺记录按现有配置采纳、配置漂移按记录修复、补建必需长期分支、审计命名；无常驻后台。
 - **助手上下文**：插件用 `ctx.skills.register` 注册通用 skill，用 `ctx.systemPrompt.section` 注入静态指引（读本地记录），并提供 `scripts/` 自动化脚本；个人配置不入库、不进分发物。

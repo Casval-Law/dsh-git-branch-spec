@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Model-record helper for dsh-git-branch-spec. Keeps the local, readable model
-// record (.dsh/config/branch-model.json) in shape and excluded from git.
+// record (.dsh/config/dsh-git-branch-spec/branch-model.json) in shape and
+// excluded from git.
 // Usage:
 //   node scripts/branch-model.mjs list
 //   node scripts/branch-model.mjs status
@@ -90,7 +91,8 @@ async function ensureExclude(root) {
 async function main() {
   const [cmd, arg] = process.argv.slice(2);
   const root = repoRoot();
-  const p = join(root, '.dsh', 'config', 'branch-model.json');
+  const p = join(root, '.dsh', 'config', 'dsh-git-branch-spec', 'branch-model.json');
+  const legacy = join(root, '.dsh', 'config', 'branch-model.json');
   if (cmd === 'list') {
     console.log(MODELS.join('\n'));
     return;
@@ -99,7 +101,11 @@ async function main() {
     let rec = null;
     try {
       rec = JSON.parse(await fs.readFile(p, 'utf8'));
-    } catch {}
+    } catch {
+      try {
+        rec = JSON.parse(await fs.readFile(legacy, 'utf8'));
+      } catch {}
+    }
     if (rec) {
       console.log('record: ' + p);
       console.log(JSON.stringify(rec, null, 2));
@@ -113,7 +119,7 @@ async function main() {
       console.error('usage: branch-model.mjs set <' + MODELS.join('|') + '>');
       process.exit(2);
     }
-    await fs.mkdir(join(root, '.dsh', 'config'), { recursive: true });
+    await fs.mkdir(join(root, '.dsh', 'config', 'dsh-git-branch-spec'), { recursive: true });
     await fs.writeFile(p, JSON.stringify(rulesFor(arg), null, 2) + '\n', 'utf8');
     await ensureExclude(root);
     console.log('wrote ' + p + ' (model=' + arg + ')');

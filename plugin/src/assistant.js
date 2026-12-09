@@ -6,14 +6,14 @@
 export const BRANCH_MODEL_SKILL = {
   name: 'git-branch-spec',
   description:
-    'Follow and maintain the repository branch model recorded at .dsh/config/branch-model.json (git-flow / GitHub Flow / GitLab Flow / trunk-based).',
+    'Follow and maintain the repository branch model recorded at .dsh/config/dsh-git-branch-spec/branch-model.json (git-flow / GitHub Flow / GitLab Flow / trunk-based).',
   whenToUse:
     'Before creating, merging, or finishing branches in this repository, or when maintaining the branch-model configuration.',
   source: 'runtime',
   content: [
     '# Git 分支规范（git-branch-spec）',
     '',
-    '本仓库若存在 `.dsh/config/branch-model.json`，即声明了该仓库采用的分支模型。**开分支、合并、维护配置前先读取它，并遵循其中的 `model`、`longLived`、`topicBranches`（前缀/起点/合流目标）与 `naming` 规则。**',
+    '本仓库若存在 `.dsh/config/dsh-git-branch-spec/branch-model.json`，即声明了该仓库采用的分支模型。**开分支、合并、维护配置前先读取它，并遵循其中的 `model`、`longLived`、`topicBranches`（前缀/起点/合流目标）与 `naming` 规则。**',
     '',
     '## 四种模型的基础分支',
     '- git-flow：长期 `main` + `develop`；`feature` 从 `develop` 出、回合 `develop`；`release`/`hotfix` 从 `develop`/`main` 出，回合 `main` 与 `develop`。',
@@ -29,7 +29,7 @@ export const BRANCH_MODEL_SKILL = {
     '',
     '## 自动化脚本（插件 `scripts/`）',
     '- `node scripts/branch-model.mjs status`：查看当前仓库模型记录与生效模型。',
-    '- `node scripts/branch-model.mjs set <model>`：按模型生成/更新 `.dsh/config/branch-model.json`（补全字段）。',
+    '- `node scripts/branch-model.mjs set <model>`：按模型生成/更新 `.dsh/config/dsh-git-branch-spec/branch-model.json`（补全字段）。',
     '- 需要修复配置漂移时，打开面板触发 reconcile，或按记录重新应用模型。',
   ].join('\n'),
 };
@@ -48,11 +48,11 @@ export const SETUP_SKILL = {
     '1. 预编译 sidecar：`bin/dsh-git-branch-spec-core.exe`（win-x64）。缺失时运行 `node scripts/build-core.mjs`（需 Rust 工具链），或改用对应平台的预编译产物。',
     '2. 系统 `git` 可用（`git --version`）。',
     '3. 插件在 DSH 中已启用；入口：设置页、左侧栏图标、输入框 chip。',
-    '4. 每仓库的模型记录由插件在打开时自动创建/维护（`.dsh/config/branch-model.json`），无需手动填字段；需要手工补字段时用 `node scripts/branch-model.mjs set <model>`。',
+    '4. 每仓库的模型记录由插件在打开时自动创建/维护（`.dsh/config/dsh-git-branch-spec/branch-model.json`），无需手动填字段；需要手工补字段时用 `node scripts/branch-model.mjs set <model>`。',
     '',
     '自检脚本：`node scripts/setup.mjs` 逐项检查并给出修复建议；`node scripts/setup.mjs --build` 会在 sidecar 缺失时尝试构建。',
   ].join('\n'),
 };
 
 export const PROMPT_SECTION_TEXT =
-  '【Git 分支规范】若当前仓库存在 `.dsh/config/branch-model.json`，开分支/合并前先读取它，并按其 model、longLived、topicBranches（前缀/起点/合流目标）与 naming 规则执行；改代码/提交前先用 `git_branch_model` action=ensure-branch 判断落点，拿不准先问用户。详细流程见 `git-branch-spec` skill。';
+  '【Git 分支规范】若当前仓库存在 `.dsh/config/dsh-git-branch-spec/branch-model.json`，开分支/合并前先读取它，并按其 model、longLived、topicBranches（前缀/起点/合流目标）与 naming 规则执行；改代码/提交前先用 `git_branch_model` action=ensure-branch 判断落点，拿不准先问用户。详细流程见 `git-branch-spec` skill。';

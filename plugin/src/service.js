@@ -2,10 +2,10 @@
 // routes and the `git_branch_model` agent tool.
 //
 // Model-state additions: the plugin keeps an authoritative, human-readable model
-// record at `<repo>/.dsh/config/branch-model.json` (local only, excluded via
-// `.git/info/exclude`). `modelStatus` reads it (with a detect fallback),
-// `applyModel` applies or converts a model (config-level swap + required
-// long-lived branches), and `reconcile` repairs drift on panel open.
+// record at `<repo>/.dsh/config/dsh-git-branch-spec/branch-model.json` (local
+// only, excluded via `.git/info/exclude`). `modelStatus` reads it (with a detect
+// fallback), `applyModel` applies or converts a model (config-level swap +
+// required long-lived branches), and `reconcile` repairs drift on panel open.
 
 import { promises as fsp } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -22,12 +22,23 @@ function git(cwd, args) {
 }
 
 function recordPath(cwd) {
-  return join(cwd, '.dsh', 'config', 'branch-model.json');
+  return join(cwd, '.dsh', 'config', 'dsh-git-branch-spec', 'branch-model.json');
 }
 
 async function readRecord(cwd) {
   try {
     return JSON.parse(await fsp.readFile(recordPath(cwd), 'utf8'));
+  } catch {}
+  // Legacy location (.dsh/config/branch-model.json): migrate once into the
+  // plugin's private subfolder, then remove the old file.
+  try {
+    const legacy = join(cwd, '.dsh', 'config', 'branch-model.json');
+    const rec = JSON.parse(await fsp.readFile(legacy, 'utf8'));
+    await writeRecord(cwd, rec);
+    try {
+      await fsp.rm(legacy, { force: true });
+    } catch {}
+    return rec;
   } catch {
     return null;
   }
