@@ -120,7 +120,7 @@ fn handle(req: Request, default_cwd: &Path) -> Response {
     match req.method.as_str() {
         "version" => Response::result(
             id,
-            json!({ "name": "dsh-git-flow-manage-core", "version": env!("CARGO_PKG_VERSION"), "protocol": 1 }),
+            json!({ "name": "dsh-git-branch-spec-core", "version": env!("CARGO_PKG_VERSION"), "protocol": 1 }),
         ),
         "capabilities" => Response::result(id, capabilities()),
         "detect" => Response::result(id, detect(cwd)),
@@ -161,7 +161,7 @@ fn handle(req: Request, default_cwd: &Path) -> Response {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().skip(1).any(|a| a == "--version" || a == "version") {
-        println!("dsh-git-flow-manage-core {}", env!("CARGO_PKG_VERSION"));
+        println!("dsh-git-branch-spec-core {}", env!("CARGO_PKG_VERSION"));
         return;
     }
 

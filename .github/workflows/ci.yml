@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust tests (command matrix)
+        run: cargo test --manifest-path core/Cargo.toml
+
+      - name: Build sidecar (win-x64)
+        run: node scripts/build-core.mjs
+
+      - name: JS syntax + port coverage
+        run: |
+          node --check plugin/client.js
+          node scripts/check-port-coverage.mjs
+
+      - name: Inspect npm package contents (no publish)
+        run: pnpm --dir plugin pack --pack-destination dist

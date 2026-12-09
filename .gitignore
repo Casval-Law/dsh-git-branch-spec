@@ -6,6 +6,7 @@ target/
 # Node / sidecar build artifacts (regenerable; rebuild before install)
 node_modules/
 plugin/bin/*.exe
+dist/
 pnpm-debug.log
 *.log
 

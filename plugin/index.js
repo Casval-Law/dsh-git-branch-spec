@@ -16,8 +16,8 @@ export function apply(ctx) {
   const here = dirname(fileURLToPath(import.meta.url));
   const exeName =
     process.platform === 'win32'
-      ? 'dsh-git-flow-manage-core.exe'
-      : 'dsh-git-flow-manage-core';
+      ? 'dsh-git-branch-spec-core.exe'
+      : 'dsh-git-branch-spec-core';
   const exePath = join(here, 'bin', exeName);
 
   let defaultCwd = process.cwd();

@@ -1,0 +1,17 @@
+* text=auto eol=lf
+
+# Windows binaries must not be line-ending converted
+*.exe binary
+*.png binary
+*.jpg binary
+*.webp binary
+
+# Text assets
+*.svg text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.rs text eol=lf
+*.js text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf

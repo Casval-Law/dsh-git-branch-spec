@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Git branch model",
+    "title": "Git branch conventions",
     "description": "Select and standardize a Git branch model (git-flow, GitHub Flow, GitLab Flow, trunk-based), audit branch names, and create branches. Backed by a Rust core ported from git-flow-next and Git Town.",
     "detail": "docs/DETAIL.md"
   }

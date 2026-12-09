@@ -1,4 +1,4 @@
-// HTTP routes for the settings panel: /api/dsh-git-flow-manage/*
+// HTTP routes for the settings panel: /api/dsh-git-branch-spec/*
 // Registered as a fetch-style WebResourceRoute (GET/HEAD only, so all params
 // travel in the query string).
 
@@ -13,7 +13,7 @@ export function registerRoutes(ctx, service) {
   const resource = async (request) => {
     const url = new URL(request.url, 'http://localhost');
     const q = url.searchParams;
-    const sub = url.pathname.replace('/api/dsh-git-flow-manage', '');
+    const sub = url.pathname.replace('/api/dsh-git-branch-spec', '');
     const cwd = q.get('cwd') || service.defaultCwd;
     try {
       if (sub === '/detect') return jsonResponse(await service.detect(cwd));
@@ -44,7 +44,7 @@ export function registerRoutes(ctx, service) {
 
   return ctx.webServer.register({
     kind: 'prefix',
-    path: '/api/dsh-git-flow-manage',
+    path: '/api/dsh-git-branch-spec',
     resource,
   });
 }

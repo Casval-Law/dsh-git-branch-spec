@@ -1,0 +1,21 @@
+{
+  "name": "dsh-git-branch-spec-workspace",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Workspace for the dsh-git-branch-spec DSH plugin: Rust core (ported git-flow / Git Town) + web panel bundle.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build:core": "node scripts/build-core.mjs",
+    "check:coverage": "node scripts/check-port-coverage.mjs",
+    "test:core": "cargo test --manifest-path core/Cargo.toml",
+    "pack:plugin": "pnpm --dir plugin pack"
+  },
+  "devDependencies": {
+    "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/git": "^10.0.1",
+    "@semantic-release/github": "^10.3.5",
+    "@semantic-release/npm": "^12.0.1",
+    "semantic-release": "^24.2.0"
+  }
+}

@@ -15,11 +15,15 @@ fn git(dir: &Path, args: &[&str]) {
 
 fn fresh_repo(tag: &str) -> PathBuf {
     // Keep throwaway repos inside the workspace target dir (writable under the sandbox).
-    let base = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("target")
-        .join("test-repos");
+    let base = std::env::var("CARGO_TARGET_TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("..")
+                .join("target")
+                .join("test-repos")
+        });
     let dir = base.join(format!(
         "{}-{}-{}",
         tag,

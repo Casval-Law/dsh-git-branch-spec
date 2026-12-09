@@ -13,7 +13,7 @@ const core = join(root, 'core');
 console.log('[build-core] cargo build --release …');
 execFileSync('cargo', ['build', '--release'], { cwd: core, stdio: 'inherit' });
 
-const exeName = process.platform === 'win32' ? 'dsh-git-flow-manage-core.exe' : 'dsh-git-flow-manage-core';
+const exeName = process.platform === 'win32' ? 'dsh-git-branch-spec-core.exe' : 'dsh-git-branch-spec-core';
 const src = join(core, 'target', 'release', exeName);
 const destDir = join(root, 'plugin', 'bin');
 mkdirSync(destDir, { recursive: true });

@@ -1,16 +1,32 @@
-# dsh-git-flow-manage
+# dsh-git-branch-spec
 
-DSH 桌面端的 Git 分支模型选型与规范化管理插件（Rust 核心 + TypeScript 面板）。
+[![CI](https://github.com/OWNER/dsh-git-branch-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/dsh-git-branch-spec/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/dsh-git-branch-spec.svg)](https://www.npmjs.com/package/dsh-git-branch-spec)
 
-- **后端**：Rust（`core/`，移植 git-flow-next 与 Git Town 的分支模型逻辑），编译为 sidecar 可执行文件。
-- **前端**：TypeScript 面板（`plugin/client-src/` → `plugin/client.js`）。
-- **桥**：Node（`plugin/src/`）以 JSON-RPC 调 sidecar，并联动 DSH 内置 `worktrees` 服务。
-- **依赖来源与许可**：见 [plugin/THIRD-PARTY-NOTICES.md](./plugin/THIRD-PARTY-NOTICES.md) 与 [docs/port/PROVENANCE.md](./docs/port/PROVENANCE.md)。
+> **Status: not yet published.** The badges and install one-liners above are placeholders; the npm/GitHub release scaffolding is prepared but not enabled. Install locally for now (see below).
 
-## 开发
+**dsh-git-branch-spec** is a DeepSeek Harness (DSH) plugin to **select and standardize a Git branch model** — git-flow, GitHub Flow, GitLab Flow, trunk-based — audit branch names, and create branches. The backend is a **Rust sidecar** ported from [git-flow-next](https://github.com/gittower/git-flow-next) and [Git Town](https://github.com/git-town/git-town); the front end is a plain-JS DSH settings panel.
 
-构建与安装步骤在后续阶段补充。占位：
+## 快速开始（30 秒）
+1. 安装插件（本地）：把本仓库的 `plugin/` 目录作为插件安装（DSH 插件页「添加插件」选择该目录，或 `plugin_manager` 安装）。安装即含预编译核心，**无需** Rust / git-town；只需系统 `git`。
+2. 打开任一入口：**设置 → Git 分支规范**，或侧边栏底部的 **Git 分支规范** 按钮（入口展示位置可在面板内切换：两边显示 / 仅侧边栏 / 仅设置）。
+3. 点「检测」→「一键初始化推荐模型（git-flow）」→「开始」开分支。
 
-- 构建 Rust 核心：`node scripts/build-core.mjs`
-- 构建前端：`node scripts/build-client.mjs`
-- 安装到 DSH：插件页「添加插件」选择本仓库 `plugin/` 目录。
+也可让助手调用工具 `git_branch_model`（action: detect / select / audit / run）。
+
+## 构建（开发者）
+```bash
+cargo test --manifest-path core/Cargo.toml   # Rust 命令矩阵测试
+node scripts/build-core.mjs                   # 生成 win-x64 sidecar 到 plugin/bin
+node scripts/check-port-coverage.mjs          # 冗余/溯源守卫
+pnpm --dir plugin pack --dry-run              # 查看 npm 包内容（不发布）
+```
+仅支持 win-x64；其它平台需在对应平台重编 sidecar。
+
+## 结构
+- `core/` — Rust 工作区（gf-core / gitflow / gittown / cli），编译为 sidecar。
+- `plugin/` — DSH 插件包（Node 宿主桥 + 手写 `client.js` 面板 + 预编译 `bin/`）。**这是 npm 包。**
+- `docs/` — 领域文档、ADR、移植溯源、UX 路线图。
+
+## 许可
+本项目自身 MIT。包含从 git-flow-next（BSD-2-Clause）与 Git Town（MIT）移植的代码，完整许可见 [`plugin/THIRD-PARTY-NOTICES.md`](plugin/THIRD-PARTY-NOTICES.md) 与 [`docs/port/PROVENANCE.md`](docs/port/PROVENANCE.md)。

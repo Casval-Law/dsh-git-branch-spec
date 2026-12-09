@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a defect in dsh-git-branch-spec
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and the expected behaviour.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, DSH version, git version.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output / logs

@@ -1,0 +1,49 @@
+# Release workflow — design-ready, NOT active until you push a GitHub remote and
+# set NPM_TOKEN. It publishes the `plugin/` package as `dsh-git-branch-spec`.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          registry-url: 'https://registry.npmjs.org'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust tests
+        run: cargo test --manifest-path core/Cargo.toml
+
+      - name: Build sidecar (win-x64) so the npm tarball ships a prebuilt core
+        run: node scripts/build-core.mjs
+
+      - name: Install release tooling
+        run: pnpm install --no-frozen-lockfile
+
+      - name: semantic-release (publish npm + GitHub Release + CHANGELOG)
+        run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

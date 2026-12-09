@@ -1,9 +1,34 @@
 {
-  "name": "@local/dsh-git-flow-manage",
+  "name": "dsh-git-branch-spec",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "type": "module",
-  "description": "Select and manage Git branch models (git-flow / GitHub / GitLab / trunk-based) in DSH, backed by a Rust core.",
+  "description": "Select and standardize a Git branch model (git-flow / GitHub Flow / GitLab Flow / trunk-based) in DeepSeek Harness, backed by a Rust core ported from git-flow-next and Git Town.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OWNER/dsh-git-branch-spec.git"
+  },
+  "homepage": "https://github.com/OWNER/dsh-git-branch-spec#readme",
+  "bugs": {
+    "url": "https://github.com/OWNER/dsh-git-branch-spec/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "git",
+    "git-flow",
+    "git-town",
+    "branch",
+    "workflow"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -19,6 +44,7 @@
     "docs",
     "icon.svg",
     "bin",
+    "LICENSE",
     "THIRD-PARTY-NOTICES.md"
   ],
   "dsh": {

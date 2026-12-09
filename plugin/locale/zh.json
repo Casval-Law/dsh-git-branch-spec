@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Git 分支模型",
+    "title": "Git 分支规范",
     "description": "选择并规范化 Git 分支模型（git-flow、GitHub Flow、GitLab Flow、trunk-based），体检分支命名、创建分支。后端为移植自 git-flow-next 与 Git Town 的 Rust 核心。",
     "detail": "docs/DETAIL.md"
   }
