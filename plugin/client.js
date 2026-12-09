@@ -1,114 +1,112 @@
-// dsh-git-branch-spec client entry.
-// Sidebar entry = `sidebar.panellist` icon + a `main` panel (DSH-native navigation),
-// NOT a footer button. Settings entry = `settings.section`. Styling follows the DSH
-// settings row language (see @michengai/dsh-archive-manager as reference); only
-// --dsw-alias-* tokens are used, no client packages are imported.
+// Settings / main panel for dsh-git-branch-spec. Plain-JS React (no build step).
+// Education-first model selection: select -> read the model banner + branch
+// preview -> confirm to apply. Styled with DSH theme tokens.
 window.__ModuleLoader__.load({
   id: 'dsh-git-branch-spec',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
     const API = '/api/dsh-git-branch-spec';
-    const PANEL_ID = 'git-branch-spec';
     const LS_LOC = 'dsh-git-branch-spec.entryLocation';
-    const LS_REPO = 'dsh-git-branch-spec.repo';
+    const LS_PATH = 'dsh-git-branch-spec.repoPath';
+    const VERSION = '0.1.0';
+    const REPO_URL = ''; // TODO: set real GitHub URL after publishing
+
     const LOCATIONS = [
-      { value: 'both', label: '两边显示' },
-      { value: 'sidebar', label: '仅侧边栏' },
-      { value: 'settings', label: '仅设置' },
+      { id: 'both', label: '两边显示' },
+      { id: 'sidebar', label: '仅侧边栏' },
+      { id: 'settings', label: '仅设置' },
     ];
+
     const MODELS = [
-      { id: 'git-flow', label: 'git-flow' },
-      { id: 'github-flow', label: 'GitHub Flow' },
-      { id: 'gitlab-flow', label: 'GitLab Flow' },
-      { id: 'trunk-based', label: 'Trunk-based' },
+      {
+        id: 'git-flow',
+        label: 'Git Flow',
+        recommended: true,
+        intro: '经典 Git Flow：用长期分支与多类临时分支，支撑「定期版本发布」的中大型项目。',
+        longTerm: 'main（生产）、develop（集成）',
+        temp: 'feature/*、release/*、hotfix/*、support/*',
+        flow: 'feature 从 develop 出 → 回合 develop；release/hotfix 从 develop/main 出 → 回合 main → 再回灌 develop',
+        purpose: '隔离并行开发、支撑版本冻结与线上紧急修复',
+        scenarios: [
+          { when: '日常新功能', use: 'feature/* 从 develop 出，完成回合 develop' },
+          { when: '准备发版', use: 'release/* 从 develop 出，稳定后回合 main 并回灌 develop' },
+          { when: '线上紧急修复', use: 'hotfix/* 从 main 出，修好回合 main 与 develop' },
+        ],
+        preview: {
+          branches: ['main', 'develop', 'feature/*', 'release/*', 'hotfix/*', 'support/*'],
+          note: '将写入 git config gitflow.*，并按需创建 develop 分支。',
+        },
+      },
+      {
+        id: 'github-flow',
+        label: 'GitHub Flow',
+        recommended: false,
+        intro: 'GitHub Flow：只有一条长期 main + 短命 feature 分支，合并即发布，适合持续部署。',
+        longTerm: 'main',
+        temp: 'feature/*（目标寿命 ≤ 2 天）',
+        flow: 'feature 从 main 出 → PR 合并回 main → 立即部署',
+        purpose: '轻量、快速迭代，适合小团队与 SaaS/Web',
+        scenarios: [
+          { when: '小改动 / 新功能', use: 'feature/* 从 main 出，PR 合并回 main 即部署' },
+        ],
+        preview: {
+          branches: ['main', 'feature/*'],
+          note: '将写入 git-town.toml（main = main）。',
+        },
+      },
+      {
+        id: 'gitlab-flow',
+        label: 'GitLab Flow',
+        recommended: false,
+        intro: 'GitLab Flow：以 main 为基线，叠加环境分支（staging/production）或发布分支，环境驱动交付。',
+        longTerm: 'main + staging / production（或 release/*）',
+        temp: 'feature/*、hotfix/*',
+        flow: 'feature 从 main 出 → 合并 main → 按环境推进 staging → production',
+        purpose: '多环境部署，兼顾灵活性与控制力',
+        scenarios: [
+          { when: '需要分环境上线', use: '主干合并后依次推进 staging → production' },
+          { when: '紧急修复', use: 'hotfix/* 修复后进 main 并同步环境分支' },
+        ],
+        preview: {
+          branches: ['production', 'staging', 'main', 'feature/*', 'hotfix/*'],
+          note: '将写入 git-town.toml（多环境基线）。',
+        },
+      },
+      {
+        id: 'trunk-based',
+        label: 'Trunk-Based',
+        recommended: false,
+        intro: 'Trunk-Based：只保留 main（唯一主干），用极短命分支或直接提交，高频集成。',
+        longTerm: 'main（唯一主干）',
+        temp: '寿命数小时的超短分支；也可无分支直接提交',
+        flow: '短分支从 main 出 → 尽快合并回 main（每天多次）',
+        purpose: '工程成熟度高、DevOps 完善、追求快速可靠流水线',
+        scenarios: [
+          { when: '小步快跑', use: '超短分支 / 直接提交 main，随时可发布' },
+        ],
+        preview: {
+          branches: ['main', '（超短分支，随用随删）'],
+          note: '将写入 git-town.toml（main 为唯一主干）。',
+        },
+      },
     ];
-    const TYPES = ['feature', 'release', 'hotfix', 'support'];
 
-    const STYLE_ID = 'dgbm-style';
-    const CSS = `
-.dgbm_page{box-sizing:border-box;height:100%;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:18px;padding:24px clamp(20px,4vw,44px) 40px;font:inherit;color:var(--dsw-alias-label-primary)}
-.dgbm_page>*{width:100%;max-width:820px;margin-left:auto;margin-right:auto}
-.dgbm_h2{font-size:15px;font-weight:600;line-height:22px;margin:0}
-.dgbm_sub{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);margin:2px 0 0}
-.dgbm_section{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:0.5px solid var(--dsw-alias-border-l1)}
-.dgbm_section:first-of-type{border-top:none;padding-top:0}
-.dgbm_title{font-size:13px;font-weight:600;line-height:20px;color:var(--dsw-alias-label-primary)}
-.dgbm_desc{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
-.dgbm_row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.dgbm_label_box{display:flex;flex-direction:column;gap:2px;min-width:0}
-.dgbm_input,.dgbm_select{box-sizing:border-box;height:28px;padding:0 8px;border-radius:6px;border:0.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;outline:none;min-width:180px}
-.dgbm_input:focus,.dgbm_select:focus{border-color:var(--dsw-alias-brand-primary)}
-.dgbm_btn{box-sizing:border-box;height:28px;padding:0 12px;border-radius:6px;border:0.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;cursor:pointer}
-.dgbm_btn:hover{background:var(--dsw-alias-bg-layer-1)}
-.dgbm_btn:disabled{opacity:.5;cursor:default}
-.dgbm_btn_primary{box-sizing:border-box;height:28px;padding:0 14px;border-radius:6px;border:0.5px solid var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-base);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
-.dgbm_btn_primary:disabled{opacity:.5;cursor:default}
-.dgbm_seg{display:inline-flex;border:0.5px solid var(--dsw-alias-border-l2);border-radius:7px;overflow:hidden}
-.dgbm_seg_btn{height:26px;padding:0 12px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;cursor:pointer}
-.dgbm_seg_btn+.dgbm_seg_btn{border-left:0.5px solid var(--dsw-alias-border-l2)}
-.dgbm_seg_on{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-weight:500}
-.dgbm_result{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:12px;line-height:18px;padding:10px 12px;border-radius:6px;background:var(--dsw-alias-bg-layer-1);border:0.5px solid var(--dsw-alias-border-l1);max-height:260px;overflow:auto}
-.dgbm_ok{color:var(--dsw-alias-state-success-primary)}
-.dgbm_err{color:var(--dsw-alias-state-error-primary)}
-`;
-    function ensureStyle() {
-      if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
-      if (document.getElementById(STYLE_ID) !== null) return;
-      if (typeof document.createElement !== 'function') return;
-      const style = document.createElement('style');
-      style.id = STYLE_ID;
-      style.textContent = CSS;
-      (document.head ?? document.documentElement)?.appendChild?.(style);
-    }
-
-    function loadLocation() {
+    // shared state for entry-location choice
+    const store = { location: loadLoc(), listeners: new Set() };
+    function loadLoc() {
       try {
         const v = localStorage.getItem(LS_LOC);
-        return LOCATIONS.some((l) => l.value === v) ? v : 'both';
+        return LOCATIONS.some((l) => l.id === v) ? v : 'both';
       } catch {
         return 'both';
       }
     }
-    function saveLocation(v) {
+    function saveLoc(v) {
       try {
         localStorage.setItem(LS_LOC, v);
       } catch {}
     }
-    function loadRepo() {
-      try {
-        return localStorage.getItem(LS_REPO) || '';
-      } catch {
-        return '';
-      }
-    }
-    function saveRepo(v) {
-      try {
-        if (v) localStorage.setItem(LS_REPO, v);
-      } catch {}
-    }
-
-    async function getJson(sub, params) {
-      const qs = new URLSearchParams();
-      Object.entries(params || {}).forEach(([k, v]) => {
-        if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
-      });
-      const r = await fetch(API + sub + (qs.toString() ? '?' + qs.toString() : ''));
-      return r.json();
-    }
-
-    // Client context (set in apply) for native directory picker.
-    let uiCtx = null;
-    async function pickDirectory() {
-      try {
-        const ui = uiCtx && typeof uiCtx.get === 'function' ? uiCtx.get('uiWorkspace') : null;
-        if (ui && typeof ui.pickDirectory === 'function') return await ui.pickDirectory();
-      } catch {}
-      return null;
-    }
-
-    // Shared location state across main panel + settings page.
-    const store = { location: loadLocation(), listeners: new Set() };
     function setStore(patch) {
       Object.assign(store, patch);
       for (const fn of store.listeners) fn();
@@ -123,103 +121,213 @@ window.__ModuleLoader__.load({
       return store;
     }
     let applyLocationFn = null;
+    let pickDirectoryFn = null;
 
-    function BranchIcon(props) {
-      const size = props && typeof props.size === 'number' ? props.size : 16;
-      const active = !!(props && props.active);
-      const color = active ? 'var(--dsw-alias-brand-primary)' : 'currentColor';
+    function loadPath() {
+      try {
+        return localStorage.getItem(LS_PATH) || '';
+      } catch {
+        return '';
+      }
+    }
+    function savePath(p) {
+      try {
+        if (p) localStorage.setItem(LS_PATH, p);
+      } catch {}
+    }
+
+    async function getJson(sub, params) {
+      const qs = new URLSearchParams();
+      Object.entries(params || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+      });
+      const r = await fetch(API + sub + (qs.toString() ? '?' + qs.toString() : ''));
+      return r.json();
+    }
+
+    // ---- styles (DSH theme tokens) ----
+    const CARD = {
+      border: '1px solid var(--dsw-alias-border-l1)',
+      borderRadius: 10,
+      padding: 16,
+      marginBottom: 12,
+      background: 'transparent',
+      fontFamily: 'inherit',
+    };
+    const H_TITLE = { fontSize: 13, fontWeight: 600, margin: '0 0 10px', color: 'var(--dsw-alias-label-primary)' };
+    const SUB = { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '0 0 0' };
+    const INPUT = {
+      padding: '5px 8px',
+      borderRadius: 6,
+      border: '1px solid var(--dsw-alias-border-l2)',
+      background: 'var(--dsw-alias-bg-layer-2)',
+      color: 'var(--dsw-alias-label-primary)',
+      font: 'inherit',
+      fontSize: 13,
+      minWidth: 0,
+    };
+    const BTN = {
+      padding: '5px 12px',
+      borderRadius: 6,
+      border: '1px solid var(--dsw-alias-border-l2)',
+      background: 'var(--dsw-alias-bg-layer-2)',
+      color: 'var(--dsw-alias-label-primary)',
+      font: 'inherit',
+      fontSize: 13,
+      cursor: 'pointer',
+    };
+    const BTN_PRIMARY = {
+      padding: '6px 14px',
+      borderRadius: 6,
+      border: '1px solid var(--dsw-alias-brand-primary)',
+      background: 'var(--dsw-alias-brand-primary)',
+      color: 'var(--dsw-alias-bg-base)',
+      font: 'inherit',
+      fontSize: 13,
+      fontWeight: 600,
+      cursor: 'pointer',
+    };
+    const ROW = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 8px' };
+    const CODE = {
+      fontFamily: 'var(--dsw-font-mono, ui-monospace, monospace)',
+      fontSize: 12,
+      padding: '1px 6px',
+      borderRadius: 4,
+      background: 'var(--dsw-alias-bg-layer-2)',
+      color: 'var(--dsw-alias-label-primary)',
+      whiteSpace: 'nowrap',
+    };
+
+    function Badge(props) {
+      const tone = props.tone || 'muted';
+      const s = {
+        display: 'inline-block',
+        fontSize: 11,
+        lineHeight: '16px',
+        padding: '0 8px',
+        borderRadius: 999,
+        border: '1px solid var(--dsw-alias-border-l1)',
+        color: 'var(--dsw-alias-label-secondary)',
+        background: 'transparent',
+        marginLeft: 8,
+        verticalAlign: 'middle',
+      };
+      if (tone === 'brand') {
+        s.border = '1px solid var(--dsw-alias-brand-primary)';
+        s.color = 'var(--dsw-alias-brand-primary)';
+      }
+      return h('span', { style: s }, props.children);
+    }
+
+    function field(label, value) {
       return h(
-        'svg',
-        { width: size, height: size, viewBox: '0 0 16 16', 'aria-hidden': true, style: { display: 'block', color } },
-        h('circle', { cx: 4, cy: 3.5, r: 1.9, fill: 'currentColor' }),
-        h('circle', { cx: 4, cy: 12.5, r: 1.9, fill: 'currentColor' }),
-        h('circle', { cx: 12, cy: 8, r: 1.9, fill: 'currentColor' }),
-        h('path', { d: 'M4 5.4V10.6', stroke: 'currentColor', strokeWidth: 1.6, fill: 'none', strokeLinecap: 'round' }),
-        h('path', { d: 'M4 6C4 8.4 12 6.4 12 8', stroke: 'currentColor', strokeWidth: 1.5, fill: 'none', strokeLinecap: 'round' })
+        'div',
+        { style: { display: 'flex', gap: 10, margin: '5px 0', fontSize: 13 } },
+        h('span', { style: { color: 'var(--dsw-alias-label-secondary)', minWidth: 72 } }, label),
+        h('span', { style: { color: 'var(--dsw-alias-label-primary)' } }, value)
       );
     }
 
-    function Segmented(props) {
-      const { value, onChange, options, disabled } = props;
+    function Seg(props) {
       return h(
         'div',
-        { className: 'dgbm_seg', role: 'group', 'aria-label': '入口展示位置' },
-        options.map((o) =>
+        { style: { display: 'inline-flex', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 8, overflow: 'hidden' } },
+        props.options.map((o) =>
           h(
             'button',
-            { key: o.value, type: 'button', disabled, className: 'dgbm_seg_btn' + (value === o.value ? ' dgbm_seg_on' : ''), onClick: () => onChange(o.value) },
+            {
+              key: o.id,
+              disabled: props.disabled,
+              onClick: () => props.onChange(o.id),
+              style: {
+                padding: '5px 12px',
+                border: 'none',
+                background: props.value === o.id ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-bg-layer-2)',
+                color: props.value === o.id ? 'var(--dsw-alias-bg-base)' : 'var(--dsw-alias-label-primary)',
+                font: 'inherit',
+                fontSize: 13,
+                cursor: 'pointer',
+              },
+            },
             o.label
           )
         )
       );
     }
 
-    function summarize(status) {
-      if (!status) return null;
-      if (status.ok === false) return status.error || status.message || '操作失败';
-      const d = status.data || status;
-      if (d && typeof d === 'object' && 'repo' in d) {
-        return [
-          `仓库：${d.repo ? '是' : '否'}`,
-          `当前分支：${d.currentBranch ?? '（无）'}`,
-          `git-flow 已初始化：${d.gitflow ? '是' : '否'}`,
-          `本地分支：${(d.localBranches || []).join(', ') || '（无）'}`,
-        ].join('\n');
+    function fmt(result) {
+      if (!result) return null;
+      if (result.ok === false) return result.message || result.error || '操作失败';
+      const d = result.data || result;
+      if (d && typeof d === 'object') {
+        if ('repo' in d) {
+          return [
+            `仓库：${d.repo ? '是' : '否'}`,
+            `当前分支：${d.currentBranch ?? '（无）'}`,
+            `git-flow 已初始化：${d.gitflow ? '是' : '否'}`,
+            `本地分支：${(d.localBranches || []).join(', ') || '（无）'}`,
+          ].join('\n');
+        }
+        if ('violations' in d) {
+          const v = d.violations || [];
+          return [`体检：${d.branchCount ?? '?'} 个分支，${v.length} 处违规`, ...v.map((x) => `• ${x.branch}：${x.reason}`)].join('\n');
+        }
+        if ('created' in d) return `已创建分支：${d.created}（起点：${d.startPoint || '默认'}）`;
+        if ('initialized' in d) return `已应用分支模型；分支类型：${(d.branches || []).join('、') || '—'}`;
+        if ('model' in d && 'configFile' in d) return `已应用 ${d.model}，写入 ${d.configFile}`;
       }
-      if (d && d.created) return `已创建分支：${d.created}\n起点：${d.startPoint || '（默认）'}`;
-      if (d && d.initialized) return `已应用分支模型（${(d.branches || []).length} 个分支类型）\n${(d.branches || []).join(', ')}`;
-      if (d && 'violations' in d) return `体检完成：${d.branchCount ?? '?'} 个分支，${(d.violations || []).length} 处违规\n${(d.violations || []).map((v) => `• ${v.branch}：${v.reason}`).join('\n')}`;
       return JSON.stringify(d, null, 2);
     }
 
     function Panel() {
       const state = useStore();
-      const [cwd, setCwd] = React.useState(loadRepo());
-      const [status, setStatus] = React.useState(null);
+      const [cwd, setCwd] = React.useState('');
+      const [selected, setSelected] = React.useState(null);
+      const [result, setResult] = React.useState(null);
       const [busy, setBusy] = React.useState(false);
       const [type, setType] = React.useState('feature');
       const [name, setName] = React.useState('');
+      const [version, setVersion] = React.useState(VERSION);
 
       async function guarded(fn) {
         setBusy(true);
         try {
-          const out = await fn();
-          setStatus(out);
-          return out;
+          setResult(await fn());
         } catch (e) {
-          const err = { ok: false, error: String((e && e.message) || e) };
-          setStatus(err);
-          return err;
+          setResult({ ok: false, message: String((e && e.message) || e) });
         } finally {
           setBusy(false);
         }
       }
-      function applyPath(p) {
-        if (!p) return;
-        setCwd(p);
-        saveRepo(p);
-        guarded(() => getJson('/detect', { cwd: p }));
+
+      async function detectAt(path) {
+        const out = await getJson('/detect', path ? { cwd: path } : {});
+        setResult(out);
+        return out;
       }
-      async function chooseDir() {
-        const p = await pickDirectory();
-        if (p) applyPath(p);
-      }
+
       React.useEffect(() => {
         let cancelled = false;
         (async () => {
-          let path = loadRepo();
-          if (!path) {
+          try {
+            const caps = await getJson('/capabilities');
+            if (!cancelled && caps && caps.version) setVersion(caps.version);
+          } catch {}
+          let p = loadPath();
+          if (!p) {
             try {
-              const def = await getJson('/default');
-              const d = def && (def.data || def);
-              if (d && d.cwd) path = d.cwd;
+              const d = await getJson('/default');
+              const dd = d && (d.data || d);
+              if (dd && dd.cwd) p = dd.cwd;
             } catch {}
           }
           if (cancelled) return;
-          if (path) {
-            setCwd(path);
-            saveRepo(path);
-            await guarded(() => getJson('/detect', { cwd: path }));
+          if (p) {
+            setCwd(p);
+            savePath(p);
+            await detectAt(p);
+          } else {
+            await detectAt('');
           }
         })();
         return () => {
@@ -228,124 +336,301 @@ window.__ModuleLoader__.load({
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
 
+      async function chooseDirectory() {
+        try {
+          const p = pickDirectoryFn ? await pickDirectoryFn() : null;
+          if (p) {
+            setCwd(p);
+            savePath(p);
+            await detectAt(p);
+          }
+        } catch (e) {
+          setResult({ ok: false, message: String((e && e.message) || e) });
+        }
+      }
+
       const base = () => (cwd ? { cwd } : {});
-      const text = summarize(status);
-      const cls = status && status.ok === false ? 'dgbm_result dgbm_err' : 'dgbm_result' + (status ? ' dgbm_ok' : '');
+      const sel = MODELS.find((m) => m.id === selected) || null;
+      const headerButtons = [
+        { key: 'github', label: 'GitHub' },
+        { key: 'issue', label: '问题反馈' },
+        { key: 'star', label: '★ Star' },
+      ];
 
       return h(
         'div',
-        { className: 'dgbm_page' },
-        h('div', null, h('h2', { className: 'dgbm_h2' }, 'Git 分支规范'), h('div', { className: 'dgbm_sub' }, '三步：① 选仓库 → ② 选模型或一键推荐 → ③ 开分支 / 体检。')),
+        { style: { maxWidth: 840, padding: '4px 4px 40px', fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
+
+        // ---- header card ----
         h(
-          'section',
-          { className: 'dgbm_section' },
-          h('div', { className: 'dgbm_title' }, '① 仓库'),
+          'div',
+          { style: CARD },
           h(
             'div',
-            { className: 'dgbm_row' },
-            h('input', { className: 'dgbm_input', style: { flex: 1 }, placeholder: '仓库路径', value: cwd, onChange: (e) => setCwd(e.target.value) }),
-            h('button', { className: 'dgbm_btn', onClick: chooseDir }, '选择目录'),
-            h('button', { className: 'dgbm_btn', disabled: busy, onClick: () => guarded(() => getJson('/detect', base())) }, '检测'),
-            h('button', { className: 'dgbm_btn', disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
-          ),
-          cwd ? h('div', { className: 'dgbm_desc' }, '当前路径：' + cwd) : h('div', { className: 'dgbm_desc' }, '未选择仓库，可点「选择目录」。')
+            { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
+            h(
+              'div',
+              null,
+              h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap' } },
+                h('span', { style: { fontSize: 20, fontWeight: 700 } }, 'Git 分支规范'),
+                h(Badge, null, 'v' + version),
+                h(Badge, null, '未发布')
+              ),
+              h('p', { style: { ...SUB, marginTop: 6 } }, '选择并规范化仓库的分支模型；本地 Rust 核心，无需外部 CLI。')
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+              headerButtons.map((b) =>
+                h(
+                  'button',
+                  {
+                    key: b.key,
+                    title: '尚未发布，链接待启用',
+                    disabled: true,
+                    style: { ...BTN, opacity: 0.55, cursor: 'not-allowed' },
+                  },
+                  b.label
+                )
+              )
+            )
+          )
         ),
+
+        // ---- entry location card (above ①仓库) ----
         h(
-          'section',
-          { className: 'dgbm_section' },
-          h('div', { className: 'dgbm_title' }, '② 选择分支模型'),
+          'div',
+          { style: CARD },
+          h('div', { style: H_TITLE }, '入口展示位置'),
           h(
             'div',
-            { className: 'dgbm_row' },
-            h('button', { className: 'dgbm_btn_primary', disabled: busy, onClick: () => guarded(async () => { const o = await getJson('/select', { ...base(), model: 'git-flow' }); await getJson('/detect', base()); return o; }) }, '一键初始化推荐模型（git-flow）')
-          ),
-          h(
-            'div',
-            { className: 'dgbm_row' },
-            MODELS.map((m) => h('button', { key: m.id, className: 'dgbm_btn', disabled: busy, onClick: () => guarded(() => getJson('/select', { ...base(), model: m.id })) }, '应用 ' + m.label))
-          ),
-          h('div', { className: 'dgbm_desc' }, 'GitHub/GitLab/trunk-based 本地命令已移植（无需外部 CLI）；forge/PR 不在范围。git-town 命令经助手工具执行。')
-        ),
-        h(
-          'section',
-          { className: 'dgbm_section' },
-          h('div', { className: 'dgbm_title' }, '③ 开分支'),
-          h(
-            'div',
-            { className: 'dgbm_row' },
-            h('select', { className: 'dgbm_select', style: { minWidth: 120 }, value: type, onChange: (e) => setType(e.target.value) }, TYPES.map((t) => h('option', { key: t, value: t }, t))),
-            h('input', { className: 'dgbm_input', placeholder: '分支名，如 login', value: name, onChange: (e) => setName(e.target.value) }),
-            h('button', { className: 'dgbm_btn', disabled: busy || !name, onClick: () => guarded(() => getJson('/run', { ...base(), engine: 'gitflow', command: type + '.start', type, name })) }, busy ? '处理中…' : '开始')
-          ),
-          h('div', { className: 'dgbm_desc' }, '需要独立工作树时，让助手调用 git_branch_model 工具。')
-        ),
-        h(
-          'section',
-          { className: 'dgbm_section' },
-          h(
-            'div',
-            { className: 'dgbm_row', style: { justifyContent: 'space-between' } },
-            h('div', { className: 'dgbm_label_box' }, h('span', { className: 'dgbm_title' }, '入口展示位置'), h('span', { className: 'dgbm_desc' }, '至少保留一处入口（单选）。')),
-            h(Segmented, {
+            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
+            h('span', { style: SUB }, '至少保留一处入口（单选）。'),
+            h(Seg, {
               value: state.location,
               options: LOCATIONS,
+              disabled: busy,
               onChange: (v) => {
-                saveLocation(v);
+                saveLoc(v);
                 setStore({ location: v });
                 if (applyLocationFn) applyLocationFn(v);
               },
             })
           )
         ),
-        text ? h('div', { className: cls }, text) : h('div', { className: 'dgbm_desc' }, busy ? '检测中…' : '尚无操作结果。')
+
+        // ---- ① repository ----
+        h(
+          'div',
+          { style: CARD },
+          h('div', { style: H_TITLE }, '① 仓库'),
+          h(
+            'div',
+            { style: ROW },
+            h('input', {
+              style: { ...INPUT, flex: 1, minWidth: 220 },
+              placeholder: '仓库路径',
+              value: cwd,
+              onChange: (e) => setCwd(e.target.value),
+            }),
+            h('button', { style: BTN, disabled: busy, onClick: chooseDirectory }, '选择目录'),
+            h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => getJson('/detect', base()).then((r) => (savePath(cwd), r))) }, '检测'),
+            h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
+          ),
+          cwd ? h('div', { style: { ...SUB, marginTop: 4, wordBreak: 'break-all' } }, '当前路径：' + cwd) : null
+        ),
+
+        // ---- ② model selection (education-first) ----
+        h(
+          'div',
+          { style: CARD },
+          h('div', { style: H_TITLE }, '② 选择分支模型'),
+          h(
+            'div',
+            { style: { ...ROW, marginBottom: 10 } },
+            MODELS.map((m) =>
+              h(
+                'button',
+                {
+                  key: m.id,
+                  disabled: busy,
+                  onClick: () => setSelected(m.id),
+                  style: {
+                    ...BTN,
+                    border: '1px solid ' + (selected === m.id ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)'),
+                    background: selected === m.id ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
+                    fontWeight: selected === m.id ? 600 : 400,
+                  },
+                },
+                m.label,
+                m.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null
+              )
+            )
+          ),
+          sel
+            ? h(
+                'div',
+                { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)', padding: 12 } },
+                h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, sel.label, sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
+                h('p', { style: { fontSize: 13, margin: '0 0 8px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
+                field('适用场景', sel.purpose),
+                field('长期分支', sel.longTerm),
+                field('临时分支', sel.temp),
+                field('从/合并到', sel.flow),
+                h('div', { style: { marginTop: 8 } },
+                  h('div', { style: { ...SUB, marginBottom: 4 } }, '按场景选择'),
+                  sel.scenarios.map((s, i) =>
+                    h('div', { key: i, style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '2px 0' } }, `• 当「${s.when}」→ ${s.use}`)
+                  )
+                ),
+                h(
+                  'div',
+                  { style: { marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+                  h('div', { style: { ...SUB, marginBottom: 6 } }, '将创建 / 影响的分支'),
+                  h(
+                    'div',
+                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 } },
+                    sel.preview.branches.map((b) => h('span', { key: b, style: CODE }, b))
+                  ),
+                  h('div', { style: SUB }, sel.preview.note)
+                ),
+                h(
+                  'div',
+                  { style: { ...ROW, marginTop: 12, marginBottom: 0 } },
+                  h('button', {
+                    style: BTN_PRIMARY,
+                    disabled: busy,
+                    onClick: () =>
+                      guarded(async () => {
+                        const out = await getJson('/select', { ...base(), model: sel.id });
+                        return out;
+                      }),
+                  }, '确认应用'),
+                  h('button', { style: BTN, disabled: busy, onClick: () => setSelected(null) }, '取消选择')
+                )
+              )
+            : h('p', { style: { ...SUB, marginTop: 4 } }, '请选择一个分支模型以查看介绍与分支预览；点击不会立即生效。'),
+          h('p', { style: { ...SUB, marginTop: 10 } }, 'GitHub/GitLab/Trunk-based 的本地命令已移植（无需外部 CLI）；forge/PR 不在范围内。')
+        ),
+
+        // ---- ③ branch ----
+        h(
+          'div',
+          { style: CARD },
+          h('div', { style: H_TITLE }, '③ 开分支'),
+          h(
+            'div',
+            { style: ROW },
+            h(
+              'select',
+              { style: INPUT, value: type, onChange: (e) => setType(e.target.value) },
+              ['feature', 'release', 'hotfix', 'support'].map((t) => h('option', { key: t, value: t }, t))
+            ),
+            h('input', { style: { ...INPUT, minWidth: 200 }, placeholder: '分支名，如 login', value: name, onChange: (e) => setName(e.target.value) }),
+            h('button', {
+              style: BTN,
+              disabled: busy || !name,
+              onClick: () => guarded(() => getJson('/run', { ...base(), engine: 'gitflow', command: type + '.start', type, name })),
+            }, busy ? '处理中…' : '开始')
+          ),
+          h('p', { style: { ...SUB, marginTop: 4 } }, '需要独立工作树时，让助手调用 git_branch_model 工具。')
+        ),
+
+        // ---- results ----
+        h(
+          'div',
+          { style: CARD },
+          h('div', { style: H_TITLE }, '运行结果'),
+          h(
+            'pre',
+            {
+              style: {
+                margin: 0,
+                minHeight: 120,
+                maxHeight: 240,
+                overflow: 'auto',
+                padding: 10,
+                borderRadius: 6,
+                background: 'var(--dsw-alias-bg-layer-2)',
+                color: result && result.ok === false ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-primary)',
+                fontFamily: 'var(--dsw-font-mono, ui-monospace, monospace)',
+                fontSize: 12,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+              },
+            },
+            busy ? '处理中…' : (fmt(result) || '尚无操作结果。')
+          )
+        )
+      );
+    }
+
+    // Main-panel page: full-height scroll; Settings section: inline.
+    function PanelPage() {
+      return h('div', { style: { height: '100%', overflowY: 'auto', display: 'flex', justifyContent: 'center' } }, h('div', { style: { width: '100%' } }, h(Panel)));
+    }
+    function PanelSection() {
+      return h('div', null, h(Panel));
+    }
+
+    // Sidebar icon (ownerProps: { size, active })
+    function SidebarIcon(props) {
+      const s = props && props.size ? props.size : 18;
+      const active = !!(props && props.active);
+      return h(
+        'svg',
+        { viewBox: '0 0 24 24', width: s, height: s, 'aria-hidden': true, style: { display: 'block', opacity: active ? 1 : 0.85 } },
+        h('circle', { cx: 6, cy: 5, r: 2.2, fill: 'currentColor' }),
+        h('circle', { cx: 6, cy: 19, r: 2.2, fill: 'currentColor' }),
+        h('circle', { cx: 18, cy: 12, r: 2.2, fill: 'currentColor' }),
+        h('path', { d: 'M6 7 L6 17', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', fill: 'none' }),
+        h('path', { d: 'M6 7 C6 11, 18 9, 18 12', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', fill: 'none' }),
+        h('path', { d: 'M6 17 C6 13, 18 15, 18 12', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', fill: 'none', opacity: 0.7 })
       );
     }
 
     return {
       inject: ['slots'],
       apply(ctx) {
-        uiCtx = ctx;
-        ensureStyle();
-        const disposers = [];
-        function clearAll() {
-          while (disposers.length) {
-            const d = disposers.pop();
+        pickDirectoryFn = () => {
+          const ui = ctx.get('uiWorkspace');
+          return ui && typeof ui.pickDirectory === 'function' ? ui.pickDirectory() : Promise.resolve(null);
+        };
+        const locDisposers = [];
+        function clearLoc() {
+          while (locDisposers.length) {
+            const d = locDisposers.pop();
             try {
               if (typeof d === 'function') d();
             } catch {}
           }
         }
-        function mountFor(loc) {
-          clearAll();
-          const sidebar = loc === 'both' || loc === 'sidebar';
-          const settings = loc === 'both' || loc === 'settings';
-          if (sidebar) {
-            disposers.push(
-              ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, Panel))
-            );
-            disposers.push(
-              ctx.slots.inject('sidebar.panellist', () =>
-                ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 6, label: () => 'Git 分支规范' }, (op) => h(BranchIcon, op))
+        function applyLocation(loc) {
+          clearLoc();
+          if (loc === 'both' || loc === 'sidebar') {
+            locDisposers.push(
+              ctx.slots.inject('main', () =>
+                ctx.slots.register({ name: 'main', key: 'git-branch-spec' }, PanelPage)
               )
             );
-          } else {
-            try {
-              const layout = typeof ctx.get === 'function' ? ctx.get('layout') : null;
-              if (layout && layout.panelInfo && typeof layout.selectPanel === 'function' && typeof layout.panelInfo.getSnapshot === 'function' && layout.panelInfo.getSnapshot().activePanelId === PANEL_ID) {
-                layout.selectPanel(null);
-              }
-            } catch {}
+            locDisposers.push(
+              ctx.slots.inject('sidebar.panellist', () =>
+                ctx.slots.register({ name: 'sidebar.panellist', id: 'git-branch-spec', order: 6, label: () => 'Git 分支规范' }, SidebarIcon)
+              )
+            );
           }
-          if (settings) {
-            disposers.push(
+          if (loc === 'both' || loc === 'settings') {
+            locDisposers.push(
               ctx.slots.inject('settings.section', () =>
-                ctx.slots.register({ name: 'settings.section', id: PANEL_ID, order: 50, label: 'Git 分支规范' }, Panel)
+                ctx.slots.register({ name: 'settings.section', id: 'git-branch-spec', order: 50, label: () => 'Git 分支规范' }, PanelSection)
               )
             );
           }
         }
-        applyLocationFn = mountFor;
-        mountFor(store.location);
+        applyLocationFn = applyLocation;
+        applyLocation(store.location);
       },
     };
   },
