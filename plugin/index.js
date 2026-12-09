@@ -9,8 +9,9 @@ import { createCoreClient } from './src/core-client.js';
 import { createService } from './src/service.js';
 import { registerTool } from './src/tool.js';
 import { registerRoutes } from './src/api.js';
+import { registerCommand } from './src/command.js';
 
-export const inject = ['tools', 'webServer'];
+export const inject = ['tools', 'webServer', 'commands'];
 
 export function apply(ctx) {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -33,6 +34,7 @@ export function apply(ctx) {
 
   ctx.effect(() => registerTool(ctx, service));
   ctx.effect(() => registerRoutes(ctx, service));
+  ctx.effect(() => registerCommand(ctx, service));
   ctx.effect(() => () => {
     try {
       client.close();

@@ -317,25 +317,17 @@ window.__ModuleLoader__.load({
     }
 
     function Panel(props) {
-      // Current-workspace directory derived from the slot-provided session hooks.
-      // `useSessions(state => state)` gives { ids, byId } where each SessionSummary
-      // carries `cwd`; `usePanelInfo` may carry the active session id.
+      // The authoritative workspace directory comes from the CURRENT session:
+      // the composer chip injects `sessionId`, and `useSessions(s=>s.byId[id].cwd)`
+      // yields that session's workspace cwd. Falls back to the panel's own
+      // sessionId prop (when opened from a session) or a manual override.
       const useSessions = props && props.useSessions;
-      const usePanelInfo = props && props.usePanelInfo;
-      const sessionsState = typeof useSessions === 'function' ? useSessions((s) => s) : null;
-      const panelInfo = typeof usePanelInfo === 'function' ? usePanelInfo((i) => i) : null;
-      function deriveWorkspaceCwd() {
-        const byId = sessionsState && sessionsState.byId;
-        if (!byId) return null;
-        const activeId = panelInfo && (panelInfo.activeSessionId || panelInfo.sessionId);
-        if (activeId && byId[activeId] && byId[activeId].cwd) return byId[activeId].cwd;
-        const ids = (sessionsState && sessionsState.ids) || [];
-        for (const id of ids) {
-          if (byId[id] && byId[id].cwd) return byId[id].cwd;
-        }
-        return null;
-      }
-      const workspaceCwd = deriveWorkspaceCwd();
+      const sessionId = props && props.sessionId;
+      const sessionCwd =
+        typeof useSessions === 'function' && sessionId
+          ? useSessions((s) => (s && s.byId && s.byId[sessionId] ? s.byId[sessionId].cwd : undefined))
+          : undefined;
+      const workspaceCwd = sessionCwd || (props && props.cwd) || null;
       const [overrides, setOverrides] = React.useState(loadOverrides);
 
       const state = useStore();
@@ -645,6 +637,67 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // Composer chip: shows the current session's workspace repo and opens the
+    // panel bound to that session. Mirrors dsh-git-branch's approach — the slot
+    // injects `sessionId`, and `useSessions` yields that session's cwd.
+    function ComposerChip(props) {
+      const sessionId = props && props.sessionId;
+      const useSessions = props && props.useSessions;
+      const openPanel = props && props.openPanel;
+      const cwd = typeof useSessions === 'function' && sessionId
+        ? useSessions((s) => (s && s.byId && s.byId[sessionId] ? s.byId[sessionId].cwd : undefined))
+        : undefined;
+      const [label, setLabel] = React.useState('Git 分支规范');
+      React.useEffect(() => {
+        let alive = true;
+        if (!cwd) {
+          setLabel('Git 分支规范');
+          return undefined;
+        }
+        (async () => {
+          try {
+            const d = await getJson('/detect', { cwd });
+            if (!alive) return;
+            const dd = d && (d.data || d);
+            if (dd && dd.repo && dd.currentBranch) setLabel('分支规范 · ' + dd.currentBranch);
+            else setLabel('Git 分支规范');
+          } catch {
+            if (alive) setLabel('Git 分支规范');
+          }
+        })();
+        return () => {
+          alive = false;
+        };
+      }, [cwd]);
+      return h(
+        'button',
+        {
+          type: 'button',
+          title: cwd ? '打开 Git 分支规范（当前工作区：' + cwd + '）' : '打开 Git 分支规范',
+          onClick: () => openPanel && openPanel(sessionId),
+          style: {
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            height: 28,
+            maxWidth: 240,
+            padding: '0 8px',
+            borderRadius: 999,
+            border: '1px solid var(--dsw-alias-border-l2)',
+            background: 'var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2))',
+            color: 'var(--dsw-alias-label-secondary)',
+            fontSize: 13,
+            fontWeight: 500,
+            lineHeight: '20px',
+            whiteSpace: 'nowrap',
+            cursor: 'pointer',
+          },
+        },
+        h('span', { 'aria-hidden': true }, '\u2387'),
+        h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, label)
+      );
+    }
+
     // Main-panel page: full-height scroll; Settings section: inline.
     function PanelPage(props) {
       return h(
@@ -680,6 +733,17 @@ window.__ModuleLoader__.load({
           const ui = ctx.get('uiWorkspace');
           return ui && typeof ui.pickDirectory === 'function' ? ui.pickDirectory() : Promise.resolve(null);
         };
+        // Session-bound panel: remember which session opened it, so the panel
+        // reads that session's workspace cwd (not a global guess).
+        let boundSessionId = null;
+        function openPanel(sessionId) {
+          boundSessionId = sessionId || null;
+          const layout = ctx.get('layout');
+          if (layout && typeof layout.selectPanel === 'function') layout.selectPanel('git-branch-spec');
+        }
+        function BoundPanelPage(props) {
+          return h(PanelPage, { ...props, sessionId: boundSessionId });
+        }
         const locDisposers = [];
         function clearLoc() {
           while (locDisposers.length) {
@@ -691,15 +755,24 @@ window.__ModuleLoader__.load({
         }
         function applyLocation(loc) {
           clearLoc();
+          // Composer chip is the primary "workspace inner page" entry.
           if (loc === 'both' || loc === 'sidebar') {
             locDisposers.push(
-              ctx.slots.inject('main', () =>
-                ctx.slots.register({ name: 'main', key: 'git-branch-spec' }, PanelPage)
+              ctx.slots.inject('conversation.input.left', () =>
+                ctx.slots.register(
+                  {
+                    name: 'conversation.input.left',
+                    id: 'git-branch-spec',
+                    order: 10,
+                    inject: (sessionId) => ({ sessionId, openPanel }),
+                  },
+                  ComposerChip
+                )
               )
             );
             locDisposers.push(
-              ctx.slots.inject('sidebar.panellist', () =>
-                ctx.slots.register({ name: 'sidebar.panellist', id: 'git-branch-spec', order: 6, label: () => 'Git 分支规范' }, SidebarIcon)
+              ctx.slots.inject('main', () =>
+                ctx.slots.register({ name: 'main', key: 'git-branch-spec' }, BoundPanelPage)
               )
             );
           }
