@@ -1,0 +1,21 @@
+# Rust build output
+core/target/
+target/
+**/*.rs.bk
+
+# Node / front-end build artifacts (regenerable; rebuild before install)
+node_modules/
+plugin/bin/*.exe
+plugin/client.js
+pnpm-debug.log
+*.log
+
+# Vendored upstream source: cloned only to port, deleted after (no useless inclusion)
+.scratch/
+
+# ACL recovery artifacts (kept beside workspace, never committed)
+acl-recovery-*/
+
+# OS
+Thumbs.db
+.DS_Store
