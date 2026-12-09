@@ -1,0 +1,59 @@
+{
+  "note": "Machine-readable port manifest. Human doc: docs/port/PROVENANCE.md. Guarded by scripts/check-port-coverage.mjs.",
+  "engines": {
+    "gitflow": {
+      "repo": "https://github.com/gittower/git-flow-next",
+      "tag": "v2.1.0",
+      "commit": "c84f076ac284be94a37504fd0c706d46b6f17e5f",
+      "spdx": "BSD-2-Clause",
+      "crate": "core/crates/gitflow"
+    },
+    "gittown": {
+      "repo": "https://github.com/git-town/git-town",
+      "tag": "v24.2.0",
+      "commit": "dfc1fb6b8583cc4d0df7e1ef785ac1bc9540bd70",
+      "spdx": "MIT",
+      "crate": "core/crates/gittown"
+    }
+  },
+  "modules": [
+    { "engine": "gitflow", "id": "config_io", "upstream": "internal/config/", "local": "src/config.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "model", "upstream": "internal/*branch*", "local": "src/model.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "git_runner", "upstream": "internal/git/", "local": "src/git_runner.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "mergestate", "upstream": "internal/mergestate/", "local": "src/mergestate.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "hooks", "upstream": "internal/hooks/", "local": "src/hooks.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "navigate", "upstream": "internal/navigate/", "local": "src/navigate.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "worktree", "upstream": "internal/worktree/", "local": "src/worktree.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "cmd_init", "upstream": "cmd/init", "local": "src/commands/init.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "cmd_config", "upstream": "cmd/config", "local": "src/commands/config.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "cmd_feature", "upstream": "cmd/feature", "local": "src/commands/feature.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "cmd_release", "upstream": "cmd/release", "local": "src/commands/release.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "cmd_hotfix", "upstream": "cmd/hotfix", "local": "src/commands/hotfix.rs", "status": "planned" },
+    { "engine": "gitflow", "id": "cmd_support", "upstream": "cmd/support", "local": "src/commands/support.rs", "status": "planned" },
+
+    { "engine": "gittown", "id": "config_io", "upstream": "internal/config/", "local": "src/config.rs", "status": "planned" },
+    { "engine": "gittown", "id": "model", "upstream": "internal/*branch*", "local": "src/model.rs", "status": "planned" },
+    { "engine": "gittown", "id": "lineage", "upstream": "internal/*branches*", "local": "src/lineage.rs", "status": "planned" },
+    { "engine": "gittown", "id": "git_runner", "upstream": "internal/git/", "local": "src/git_runner.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_init", "upstream": "internal/cli init", "local": "src/commands/init.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_hack", "upstream": "internal/cli hack", "local": "src/commands/hack.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_append", "upstream": "internal/cli append", "local": "src/commands/append.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_prepend", "upstream": "internal/cli prepend", "local": "src/commands/prepend.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_set_parent", "upstream": "internal/cli set-parent", "local": "src/commands/set_parent.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_switch", "upstream": "internal/cli switch", "local": "src/commands/switch.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_sync", "upstream": "internal/cli sync", "local": "src/commands/sync.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_ship", "upstream": "internal/cli ship", "local": "src/commands/ship.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_kill", "upstream": "internal/cli kill", "local": "src/commands/kill.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_prune", "upstream": "internal/cli prune", "local": "src/commands/prune.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_rename", "upstream": "internal/cli rename", "local": "src/commands/rename.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_offline", "upstream": "internal/cli offline", "local": "src/commands/offline.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_undo", "upstream": "internal/cli undo", "local": "src/commands/undo.rs", "status": "planned" },
+    { "engine": "gittown", "id": "cmd_status", "upstream": "internal/cli status", "local": "src/commands/status.rs", "status": "planned" }
+  ],
+  "excluded": [
+    { "engine": "gittown", "what": "vendor/ (third-party Go deps, ~1630 files)", "reason": "Third-party dependencies unrelated to branch-model logic; useless direct inclusion." },
+    { "engine": "both", "what": "forge cloud APIs (GitHub/GitLab/Gitea/Bitbucket)", "reason": "Requires external services/auth; out of plugin scope. sync/ship remote segments documented as needing external CLI." },
+    { "engine": "both", "what": "TUI / interactive UI", "reason": "DSH panel replaces it." },
+    { "engine": "both", "what": "telemetry / self-update / shell completion / man / website", "reason": "Unrelated to plugin purpose." }
+  ]
+}
