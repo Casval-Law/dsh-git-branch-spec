@@ -16,6 +16,7 @@ export function registerRoutes(ctx, service) {
     const sub = url.pathname.replace('/api/dsh-git-branch-spec', '');
     const cwd = q.get('cwd') || service.defaultCwd;
     try {
+      if (sub === '/capabilities') return jsonResponse(await service.capabilities());
       if (sub === '/detect') return jsonResponse(await service.detect(cwd));
       if (sub === '/audit') return jsonResponse(await service.audit(cwd));
       if (sub === '/select')

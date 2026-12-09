@@ -43,7 +43,11 @@ fn capabilities() -> Value {
             "hotfix.start", "hotfix.finish", "hotfix.list",
             "support.start", "support.finish", "support.list"
         ],
-        "status": "vertical-slice"
+        "gittownCommands": [
+            "init", "hack", "append", "prepend", "set-parent", "switch",
+            "status", "kill", "rename", "prune", "offline", "sync", "ship"
+        ],
+        "status": "local-port"
     })
 }
 

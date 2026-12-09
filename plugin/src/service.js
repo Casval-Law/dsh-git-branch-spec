@@ -18,6 +18,10 @@ export function createService({ client, ctx, defaultCwd }) {
     return client.call('detect', { cwd });
   }
 
+  function capabilities() {
+    return client.call('capabilities', {});
+  }
+
   function audit(cwd) {
     return client.call('audit', { cwd });
   }
@@ -35,6 +39,7 @@ export function createService({ client, ctx, defaultCwd }) {
       command,
       name: opts.name,
       base: opts.base,
+      args: opts.args,
       shared: !!opts.shared,
       worktree: false,
       cwd,
@@ -61,5 +66,5 @@ export function createService({ client, ctx, defaultCwd }) {
     return { ok: true, message: null, data: { worktree: created } };
   }
 
-  return { client, ctx, defaultCwd, cwdFor, detect, audit, select, run };
+  return { client, ctx, defaultCwd, cwdFor, detect, capabilities, audit, select, run };
 }

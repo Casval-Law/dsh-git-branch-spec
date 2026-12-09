@@ -36,6 +36,11 @@ export function registerTool(ctx, service) {
         },
         name: { type: 'string', description: 'Short branch name for start/finish.' },
         base: { type: 'string', description: 'Optional start point override for a start.' },
+        args: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Arguments for engine=gittown commands (e.g. branch name, parent branch).',
+        },
         worktree: {
           type: 'boolean',
           description: 'Start the new branch in an isolated worktree (git-flow start).',
@@ -69,7 +74,7 @@ export function registerTool(ctx, service) {
             cwd,
             args.engine,
             args.command,
-            { name: args.name, base: args.base, worktree: args.worktree, shared: args.shared },
+            { name: args.name, base: args.base, worktree: args.worktree, shared: args.shared, args: args.args },
             exec.agent,
             args.type
           );

@@ -1,4 +1,4 @@
-//! `git config` read/write helpers (local scope + `--file` for the shared `.gitflow`).
+//! `git config` read/write helpers (local scope + `--file` for shared files).
 
 use std::path::Path;
 use std::process::Command;
@@ -52,6 +52,15 @@ pub fn set(cwd: &Path, key: &str, value: &str) -> Result<(), String> {
     } else {
         Err(format!("git config set {key} failed"))
     }
+}
+
+pub fn unset(cwd: &Path, key: &str) -> Result<(), String> {
+    let _ = Command::new("git")
+        .args(["config", "--local", "--unset", key])
+        .current_dir(cwd)
+        .status()
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 pub fn get_regexp(cwd: &Path, regex: &str) -> Vec<ConfigEntry> {

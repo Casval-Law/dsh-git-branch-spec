@@ -29,26 +29,17 @@
     { "engine": "gitflow", "id": "navigate", "upstream": "internal/navigate/", "local": "src/navigate.rs", "status": "planned" },
     { "engine": "gitflow", "id": "worktree", "upstream": "internal/worktree/ (worktree commands)", "local": "src/worktree.rs", "status": "planned" },
 
-    { "engine": "gittown", "id": "config_io", "upstream": "internal/config/", "local": "src/config_io.rs", "status": "ported", "note": "git-town.toml write/read (minimal)" },
-    { "engine": "gittown", "id": "model", "upstream": "internal/... branch model", "local": "src/model.rs", "status": "ported", "note": "model slugs" },
-    { "engine": "gittown", "id": "lineage", "upstream": "internal/... branches (parent metadata)", "local": "src/lineage.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_hack", "upstream": "internal/cli hack", "local": "src/commands/hack.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_append", "upstream": "internal/cli append", "local": "src/commands/append.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_prepend", "upstream": "internal/cli prepend", "local": "src/commands/prepend.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_set_parent", "upstream": "internal/cli set-parent", "local": "src/commands/set_parent.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_switch", "upstream": "internal/cli switch", "local": "src/commands/switch.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_sync", "upstream": "internal/cli sync", "local": "src/commands/sync.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_ship", "upstream": "internal/cli ship", "local": "src/commands/ship.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_kill", "upstream": "internal/cli kill", "local": "src/commands/kill.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_prune", "upstream": "internal/cli prune", "local": "src/commands/prune.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_rename", "upstream": "internal/cli rename", "local": "src/commands/rename.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_offline", "upstream": "internal/cli offline", "local": "src/commands/offline.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_undo", "upstream": "internal/cli undo", "local": "src/commands/undo.rs", "status": "planned" },
-    { "engine": "gittown", "id": "cmd_status", "upstream": "internal/cli status", "local": "src/commands/status.rs", "status": "planned" }
+    { "engine": "gittown", "id": "config_io", "upstream": "internal/config/", "local": "src/config_io.rs", "status": "ported", "note": "git-town.toml write/read + offline flag" },
+    { "engine": "gittown", "id": "model", "upstream": "internal/... model", "local": "src/model.rs", "status": "ported", "note": "model slugs" },
+    { "engine": "gittown", "id": "lineage", "upstream": "internal/... branches (parent metadata)", "local": "src/lineage.rs", "status": "ported", "note": "git-town-branch.<b>.parent read/write + children" },
+    { "engine": "gittown", "id": "cmd_branching", "upstream": "internal/cli init/hack/append/prepend/set-parent/switch", "local": "src/commands/branching.rs", "status": "ported", "note": "local branch creation + parent linking" },
+    { "engine": "gittown", "id": "cmd_hierarchy", "upstream": "internal/cli status/kill/rename", "local": "src/commands/hierarchy.rs", "status": "ported", "note": "hierarchy view + kill/rename with reparent" },
+    { "engine": "gittown", "id": "cmd_maintenance", "upstream": "internal/cli prune/offline/sync/ship (local segments)", "local": "src/commands/maintenance.rs", "status": "ported", "note": "local sync/ship, prune, offline; forge/PR excluded" },
+    { "engine": "gittown", "id": "cmd_undo", "upstream": "internal/cli undo", "local": "src/commands/undo.rs", "status": "planned", "note": "undo requires command journal; deferred" }
   ],
   "excluded": [
     { "engine": "gittown", "what": "vendor/ (third-party Go deps, ~1630 files)", "reason": "Third-party dependencies unrelated to branch-model logic; useless direct inclusion." },
-    { "engine": "both", "what": "forge cloud APIs (GitHub/GitLab/Gitea/Bitbucket)", "reason": "Requires external services/auth; out of plugin scope. sync/ship remote segments documented as needing external CLI." },
+    { "engine": "both", "what": "forge cloud APIs (GitHub/GitLab/Gitea/Bitbucket PR/API)", "reason": "Requires external services/auth; out of plugin scope. sync/ship remote PR segments documented as needing the forge, not ported." },
     { "engine": "both", "what": "TUI / interactive UI", "reason": "DSH panel replaces it." },
     { "engine": "both", "what": "telemetry / self-update / shell completion / man / website", "reason": "Unrelated to plugin purpose." }
   ]
