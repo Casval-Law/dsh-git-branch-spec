@@ -17,59 +17,44 @@
 4. 上游原始源码只在开发期拉取到 `.scratch/vendor-src/`，移植后删除，不随插件分发（杜绝“无用的直接包含”）。
 5. 明确排除、不移植的内容必须在下表「排除清单」写明理由。
 
-## 移植对照表（逐模块）
+## 本次交付范围（用户选定的「可用竖切」）
 
-> 状态：`planned` 计划 / `ported` 已移植 / `excluded` 排除。随移植进度填写。
+本会话交付可安装可用的竖切：**git-flow 核心命令全量可用**（init/config/feature/release/hotfix/support 的 start/finish/list + detect/select/audit）。Git Town 三个模型目前支持**选型与 `git-town.toml` 配置**，命令执行委托外部 `git-town` CLI（未安装则明确报错）。Git Town 命令的深入移植仍为 `planned`。
+
+状态：`planned` 计划 / `ported` 已移植 / `excluded` 排除。
 
 ### git-flow-next → `core/crates/gitflow`
 
-| 模块 id | 上游路径 | 本地文件 | 状态 | 改动/说明 |
+| 模块 id | 上游 | 本地文件 | 状态 | 改动/说明 |
 |---|---|---|---|---|
-| config_io | internal/config/ | src/config.rs | planned | `.gitflow` 读写与校验 |
-| model | internal/*/branch 相关 | src/model.rs | planned | 长期/短期分支类型与命名规则 |
-| git_runner | internal/git/ | src/git_runner.rs | planned | 调系统 git（argv） |
-| mergestate | internal/mergestate/ | src/mergestate.rs | planned | finish 期间合并状态 |
+| config_io | internal/config/config.go,resolver.go,shared.go | src/config_io.rs | ported | gitflow.* 读写 + 共享 .gitflow |
+| model | internal/config/config.go (BranchConfig/DefaultConfig) | src/model.rs | ported | 分支类型与 classic 预设 |
+| cmd_init | cmd/init.go | src/commands/init.rs | ported | classic 初始化 + shared + 建 develop |
+| cmd_config | cmd/config.go | src/commands/config.rs | ported | 配置查看 |
+| cmd_start | cmd/start.go | src/commands/start.rs | ported | feature/release/hotfix/support start |
+| cmd_finish | cmd/finish.go | src/commands/finish.rs | ported | 全 topic 类型的 merge/tag/delete |
+| cmd_list | cmd/list.go | src/commands/list.rs | ported | 全 topic 类型 |
+| mergestate | internal/mergestate/ | src/mergestate.rs | planned | 冲突态持久化 |
 | hooks | internal/hooks/ | src/hooks.rs | planned | 生命周期钩子 |
-| navigate | internal/navigate/ | src/navigate.rs | planned | 分支定位 |
-| worktree | internal/worktree/ | src/worktree.rs | planned | 与 DSH worktrees 桥接 |
-| cmd_init | cmd/init*.go | src/commands/init.rs | planned | `init` / `--shared` |
-| cmd_config | cmd/config*.go | src/commands/config.rs | planned | 配置读写 |
-| cmd_feature | cmd/feature*.go | src/commands/feature.rs | planned | start/finish/list/publish/track/diff/checkout |
-| cmd_release | cmd/release*.go | src/commands/release.rs | planned | start/finish/list/publish/track |
-| cmd_hotfix | cmd/hotfix*.go | src/commands/hotfix.rs | planned | start/finish/list/publish/track |
-| cmd_support | cmd/support*.go | src/commands/support.rs | planned | start/list |
+| navigate | internal/navigate/ | src/navigate.rs | planned | 分支定位/cd |
+| worktree | internal/worktree/ + worktree 命令 | src/worktree.rs | planned | 工作树（由 DSH worktrees 服务在 Node 侧承担） |
 
 ### Git Town → `core/crates/gittown`
 
-| 模块 id | 上游路径 | 本地文件 | 状态 | 改动/说明 |
+| 模块 id | 上游 | 本地文件 | 状态 | 改动/说明 |
 |---|---|---|---|---|
-| config_io | internal/config/ | src/config.rs | planned | `git-town.toml` 读写与校验 |
-| model | internal/*/branch 相关 | src/model.rs | planned | 模型/分支类型 |
-| lineage | internal/*/branches 相关 | src/lineage.rs | planned | 谱系元数据 `git-town-branch.<b>.parent` |
-| git_runner | internal/git/ | src/git_runner.rs | planned | 调系统 git |
-| cmd_init | internal/cli/... init | src/commands/init.rs | planned | 写 `git-town.toml` |
-| cmd_hack | internal/cli/... hack | src/commands/hack.rs | planned | 从主线开新分支 |
-| cmd_append | internal/cli/... append | src/commands/append.rs | planned | 栈式追加子分支 |
-| cmd_prepend | internal/cli/... prepend | src/commands/prepend.rs | planned | 栈式插入父分支 |
-| cmd_set_parent | internal/cli/... set-parent | src/commands/set_parent.rs | planned | 设置父分支 |
-| cmd_switch | internal/cli/... switch | src/commands/switch.rs | planned | 切换到某分支 |
-| cmd_sync | internal/cli/... sync | src/commands/sync.rs | planned | 本地段同步（远端段标注需外部 CLI） |
-| cmd_ship | internal/cli/... ship | src/commands/ship.rs | planned | 本地段收尾（远端 PR 段需外部） |
-| cmd_kill | internal/cli/... kill | src/commands/kill.rs | planned | 删除分支 |
-| cmd_prune | internal/cli/... prune | src/commands/prune.rs | planned | 清理已合并分支 |
-| cmd_rename | internal/cli/... rename | src/commands/rename.rs | planned | 重命名分支 |
-| cmd_offline | internal/cli/... offline | src/commands/offline.rs | planned | 离线开关 |
-| cmd_undo | internal/cli/... undo | src/commands/undo.rs | planned | 撤销上一步 |
-| cmd_status | internal/cli/... status | src/commands/status.rs | planned | 展示状态 |
+| config_io | internal/config/ | src/config_io.rs | ported | git-town.toml 最小写/读 |
+| model | internal/... 分支模型 | src/model.rs | ported | 模型 slug |
+| lineage | internal/... branches（parent 元数据） | src/lineage.rs | planned | 谱系 |
+| cmd_hack/append/prepend/set_parent/switch/sync/ship/kill/prune/rename/offline/undo/status | internal/cli 各命令 | src/commands/*.rs | planned | 命令执行当前委托外部 git-town CLI |
 
 ## 排除清单（不移植，附理由）
 
 | 内容 | 理由 |
 |---|---|
-| Git Town `vendor/`（1630 个第三方 Go 文件） | 第三方依赖，与分支模型无关，属无用的直接包含；本插件用少量 Rust crate 替代。 |
-| forge 云端 API（GitHub/GitLab/Gitea/Bitbucket 的 PR/评论/合并） | 需外部服务与鉴权，与本插件「本地分支模型管理」目的无关；`sync/ship` 远端段标注需外部 CLI。 |
-| TUI / 交互界面 | 本插件用 DSH 面板，无需移植上游交互层。 |
+| Git Town `vendor/`（约 1630 个第三方 Go 文件） | 第三方依赖，与分支模型无关，属无用的直接包含。 |
+| forge 云端 API（GitHub/GitLab/Gitea/Bitbucket） | 需外部服务与鉴权，与本插件本地用途无关。 |
+| TUI / 交互界面 | 本插件用 DSH 面板。 |
 | telemetry / 自更新 / shell 补全 / man / 官网 | 与插件用途无关。 |
-| 上游测试夹具中的平台不兼容文件 | 仅用于上游测试，不随本插件分发。 |
 
-> 注：Git Town 主仓 `internal/` 有约 929 个 Go 文件，包含大量 CLI 框架、forge 适配与测试支撑。完整移植其「分支模型语义」需要逐模块甄别，见阶段门禁说明。
+> 注：git-flow-next 共约 52 个 Go 文件 / 1.37 万行；Git Town `internal/` 约 929 个 Go 文件。完整字面移植是数周工程，本会话按用户选择交付竖切，其余按 planned 分批推进。

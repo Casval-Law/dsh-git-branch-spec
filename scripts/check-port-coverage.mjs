@@ -95,7 +95,7 @@ for (const [key, e] of Object.entries(engines)) {
   const accounted = new Set(
     (byEngine[key] || [])
       .filter((m) => m.status === 'ported' || m.status === 'planned')
-      .map((m) => (m.local || `src/${m.id}.rs`).replaceAll('\\', '/'))
+      .map((m) => (m.local || `src/${m.id}.rs`).replaceAll('\\', '/').replace(/^src\//, ''))
   );
   const files = walk(srcRoot).map((f) => relLocal(key, f));
   for (const f of files) {
@@ -104,17 +104,28 @@ for (const [key, e] of Object.entries(engines)) {
     if (!accounted.has(f)) errors.push(`orphan ported file not in manifest: ${key}/src/${f}`);
   }
 
-  // wiring: ported modules must be declared as `mod <name>;` in the crate lib.rs
+  // wiring: ported modules must be declared as `mod <name>;` in lib.rs or any mod.rs
+  const declFiles = [];
   const libPath = join(srcRoot, 'lib.rs');
-  if (existsSync(libPath)) {
-    const lib = readFileSync(libPath, 'utf8');
+  if (existsSync(libPath)) declFiles.push(libPath);
+  (function collectModRs(dir) {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      const st = statSync(p);
+      if (st.isDirectory()) collectModRs(p);
+      else if (name === 'mod.rs') declFiles.push(p);
+    }
+  })(srcRoot);
+
+  if (declFiles.length) {
+    const decls = declFiles.map((f) => readFileSync(f, 'utf8')).join('\n');
     for (const m of byEngine[key] || []) {
       if (m.status !== 'ported') continue;
       const modName = basename(m.local || `${m.id}.rs`, '.rs');
-      if (modName === 'mod') continue;
+      if (modName === 'mod' || modName === 'lib') continue;
       // accept `mod foo;` or `pub mod foo;`
       const re = new RegExp(`(^|\\n)\\s*(pub\\s+)?mod\\s+${modName.replace(/[.]/g, '\\$&')}\\s*;`);
-      if (!re.test(lib)) errors.push(`[ported] ${key}/${m.id}: "${modName}" not declared in lib.rs`);
+      if (!re.test(decls)) errors.push(`[ported] ${key}/${m.id}: "${modName}" not declared in lib.rs/mod.rs`);
     }
   }
 }

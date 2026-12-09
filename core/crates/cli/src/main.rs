@@ -1,12 +1,10 @@
 //! dsh-git-flow-manage-core — the Rust sidecar.
 //!
-//! Two modes:
-//!   * `dsh-git-flow-manage-core --version` prints the version and exits.
-//!   * default: a newline-delimited JSON-RPC 2.0 server on stdin/stdout,
-//!     one request/response per line (kept alive by the Node bridge).
+//! Modes:
+//!   * `--version` prints the version and exits.
+//!   * default: newline-delimited JSON-RPC 2.0 server on stdin/stdout.
 //!
-//! Phase 3 wires `version` / `capabilities` / `detect`. `select` / `audit` /
-//! `run` are filled by the engine ports in Phases 4-5.
+//! Methods: version / capabilities / detect / audit / select / run.
 
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -15,7 +13,15 @@ use serde_json::{json, Value};
 
 use gf_core::git_runner;
 use gf_core::model::ModelKind;
+use gf_core::outcome::Outcome;
 use gf_core::rpc::{Request, Response};
+
+fn out_resp(id: Value, o: Outcome) -> Response {
+    match serde_json::to_value(&o) {
+        Ok(v) => Response::result(id, v),
+        Err(e) => Response::error(id, -32603, e.to_string()),
+    }
+}
 
 fn capabilities() -> Value {
     let models: Vec<Value> = ModelKind::all()
@@ -30,34 +36,122 @@ fn capabilities() -> Value {
             { "id": gittown::ENGINE_ID,  "spdx": gittown::SPDX,  "models": gittown::model_ids() }
         ],
         "models": models,
-        "status": "phase3-skeleton"
+        "gitflowCommands": [
+            "init", "config",
+            "feature.start", "feature.finish", "feature.list",
+            "release.start", "release.finish", "release.list",
+            "hotfix.start", "hotfix.finish", "hotfix.list",
+            "support.start", "support.finish", "support.list"
+        ],
+        "status": "vertical-slice"
     })
 }
 
 fn detect(cwd: &Path) -> Value {
+    let gf = gitflow::config_io::load(cwd).map(|c| {
+        json!({
+            "initialized": true,
+            "version": c.version,
+            "remote": c.remote,
+            "branches": c.branch_names()
+        })
+    });
     json!({
         "repo": git_runner::is_repo(cwd),
         "currentBranch": git_runner::current_branch(cwd),
-        "configs": {
-            "gitflow": cwd.join(".gitflow").exists(),
-            "gittown": cwd.join("git-town.toml").exists()
-        }
+        "gitflow": gf,
+        "gittown": gittown::detect(cwd),
+        "localBranches": git_runner::list_local_branches(cwd)
     })
+}
+
+fn audit(cwd: &Path) -> Value {
+    let branches = git_runner::list_local_branches(cwd);
+    let mut violations: Vec<Value> = Vec::new();
+    if let Some(cfg) = gitflow::config_io::load(cwd) {
+        let mut prefixes: Vec<String> = Vec::new();
+        let mut longlived: Vec<String> = Vec::new();
+        for (n, b) in &cfg.branches {
+            if b.type_ == "base" {
+                longlived.push(n.clone());
+            } else if !b.prefix.is_empty() {
+                prefixes.push(b.prefix.clone());
+            }
+        }
+        for br in &branches {
+            if longlived.contains(br) {
+                continue;
+            }
+            if !prefixes.iter().any(|p| br.starts_with(p.as_str())) {
+                violations.push(json!({ "branch": br, "reason": "does not match any configured topic prefix" }));
+            }
+        }
+    }
+    json!({ "violations": violations, "branchCount": branches.len() })
+}
+
+fn dispatch_gitflow(cwd: &Path, command: &str, params: &Value) -> Outcome {
+    let parts: Vec<&str> = command.split('.').collect();
+    let name = params.get("name").and_then(|v| v.as_str());
+    let base = params.get("base").and_then(|v| v.as_str());
+    let worktree = params.get("worktree").and_then(|v| v.as_bool()).unwrap_or(false);
+    let shared = params.get("shared").and_then(|v| v.as_bool()).unwrap_or(false);
+    match parts.as_slice() {
+        ["init"] => gitflow::commands::init::run(cwd, shared, true),
+        ["config"] => gitflow::commands::config::list(cwd),
+        [bt, "start"] => match name {
+            Some(n) => gitflow::commands::start::run(cwd, bt, n, base, worktree),
+            None => Outcome::err("missing 'name'"),
+        },
+        [bt, "finish"] => match name {
+            Some(n) => gitflow::commands::finish::run(cwd, bt, n),
+            None => Outcome::err("missing 'name'"),
+        },
+        [bt, "list"] => gitflow::commands::list::run(cwd, bt),
+        _ => Outcome::err(format!("unknown gitflow command: {command}")),
+    }
 }
 
 fn handle(req: Request, cwd: &Path) -> Response {
     let id = req.id.clone();
+    let p = &req.params;
     match req.method.as_str() {
         "version" => Response::result(
             id,
-            json!({
-                "name": "dsh-git-flow-manage-core",
-                "version": env!("CARGO_PKG_VERSION"),
-                "protocol": 1
-            }),
+            json!({ "name": "dsh-git-flow-manage-core", "version": env!("CARGO_PKG_VERSION"), "protocol": 1 }),
         ),
         "capabilities" => Response::result(id, capabilities()),
         "detect" => Response::result(id, detect(cwd)),
+        "audit" => Response::result(id, audit(cwd)),
+        "select" => {
+            let model = p.get("model").and_then(|v| v.as_str()).unwrap_or("");
+            let o = match model {
+                "git-flow" => {
+                    let shared = p.get("shared").and_then(|v| v.as_bool()).unwrap_or(false);
+                    gitflow::commands::init::run(cwd, shared, true)
+                }
+                other if ModelKind::parse(other).is_some() => gittown::select(cwd, other),
+                _ => Outcome::err(format!("unknown model: {model}")),
+            };
+            out_resp(id, o)
+        }
+        "run" => {
+            let engine = p.get("engine").and_then(|v| v.as_str()).unwrap_or("");
+            let command = p.get("command").and_then(|v| v.as_str()).unwrap_or("");
+            let o = match engine {
+                "gitflow" => dispatch_gitflow(cwd, command, p),
+                "gittown" => {
+                    let args: Vec<String> = p
+                        .get("args")
+                        .and_then(|v| v.as_array())
+                        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+                        .unwrap_or_default();
+                    gittown::run_command(cwd, command, &args)
+                }
+                _ => Outcome::err(format!("unknown engine: {engine}")),
+            };
+            out_resp(id, o)
+        }
         other => Response::error(id, -32601, format!("method not found: {other}")),
     }
 }

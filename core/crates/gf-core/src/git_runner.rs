@@ -1,5 +1,5 @@
-//! Thin wrapper over the system `git` binary. We never shell out through a
-//! shell string; argv arrays only (safe for paths with spaces / unicode).
+//! Thin wrapper over the system `git` binary. Argv arrays only (safe for paths
+//! with spaces / unicode); never a shell string.
 
 use std::path::Path;
 use std::process::Command;
@@ -43,4 +43,36 @@ pub fn branch_exists(cwd: &Path, name: &str) -> bool {
     )
     .map(|o| o.success)
     .unwrap_or(false)
+}
+
+pub fn branch_or_commit_exists(cwd: &Path, refname: &str) -> bool {
+    run_git(
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{refname}^{{commit}}"),
+        ],
+        cwd,
+    )
+    .map(|o| o.success)
+    .unwrap_or(false)
+}
+
+pub fn list_local_branches(cwd: &Path) -> Vec<String> {
+    match run_git(&["branch", "--format=%(refname:short)"], cwd) {
+        Ok(o) if o.success => o
+            .stdout
+            .lines()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub fn is_dirty(cwd: &Path) -> bool {
+    run_git(&["status", "--porcelain"], cwd)
+        .map(|o| o.success && !o.stdout.trim().is_empty())
+        .unwrap_or(false)
 }
