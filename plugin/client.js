@@ -760,8 +760,9 @@ window.__ModuleLoader__.load({
     }
 
     // Composer chip: a pill in the composer tool row that shows the current
-    // branch and toggles the lightweight popover. Styled to match the plan
-    // control (height 28, small radius, no border, business background).
+    // branch and toggles the lightweight popover. Locked to 28px tall to match
+    // the plan control; color reflects whether a model is already applied
+    // (neutral when none, business-tinted C2 when applied).
     function ComposerChip(props) {
       const sessionId = props && props.sessionId;
       const useSessions = props && props.useSessions;
@@ -769,10 +770,12 @@ window.__ModuleLoader__.load({
         ? useSessions((s) => (s && s.byId && s.byId[sessionId] ? s.byId[sessionId].cwd : undefined))
         : undefined;
       const [branch, setBranch] = React.useState('');
+      const [applied, setApplied] = React.useState(false);
       React.useEffect(() => {
         let alive = true;
         if (!cwd) {
           setBranch('');
+          setApplied(false);
           return undefined;
         }
         rememberCwd(cwd);
@@ -785,11 +788,30 @@ window.__ModuleLoader__.load({
           } catch {
             if (alive) setBranch('');
           }
+          try {
+            const r = await getJson('/model/status', { cwd });
+            const st = r && (r.data || r);
+            if (!alive) return;
+            setApplied(!!(st && st.effectiveModel));
+          } catch {
+            if (alive) setApplied(false);
+          }
         })();
         return () => {
           alive = false;
         };
       }, [cwd]);
+      const palette = applied
+        ? {
+            background: 'var(--dsw-alias-state-business-tertiary)',
+            border: '1px solid var(--dsw-alias-state-business-primary)',
+            color: 'var(--dsw-alias-state-business-primary)',
+          }
+        : {
+            background: 'var(--dsw-alias-bg-layer-2)',
+            border: '1px solid var(--dsw-alias-border-l2)',
+            color: 'var(--dsw-alias-label-secondary)',
+          };
       return h(
         'button',
         {
@@ -809,18 +831,20 @@ window.__ModuleLoader__.load({
             alignItems: 'center',
             gap: 4,
             height: 28,
+            minHeight: 28,
+            maxHeight: 28,
+            boxSizing: 'border-box',
             minWidth: 34,
             maxWidth: 200,
-            padding: '0 10px',
+            padding: '0 8px',
             borderRadius: 'var(--dsw-radius-sm)',
-            border: 'none',
-            background: 'var(--dsw-alias-state-business-tertiary)',
-            color: 'var(--dsw-alias-state-business-primary)',
             fontSize: 13,
             fontWeight: 500,
-            lineHeight: '20px',
+            lineHeight: '1',
             whiteSpace: 'nowrap',
             cursor: 'pointer',
+            alignSelf: 'center',
+            ...palette,
           },
         },
         h(BranchIcon, { size: 14 }),
@@ -884,6 +908,16 @@ window.__ModuleLoader__.load({
           alive = false;
         };
       }, [open, cwd]);
+
+      // Clear transient selection/confirm state whenever the window closes, so
+      // reopening never shows a stale selection.
+      React.useEffect(() => {
+        if (!open) {
+          setSelectedModel(null);
+          setConfirming(false);
+          setMsg('');
+        }
+      }, [open]);
 
       React.useEffect(() => {
         if (!open) return undefined;
@@ -1033,6 +1067,9 @@ window.__ModuleLoader__.load({
           )
         : null;
 
+      const applyDisabled = busy || !repo || !selectedModel;
+      const applyStyle = applyDisabled ? { ...BTN, opacity: 0.5, cursor: 'not-allowed' } : BTN_PRIMARY;
+
       return h(
         'div',
         { ref: boxRef, style: posStyle },
@@ -1055,7 +1092,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                 h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => { setPopover(false); if (openFullPanelFn) openFullPanelFn(); } }, '打开完整面板'),
-                h('button', { type: 'button', style: BTN_PRIMARY, disabled: busy || !repo || !selectedModel, onClick: onApplyClick }, '应用')
+                h('button', { type: 'button', style: applyStyle, disabled: applyDisabled, onClick: onApplyClick }, '应用')
               )
             ),
         msg ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, msg) : null
