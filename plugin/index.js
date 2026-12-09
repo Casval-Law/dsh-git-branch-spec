@@ -10,6 +10,7 @@ import { createService } from './src/service.js';
 import { registerTool } from './src/tool.js';
 import { registerRoutes } from './src/api.js';
 import { registerCommand } from './src/command.js';
+import { BRANCH_MODEL_SKILL, SETUP_SKILL, PROMPT_SECTION_TEXT } from './src/assistant.js';
 
 export const inject = ['tools', 'webServer', 'commands'];
 
@@ -35,6 +36,44 @@ export function apply(ctx) {
   ctx.effect(() => registerTool(ctx, service));
   ctx.effect(() => registerRoutes(ctx, service));
   ctx.effect(() => registerCommand(ctx, service));
+
+  // Assistant context: generic skills + a static prompt pointer. All content is
+  // generic (no personal config); optional services are read via ctx.get so the
+  // plugin still loads where they are absent.
+  ctx.effect(() => {
+    const skills = ctx.get('skills');
+    if (!skills || typeof skills.register !== 'function') return;
+    const disposers = [];
+    for (const skill of [BRANCH_MODEL_SKILL, SETUP_SKILL]) {
+      try {
+        disposers.push(skills.register(skill));
+      } catch {
+        /* ignore duplicate/reserved */
+      }
+    }
+    return () => {
+      for (const d of disposers) {
+        try {
+          if (typeof d === 'function') d();
+        } catch {}
+      }
+    };
+  });
+  ctx.effect(() => {
+    const sp = ctx.get('systemPrompt');
+    if (!sp || typeof sp.section !== 'function') return;
+    let d;
+    try {
+      d = sp.section({ name: 'git-branch-spec', order: 500, text: PROMPT_SECTION_TEXT });
+    } catch {
+      /* ignore */
+    }
+    return () => {
+      try {
+        if (typeof d === 'function') d();
+      } catch {}
+    };
+  });
   ctx.effect(() => () => {
     try {
       client.close();

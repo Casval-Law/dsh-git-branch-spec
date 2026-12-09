@@ -127,6 +127,58 @@ window.__ModuleLoader__.load({
     let applyLocationFn = null;
     let pickDirectoryFn = null;
 
+    // ---- small window (popover) state ----
+    // The composer chip toggles it and the shell.overlay entry renders it. Kept
+    // at module scope so conversation.input.left (chip) and shell.overlay
+    // (popover) — separate slot registrations — coordinate.
+    const popover = { open: false, sessionId: null, anchor: null, anchorEl: null, listeners: new Set() };
+    function emitPopover() {
+      for (const fn of popover.listeners) fn();
+    }
+    function setPopover(open, sessionId) {
+      popover.open = !!open;
+      if (sessionId !== undefined) popover.sessionId = sessionId;
+      emitPopover();
+    }
+    function togglePopover(sessionId) {
+      if (popover.open && popover.sessionId === sessionId) setPopover(false, sessionId);
+      else setPopover(true, sessionId || null);
+    }
+    function usePopover() {
+      const [, force] = React.useReducer((x) => x + 1, 0);
+      React.useEffect(() => {
+        const fn = () => force();
+        popover.listeners.add(fn);
+        return () => popover.listeners.delete(fn);
+      }, []);
+      return popover;
+    }
+
+    // ---- last-known workspace cwd ----
+    // Written by the session-scoped chip; used by the root-scoped main panel as
+    // a fallback when the conversation is no longer retained by the main view
+    // (retainedBy.mainView === 0 while a non-conversation main panel is active).
+    // Persisted so a reload still follows the last workspace.
+    const LS_LASTCWD = 'dsh-git-branch-spec.lastCwd';
+    let lastKnownCwd = (() => {
+      try {
+        return localStorage.getItem(LS_LASTCWD) || '';
+      } catch {
+        return '';
+      }
+    })();
+    function rememberCwd(cwd) {
+      if (!cwd || cwd === lastKnownCwd) return;
+      lastKnownCwd = cwd;
+      try {
+        localStorage.setItem(LS_LASTCWD, cwd);
+      } catch {}
+    }
+
+    // Navigation hooks set from apply() (need ctx). Panel / popover call these.
+    let returnToConversationFn = null;
+    let openFullPanelFn = null;
+
     // Per-workspace manual override map: { [workspaceCwd]: chosenPath }.
     // A single global "last path" is deliberately NOT used, so switching
     // workspaces follows the new workspace instead of a stale path.
@@ -317,17 +369,28 @@ window.__ModuleLoader__.load({
     }
 
     function Panel(props) {
-      // The authoritative workspace directory comes from the CURRENT session:
-      // the composer chip injects `sessionId`, and `useSessions(s=>s.byId[id].cwd)`
-      // yields that session's workspace cwd. Falls back to the panel's own
-      // sessionId prop (when opened from a session) or a manual override.
+      // Resolve the workspace the user is actually in. Preferred source is the
+      // CURRENT session: (a) an explicitly bound sessionId (when a caller binds
+      // one), else (b) the session retained by the main view — the same signal
+      // the shell uses to mark the current session (`retainedBy.mainView`).
+      // A root-scoped `main` panel gets NO session binding, so we read it off
+      // useSessions. When the plugin panel is active the conversation may no
+      // longer be retained (`mainView === 0`); fall back to the last cwd a
+      // session-scoped slot (the composer chip) remembered.
       const useSessions = props && props.useSessions;
-      const sessionId = props && props.sessionId;
-      const sessionCwd =
-        typeof useSessions === 'function' && sessionId
-          ? useSessions((s) => (s && s.byId && s.byId[sessionId] ? s.byId[sessionId].cwd : undefined))
+      const boundSessionId = props && props.sessionId;
+      const currentCwd =
+        typeof useSessions === 'function'
+          ? useSessions((s) => {
+              if (!s || !s.byId) return undefined;
+              if (boundSessionId && s.byId[boundSessionId]) return s.byId[boundSessionId].cwd;
+              const current = Object.values(s.byId).find(
+                (x) => x && (((x.retainedBy && x.retainedBy.mainView) || 0) > 0)
+              );
+              return current ? current.cwd : undefined;
+            })
           : undefined;
-      const workspaceCwd = sessionCwd || (props && props.cwd) || null;
+      const workspaceCwd = currentCwd || lastKnownCwd || (props && props.cwd) || null;
       const [overrides, setOverrides] = React.useState(loadOverrides);
 
       const state = useStore();
@@ -338,6 +401,7 @@ window.__ModuleLoader__.load({
       const [type, setType] = React.useState('feature');
       const [name, setName] = React.useState('');
       const [version, setVersion] = React.useState(VERSION);
+      const [modelNote, setModelNote] = React.useState('');
 
       async function guarded(fn) {
         setBusy(true);
@@ -364,8 +428,11 @@ window.__ModuleLoader__.load({
             if (!cancelled && caps && caps.version) setVersion(caps.version);
           } catch {}
           const ov = loadOverrides();
-          // Follow the current workspace; a manual override for THIS workspace wins.
-          let target = (workspaceCwd && ov[workspaceCwd]) || workspaceCwd || '';
+          // Follow the current workspace; a manual override for THIS workspace
+          // wins. Prefer an explicit current/bound cwd, then the remembered one.
+          // Only fall back to the plugin default when we truly know nothing —
+          // never let `/default` overwrite a known workspace (old jump-back bug).
+          let target = (workspaceCwd && ov[workspaceCwd]) || workspaceCwd || lastKnownCwd || '';
           if (!target) {
             try {
               const d = await getJson('/default');
@@ -374,8 +441,23 @@ window.__ModuleLoader__.load({
             } catch {}
           }
           if (cancelled) return;
+          if (workspaceCwd) rememberCwd(workspaceCwd);
           setCwd(target);
           await detectAt(target);
+          if (target) {
+            try {
+              const rc = await getJson('/model/reconcile', { cwd: target });
+              const rd = rc && (rc.data || rc);
+              if (!cancelled && rd && rd.ok !== false) {
+                const parts = [];
+                if (rd.model) parts.push('当前模型：' + rd.model);
+                if (rd.adopted) parts.push('已采纳现有配置');
+                if (rd.repaired) parts.push('已按记录修复配置');
+                if (rd.violations && rd.violations.length) parts.push('体检 ' + rd.violations.length + ' 处违规');
+                setModelNote(parts.join(' · '));
+              }
+            } catch {}
+          }
         })();
         return () => {
           cancelled = true;
@@ -401,13 +483,14 @@ window.__ModuleLoader__.load({
       }
 
       async function followWorkspace() {
+        const ws = workspaceCwd || lastKnownCwd || '';
         const m = { ...loadOverrides() };
-        if (workspaceCwd) delete m[workspaceCwd];
+        if (ws) delete m[ws];
         delete m['*'];
         saveOverrides(m);
         setOverrides(m);
-        setCwd(workspaceCwd || '');
-        await detectAt(workspaceCwd || '');
+        setCwd(ws);
+        await detectAt(ws);
       }
 
       const overridePath = workspaceCwd ? overrides[workspaceCwd] : overrides['*'];
@@ -447,6 +530,21 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+              props.showBack
+                ? h(
+                    'button',
+                    {
+                      key: 'back',
+                      style: BTN_PRIMARY,
+                      disabled: busy,
+                      title: '回到当前会话',
+                      onClick: () => {
+                        if (returnToConversationFn) returnToConversationFn();
+                      },
+                    },
+                    '返回会话'
+                  )
+                : null,
               headerButtons.map((b) =>
                 h(
                   'button',
@@ -510,7 +608,8 @@ window.__ModuleLoader__.load({
             'div',
             { style: { ...SUB, marginTop: 4, wordBreak: 'break-all' } },
             '当前路径：' + (cwd || '（未选择）') + (workspaceCwd ? (followingWorkspace ? ' · 已跟随当前工作区' : ' · 手动指定（当前工作区）') : '')
-          )
+          ),
+          modelNote ? h('div', { style: { ...SUB, marginTop: 4 } }, modelNote) : null
         ),
 
         // ---- ② model selection (education-first) ----
@@ -637,32 +736,54 @@ window.__ModuleLoader__.load({
       );
     }
 
-    // Composer chip: shows the current session's workspace repo and opens the
-    // panel bound to that session. Mirrors dsh-git-branch's approach — the slot
-    // injects `sessionId`, and `useSessions` yields that session's cwd.
+    // Finalized git-branch glyph: three solid nodes + an S-curve branch.
+    // Inline SVG so it inherits `currentColor` and scales cleanly.
+    function BranchIcon(props) {
+      const size = (props && props.size) || 18;
+      const c = 'currentColor';
+      return h(
+        'svg',
+        { viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': true, style: { display: 'block' } },
+        h('line', { x1: 7, y1: 4.2, x2: 7, y2: 19.8, stroke: c, strokeWidth: 1.25, strokeLinecap: 'round' }),
+        h('path', {
+          d: 'M17 4.2 C17 14.5 7.2 9 7.15 16.3',
+          fill: 'none',
+          stroke: c,
+          strokeWidth: 1.25,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+        h('circle', { cx: 7, cy: 4.2, r: 2.45, fill: c }),
+        h('circle', { cx: 17, cy: 4.2, r: 2.45, fill: c }),
+        h('circle', { cx: 7, cy: 19.8, r: 2.45, fill: c })
+      );
+    }
+
+    // Composer chip: a pill in the composer tool row that shows the current
+    // branch and toggles the lightweight popover. Styled to match the plan
+    // control (height 28, small radius, no border, business background).
     function ComposerChip(props) {
       const sessionId = props && props.sessionId;
       const useSessions = props && props.useSessions;
-      const openPanel = props && props.openPanel;
       const cwd = typeof useSessions === 'function' && sessionId
         ? useSessions((s) => (s && s.byId && s.byId[sessionId] ? s.byId[sessionId].cwd : undefined))
         : undefined;
-      const [label, setLabel] = React.useState('Git 分支规范');
+      const [branch, setBranch] = React.useState('');
       React.useEffect(() => {
         let alive = true;
         if (!cwd) {
-          setLabel('Git 分支规范');
+          setBranch('');
           return undefined;
         }
+        rememberCwd(cwd);
         (async () => {
           try {
             const d = await getJson('/detect', { cwd });
             if (!alive) return;
             const dd = d && (d.data || d);
-            if (dd && dd.repo && dd.currentBranch) setLabel('分支规范 · ' + dd.currentBranch);
-            else setLabel('Git 分支规范');
+            setBranch(dd && dd.repo && dd.currentBranch ? dd.currentBranch : '');
           } catch {
-            if (alive) setLabel('Git 分支规范');
+            if (alive) setBranch('');
           }
         })();
         return () => {
@@ -673,19 +794,28 @@ window.__ModuleLoader__.load({
         'button',
         {
           type: 'button',
-          title: cwd ? '打开 Git 分支规范（当前工作区：' + cwd + '）' : '打开 Git 分支规范',
-          onClick: () => openPanel && openPanel(sessionId),
+          title: cwd ? 'Git 分支规范（' + (branch || '当前分支') + ' · ' + cwd + '）' : 'Git 分支规范',
+          onClick: (ev) => {
+            const el = ev && ev.currentTarget ? ev.currentTarget : null;
+            popover.anchorEl = el;
+            const rect = el ? el.getBoundingClientRect() : null;
+            popover.anchor = rect
+              ? { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
+              : null;
+            togglePopover(sessionId);
+          },
           style: {
             display: 'inline-flex',
             alignItems: 'center',
             gap: 4,
             height: 28,
-            maxWidth: 240,
-            padding: '0 8px',
-            borderRadius: 999,
-            border: '1px solid var(--dsw-alias-border-l2)',
-            background: 'var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2))',
-            color: 'var(--dsw-alias-label-secondary)',
+            minWidth: 34,
+            maxWidth: 200,
+            padding: '0 10px',
+            borderRadius: 'var(--dsw-radius-sm)',
+            border: 'none',
+            background: 'var(--dsw-alias-state-business-tertiary)',
+            color: 'var(--dsw-alias-state-business-primary)',
             fontSize: 13,
             fontWeight: 500,
             lineHeight: '20px',
@@ -693,8 +823,242 @@ window.__ModuleLoader__.load({
             cursor: 'pointer',
           },
         },
-        h('span', { 'aria-hidden': true }, '\u2387'),
-        h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, label)
+        h(BranchIcon, { size: 14 }),
+        branch ? h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, branch) : null
+      );
+    }
+
+    // Derive the applied model from a status record, else a detect heuristic.
+    function appliedFrom(dd, st) {
+      if (st && st.record && st.record.model) return st.record.model;
+      if (dd && dd.gitflow) return 'git-flow';
+      if (dd && dd.gittown && dd.gittown.present) return dd.gittown.guessModel || 'github-flow';
+      return null;
+    }
+
+    // Small window: the composer chip's popover (registered in shell.overlay).
+    // Lists the four models, reflects the applied model, and applies / converts
+    // (conversion requires a two-step confirm that lists expected results/risks).
+    function QuickPopover(props) {
+      const useSessions = props && props.useSessions;
+      const state = usePopover();
+      const sessionId = state.sessionId;
+      const cwd = typeof useSessions === 'function'
+        ? useSessions((s) => {
+            if (!sessionId) return undefined;
+            return s && s.byId && s.byId[sessionId] ? s.byId[sessionId].cwd : undefined;
+          })
+        : undefined;
+      const [info, setInfo] = React.useState(null);
+      const [status, setStatus] = React.useState(null);
+      const [selectedModel, setSelectedModel] = React.useState(null);
+      const [busy, setBusy] = React.useState(false);
+      const [confirming, setConfirming] = React.useState(false);
+      const [msg, setMsg] = React.useState('');
+      const boxRef = React.useRef(null);
+      const open = !!state.open;
+      const appliedModel = appliedFrom(info, status);
+
+      React.useEffect(() => {
+        if (!open) return undefined;
+        let alive = true;
+        setMsg('');
+        setConfirming(false);
+        (async () => {
+          let dd = null;
+          let st = null;
+          try {
+            const d = await getJson('/detect', cwd ? { cwd } : {});
+            dd = d && (d.data || d);
+            if (alive) setInfo(dd);
+          } catch {}
+          try {
+            const r = await getJson('/model/status', cwd ? { cwd } : {});
+            st = r && (r.data || r);
+            if (st && st.ok === false) st = null;
+            if (alive) setStatus(st);
+          } catch {}
+          if (alive) setSelectedModel(appliedFrom(dd, st));
+        })();
+        return () => {
+          alive = false;
+        };
+      }, [open, cwd]);
+
+      React.useEffect(() => {
+        if (!open) return undefined;
+        const onDown = (ev) => {
+          if (popover.anchorEl && popover.anchorEl.contains(ev.target)) return;
+          if (boxRef.current && !boxRef.current.contains(ev.target)) setPopover(false);
+        };
+        const onKey = (ev) => {
+          if (ev.key === 'Escape') setPopover(false);
+        };
+        document.addEventListener('mousedown', onDown, true);
+        document.addEventListener('keydown', onKey);
+        return () => {
+          document.removeEventListener('mousedown', onDown, true);
+          document.removeEventListener('keydown', onKey);
+        };
+      }, [open]);
+
+      if (!open) return null;
+
+      function labelOf(id) {
+        const m = MODELS.find((x) => x.id === id);
+        return m ? m.label : id;
+      }
+
+      async function doApply(convert) {
+        if (!cwd || !selectedModel) return;
+        setBusy(true);
+        setMsg('');
+        try {
+          let d = await getJson('/model/apply', { cwd, model: selectedModel, convert: convert ? '1' : '' });
+          if (d && d.ok === false && /not found/i.test(String(d.error || d.message || ''))) {
+            d = await getJson('/select', { cwd, model: selectedModel });
+          }
+          if (d && d.ok === false) {
+            setMsg(d.message || d.error || '应用失败');
+          } else {
+            setMsg((convert ? '已转换到 ' : '已应用 ') + labelOf(selectedModel));
+            setConfirming(false);
+          }
+          try {
+            const r = await getJson('/model/status', cwd ? { cwd } : {});
+            const st2 = r && (r.data || r);
+            setStatus(st2 && st2.ok === false ? null : st2);
+          } catch {}
+          try {
+            const e = await getJson('/detect', cwd ? { cwd } : {});
+            setInfo(e && (e.data || e));
+          } catch {}
+        } catch (e) {
+          setMsg(String((e && e.message) || e));
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      function onApplyClick() {
+        if (!cwd || !selectedModel) return;
+        if (appliedModel && selectedModel !== appliedModel) {
+          setConfirming(true);
+          return;
+        }
+        doApply(false);
+      }
+
+      const repo = info && info.repo;
+      const branch = info && info.currentBranch;
+      const statusText = !cwd
+        ? '无可用工作区'
+        : repo
+          ? '当前分支：' + (branch || '（无）')
+          : '非 git 仓库';
+      const modelText = appliedModel ? labelOf(appliedModel) + '（已应用）' : '未应用';
+
+      const anchor = state.anchor;
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      const width = 320;
+      let left = anchor ? anchor.left : 16;
+      left = Math.max(8, Math.min(left, vw - width - 8));
+      const posStyle = {
+        position: 'fixed',
+        left,
+        width,
+        maxWidth: 'calc(100vw - 16px)',
+        bottom: anchor ? Math.max(8, vh - anchor.top + 8) : 120,
+        zIndex: 1000,
+        pointerEvents: 'auto',
+        padding: 12,
+        borderRadius: 10,
+        border: '1px solid var(--dsw-alias-border-l1)',
+        background: 'var(--dsw-alias-bg-layer-2)',
+        boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+        color: 'var(--dsw-alias-label-primary)',
+        fontFamily: 'inherit',
+      };
+      const row = { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, margin: '4px 0' };
+      const lab = { color: 'var(--dsw-alias-label-secondary)' };
+      const val = { color: 'var(--dsw-alias-label-primary)', textAlign: 'right', wordBreak: 'break-all' };
+      const grid = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, margin: '8px 0' };
+      const modelBtn = (m) => {
+        const sel = selectedModel === m.id;
+        return h(
+          'button',
+          {
+            key: m.id,
+            type: 'button',
+            disabled: busy,
+            onClick: () => {
+              setSelectedModel(m.id);
+              setConfirming(false);
+              setMsg('');
+            },
+            style: {
+              ...BTN,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 4,
+              border: '1px solid ' + (sel ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)'),
+              background: sel ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
+              fontWeight: sel ? 600 : 400,
+            },
+          },
+          m.label,
+          m.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null
+        );
+      };
+
+      const confirmBox = confirming
+        ? h(
+            'div',
+            { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
+            h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '确认转换：' + labelOf(appliedModel) + ' → ' + labelOf(selectedModel)),
+            h(
+              'div',
+              { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
+              h('div', null, '预期：清除旧模型配置、写入新模型配置、按新模型补建必需的长期分支。'),
+              h('div', null, '风险：不删除任何旧分支（如 develop 会变为普通分支）；只改配置与分支引用，不提交工作区改动。')
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 8, marginTop: 8 } },
+              h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setConfirming(false) }, '取消'),
+              h('button', { type: 'button', style: BTN_PRIMARY, disabled: busy, onClick: () => doApply(true) }, '确认转换')
+            )
+          )
+        : null;
+
+      return h(
+        'div',
+        { ref: boxRef, style: posStyle },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 } },
+          h('span', { style: { fontSize: 13, fontWeight: 700 } }, 'Git 分支规范'),
+          h('button', { type: 'button', onClick: () => setPopover(false), style: { ...BTN, padding: '2px 8px' }, title: '关闭' }, '\u00d7')
+        ),
+        h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 8, wordBreak: 'break-all' } }, cwd || '（无工作区）'),
+        h('div', { style: row }, h('span', { style: lab }, '状态'), h('span', { style: val }, busy && !confirming ? '处理中…' : statusText)),
+        h('div', { style: row }, h('span', { style: lab }, '当前模型'), h('span', { style: val }, modelText)),
+        confirming
+          ? confirmBox
+          : h(
+              'div',
+              null,
+              h('div', { style: grid }, MODELS.map(modelBtn)),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
+                h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => { setPopover(false); if (openFullPanelFn) openFullPanelFn(); } }, '打开完整面板'),
+                h('button', { type: 'button', style: BTN_PRIMARY, disabled: busy || !repo || !selectedModel, onClick: onApplyClick }, '应用')
+              )
+            ),
+        msg ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, msg) : null
       );
     }
 
@@ -703,26 +1067,21 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: { height: '100%', overflowY: 'auto', display: 'flex', justifyContent: 'center' } },
-        h('div', { style: { width: '100%' } }, h(Panel, props))
+        h('div', { style: { width: '100%' } }, h(Panel, { ...props, showBack: true }))
       );
     }
     function PanelSection(props) {
-      return h('div', null, h(Panel, props));
+      return h('div', null, h(Panel, { ...props, showBack: false }));
     }
 
-    // Sidebar icon (ownerProps: { size, active })
+    // Sidebar icon (ownerProps: { size, active }) — the finalized glyph (4B).
     function SidebarIcon(props) {
       const s = props && props.size ? props.size : 18;
       const active = !!(props && props.active);
       return h(
-        'svg',
-        { viewBox: '0 0 24 24', width: s, height: s, 'aria-hidden': true, style: { display: 'block', opacity: active ? 1 : 0.85 } },
-        h('circle', { cx: 6, cy: 5, r: 2.2, fill: 'currentColor' }),
-        h('circle', { cx: 6, cy: 19, r: 2.2, fill: 'currentColor' }),
-        h('circle', { cx: 18, cy: 12, r: 2.2, fill: 'currentColor' }),
-        h('path', { d: 'M6 7 L6 17', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', fill: 'none' }),
-        h('path', { d: 'M6 7 C6 11, 18 9, 18 12', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', fill: 'none' }),
-        h('path', { d: 'M6 17 C6 13, 18 15, 18 12', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', fill: 'none', opacity: 0.7 })
+        'span',
+        { style: { display: 'block', opacity: active ? 1 : 0.85, lineHeight: 0 } },
+        h(BranchIcon, { size: s })
       );
     }
 
@@ -733,17 +1092,40 @@ window.__ModuleLoader__.load({
           const ui = ctx.get('uiWorkspace');
           return ui && typeof ui.pickDirectory === 'function' ? ui.pickDirectory() : Promise.resolve(null);
         };
-        // Session-bound panel: remember which session opened it, so the panel
-        // reads that session's workspace cwd (not a global guess).
-        let boundSessionId = null;
-        function openPanel(sessionId) {
-          boundSessionId = sessionId || null;
+        // Navigation hooks (need ctx).
+        returnToConversationFn = () => {
+          const layout = ctx.get('layout');
+          if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(null);
+        };
+        openFullPanelFn = () => {
           const layout = ctx.get('layout');
           if (layout && typeof layout.selectPanel === 'function') layout.selectPanel('git-branch-spec');
-        }
-        function BoundPanelPage(props) {
-          return h(PanelPage, { ...props, sessionId: boundSessionId });
-        }
+        };
+
+        // Always-on composer entries: the chip (small button) and its popover
+        // (small window). These are NOT gated by the entry-location setting —
+        // the chip is the in-composer quick entry.
+        ctx.slots.inject('conversation.input.left', () =>
+          ctx.slots.register(
+            {
+              name: 'conversation.input.left',
+              id: 'git-branch-spec',
+              order: 10,
+              inject: (sessionId) => ({ sessionId }),
+            },
+            ComposerChip
+          )
+        );
+        ctx.slots.inject('shell.overlay', () =>
+          ctx.slots.register({ name: 'shell.overlay', id: 'git-branch-spec-popover', order: 60 }, QuickPopover)
+        );
+        // The full management panel is ALWAYS registered so the chip's
+        // "打开完整面板" reaches it even when the sidebar icon is hidden
+        // (entryLocation = settings).
+        ctx.slots.inject('main', () =>
+          ctx.slots.register({ name: 'main', key: 'git-branch-spec' }, PanelPage)
+        );
+
         const locDisposers = [];
         function clearLoc() {
           while (locDisposers.length) {
@@ -755,27 +1137,18 @@ window.__ModuleLoader__.load({
         }
         function applyLocation(loc) {
           clearLoc();
-          // Composer chip is the primary "workspace inner page" entry.
+          // Native side entry: a left-rail icon whose id selects the main panel.
           if (loc === 'both' || loc === 'sidebar') {
             locDisposers.push(
-              ctx.slots.inject('conversation.input.left', () =>
+              ctx.slots.inject('sidebar.panellist', () =>
                 ctx.slots.register(
-                  {
-                    name: 'conversation.input.left',
-                    id: 'git-branch-spec',
-                    order: 10,
-                    inject: (sessionId) => ({ sessionId, openPanel }),
-                  },
-                  ComposerChip
+                  { name: 'sidebar.panellist', id: 'git-branch-spec', order: 6, label: () => 'Git 分支规范' },
+                  SidebarIcon
                 )
               )
             );
-            locDisposers.push(
-              ctx.slots.inject('main', () =>
-                ctx.slots.register({ name: 'main', key: 'git-branch-spec' }, BoundPanelPage)
-              )
-            );
           }
+          // Settings page entry.
           if (loc === 'both' || loc === 'settings') {
             locDisposers.push(
               ctx.slots.inject('settings.section', () =>

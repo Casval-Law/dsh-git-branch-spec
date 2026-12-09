@@ -1,5 +1,176 @@
 // Shared operation layer — the single implementation used by both the panel HTTP
 // routes and the `git_branch_model` agent tool.
+//
+// Model-state additions: the plugin keeps an authoritative, human-readable model
+// record at `<repo>/.dsh/config/branch-model.json` (local only, excluded via
+// `.git/info/exclude`). `modelStatus` reads it (with a detect fallback),
+// `applyModel` applies or converts a model (config-level swap + required
+// long-lived branches), and `reconcile` repairs drift on panel open.
+
+import { promises as fsp } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { execFile } from 'node:child_process';
+
+const MODELS = ['git-flow', 'github-flow', 'gitlab-flow', 'trunk-based'];
+
+function git(cwd, args) {
+  return new Promise((resolve) => {
+    execFile('git', args, { cwd }, (err, stdout, stderr) => {
+      resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') });
+    });
+  });
+}
+
+function recordPath(cwd) {
+  return join(cwd, '.dsh', 'config', 'branch-model.json');
+}
+
+async function readRecord(cwd) {
+  try {
+    return JSON.parse(await fsp.readFile(recordPath(cwd), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+async function writeRecord(cwd, data) {
+  const p = recordPath(cwd);
+  await fsp.mkdir(dirname(p), { recursive: true });
+  await fsp.writeFile(p, JSON.stringify(data, null, 2) + '\n', 'utf8');
+}
+
+async function ensureExclude(cwd) {
+  const r = await git(cwd, ['rev-parse', '--git-path', 'info/exclude']);
+  if (!r.ok) return;
+  const rel = r.stdout.trim();
+  const p = rel ? join(cwd, rel) : join(cwd, '.git', 'info', 'exclude');
+  try {
+    let cur = '';
+    try {
+      cur = await fsp.readFile(p, 'utf8');
+    } catch {}
+    if (!cur.split(/\r?\n/).includes('.dsh/config/')) {
+      await fsp.mkdir(dirname(p), { recursive: true });
+      await fsp.appendFile(p, (cur && !cur.endsWith('\n') ? '\n' : '') + '.dsh/config/\n');
+    }
+  } catch {}
+}
+
+// Human- and machine-readable rule sets for the four models.
+function rulesFor(model) {
+  const base = {
+    schema: 1,
+    model,
+    naming: '临时分支 = 前缀 + kebab-case',
+    notes: '切换模型时按新模型重写本文件，并清理旧引擎配置；不删除旧分支。',
+  };
+  switch (model) {
+    case 'git-flow':
+      return {
+        ...base,
+        label: 'Git Flow',
+        mainBranch: 'main',
+        developBranch: 'develop',
+        longLived: ['main', 'develop'],
+        topicBranches: [
+          { type: 'feature', prefix: 'feature/', startPoint: 'develop', mergeTo: ['develop'] },
+          { type: 'release', prefix: 'release/', startPoint: 'develop', mergeTo: ['main', 'develop'] },
+          { type: 'hotfix', prefix: 'hotfix/', startPoint: 'main', mergeTo: ['main', 'develop'] },
+          { type: 'support', prefix: 'support/', startPoint: 'main', mergeTo: [] },
+        ],
+        notes: 'feature 从 develop 出；release/hotfix 分别回合 main 与 develop；不删除旧分支。',
+      };
+    case 'github-flow':
+      return {
+        ...base,
+        label: 'GitHub Flow',
+        mainBranch: 'main',
+        longLived: ['main'],
+        topicBranches: [{ type: 'feature', prefix: 'feature/', startPoint: 'main', mergeTo: ['main'] }],
+        notes: '只有 main；feature 从 main 出、PR 合并回 main 即部署；不删除旧分支。',
+      };
+    case 'gitlab-flow':
+      return {
+        ...base,
+        label: 'GitLab Flow',
+        mainBranch: 'main',
+        longLived: ['main', 'staging', 'production'],
+        topicBranches: [
+          { type: 'feature', prefix: 'feature/', startPoint: 'main', mergeTo: ['main'] },
+          { type: 'hotfix', prefix: 'hotfix/', startPoint: 'main', mergeTo: ['main'] },
+        ],
+        notes: 'main 为基线，按环境逐级 promote 到 staging → production；不删除旧分支。',
+      };
+    case 'trunk-based':
+      return {
+        ...base,
+        label: 'Trunk-Based',
+        mainBranch: 'main',
+        longLived: ['main'],
+        topicBranches: [{ type: 'short', prefix: '', startPoint: 'main', mergeTo: ['main'] }],
+        notes: '只有 main；用极短命分支或直接提交，高频合入；不删除旧分支。',
+      };
+    default:
+      return { ...base, label: model };
+  }
+}
+
+function heuristicModel(dd) {
+  if (dd && dd.gitflow) return 'git-flow';
+  if (dd && dd.gittown && dd.gittown.present) return dd.gittown.guessModel || 'github-flow';
+  return null;
+}
+
+async function mainRef(cwd) {
+  if ((await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/main'])).ok) return 'main';
+  if ((await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/master'])).ok) return 'master';
+  return 'main';
+}
+
+async function ensureLongLived(cwd, model) {
+  const want = model === 'git-flow' ? ['develop'] : model === 'gitlab-flow' ? ['staging', 'production'] : [];
+  const created = [];
+  if (!want.length) return created;
+  const base = await mainRef(cwd);
+  for (const b of want) {
+    const ex = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + b]);
+    if (!ex.ok) {
+      const c = await git(cwd, ['branch', b, base]);
+      if (c.ok) created.push(b);
+    }
+  }
+  return created;
+}
+
+async function dropGitflowConfig(cwd) {
+  const g = await git(cwd, ['config', '--local', '--get-regexp', '^gitflow\\.']);
+  const hadSection = g.ok && g.stdout.trim().length > 0;
+  await git(cwd, ['config', '--remove-section', 'gitflow']);
+  let hadFile = false;
+  try {
+    await fsp.access(join(cwd, '.gitflow'));
+    hadFile = true;
+  } catch {}
+  if (hadFile) {
+    try {
+      await fsp.rm(join(cwd, '.gitflow'), { force: true });
+    } catch {}
+  }
+  return hadSection || hadFile;
+}
+
+async function dropGittownConfig(cwd) {
+  const p = join(cwd, 'git-town.toml');
+  let had = false;
+  try {
+    await fsp.access(p);
+    had = true;
+  } catch {}
+  try {
+    await fsp.rm(p, { force: true });
+  } catch {}
+  return had;
+}
 
 export function createService({ client, ctx, defaultCwd }) {
   async function cwdFor(agent) {
@@ -56,6 +227,102 @@ export function createService({ client, ctx, defaultCwd }) {
     return client.call('select', { model, shared: !!opts.shared, cwd });
   }
 
+  // Current model state: the plugin record is authoritative; a detect heuristic
+  // fills in when there is no record yet (git-flow / gittown; trunk looks like
+  // github-flow until applied once and recorded).
+  async function modelStatus(cwd) {
+    const dd = await detect(cwd);
+    const rec = await readRecord(cwd);
+    const detectedModel = heuristicModel(dd);
+    const detected = detectedModel
+      ? { engine: detectedModel === 'git-flow' ? 'gitflow' : 'gittown', model: detectedModel }
+      : null;
+    const effectiveModel = (rec && rec.model) || detectedModel || null;
+    return {
+      ok: true,
+      data: {
+        record: rec || null,
+        detected,
+        effectiveModel,
+        source: rec ? 'record' : detected ? 'detected' : 'none',
+        repo: !!(dd && dd.repo),
+        currentBranch: dd && dd.currentBranch,
+      },
+    };
+  }
+
+  // Apply or convert to a model. Conversion (a different model already applied)
+  // is refused unless `convert` is set — the UI gates that behind a confirm.
+  async function applyModel(cwd, model, convert) {
+    if (!MODELS.includes(model)) return { ok: false, error: 'unknown model: ' + model };
+    const dd = await detect(cwd);
+    const rec = await readRecord(cwd);
+    const prev = (rec && rec.model) || heuristicModel(dd);
+    if (prev && prev !== model && !convert) {
+      return { ok: false, error: 'conversion requires confirmation' };
+    }
+    const removed = [];
+    if (model === 'git-flow') {
+      if (prev !== 'git-flow' && (await dropGittownConfig(cwd))) {
+        removed.push('git-town.toml');
+      }
+    } else if (prev === 'git-flow' && (await dropGitflowConfig(cwd))) {
+      removed.push('gitflow config');
+    }
+    const sel = await select(cwd, model);
+    if (sel && sel.ok === false) return { ok: false, error: sel.message || sel.error || 'apply failed' };
+    const created = await ensureLongLived(cwd, model);
+    await writeRecord(cwd, rulesFor(model));
+    await ensureExclude(cwd);
+    return { ok: true, data: { model, converted: !!(prev && prev !== model), createdBranches: created, removedConfigs: removed } };
+  }
+
+  // Open-time self-heal: adopt the detect result when there is no record,
+  // repair the engine config when it drifts from the record, ensure required
+  // long-lived branches, then report branch-naming violations.
+  async function reconcile(cwd) {
+    const dd = await detect(cwd);
+    const rec = await readRecord(cwd);
+    const detectedModel = heuristicModel(dd);
+    let adopted = false;
+    let repaired = false;
+    const removed = [];
+    if (!rec && detectedModel) {
+      await writeRecord(cwd, rulesFor(detectedModel));
+      adopted = true;
+    }
+    const model = (rec && rec.model) || detectedModel || null;
+    if (model) {
+      const need = model === 'git-flow' ? !(dd && dd.gitflow) : !(dd && dd.gittown && dd.gittown.present);
+      if (need) {
+        if (model === 'git-flow') {
+          if (await dropGittownConfig(cwd)) removed.push('git-town.toml');
+        } else {
+          if (await dropGitflowConfig(cwd)) removed.push('gitflow config');
+        }
+        const sel = await select(cwd, model);
+        if (sel && sel.ok === false) return { ok: false, error: sel.message || sel.error || 'reconcile failed' };
+        repaired = true;
+      }
+      await ensureLongLived(cwd, model);
+      await writeRecord(cwd, rulesFor(model));
+      await ensureExclude(cwd);
+    }
+    let violations = [];
+    let branchCount;
+    try {
+      const a = await audit(cwd);
+      if (a && a.data) {
+        violations = a.data.violations || [];
+        branchCount = a.data.branchCount;
+      }
+    } catch {}
+    return {
+      ok: true,
+      data: { model, adopted, repaired, removedConfigs: removed, violations, branchCount, status: await modelStatus(cwd) },
+    };
+  }
+
   async function run(cwd, engine, command, opts = {}, agent, type) {
     if (opts.worktree) {
       return startInWorktree(cwd, engine, command, opts, agent, type);
@@ -92,5 +359,19 @@ export function createService({ client, ctx, defaultCwd }) {
     return { ok: true, message: null, data: { worktree: created } };
   }
 
-  return { client, ctx, defaultCwd, cwdFor, detect, capabilities, defaultRepo, audit, select, run };
+  return {
+    client,
+    ctx,
+    defaultCwd,
+    cwdFor,
+    detect,
+    capabilities,
+    defaultRepo,
+    audit,
+    select,
+    run,
+    modelStatus,
+    applyModel,
+    reconcile,
+  };
 }

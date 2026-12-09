@@ -44,6 +44,7 @@
     "docs",
     "icon.svg",
     "bin",
+    "scripts",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md"
   ],
