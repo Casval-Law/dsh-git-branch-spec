@@ -12,6 +12,17 @@ window.__ModuleLoader__.load({
     const VERSION = '0.1.0';
     const REPO_URL = ''; // TODO: set real GitHub URL after publishing
 
+    // Hover / focus affordances for the plugin's own buttons (DSH conventions).
+    // Scoped to `.gbs-root` containers and the `.gbs-btn` / `.gbs-primary` classes.
+    const HOVER_CSS = [
+      '.gbs-root button, .gbs-btn { transition: background-color .12s ease, color .12s ease, box-shadow .12s ease, filter .12s ease, opacity .12s ease; }',
+      '.gbs-root button:hover:not(:disabled), .gbs-btn:hover:not(:disabled) { background-image: linear-gradient(var(--dsw-alias-interactive-bg-hover), var(--dsw-alias-interactive-bg-hover)) !important; }',
+      '.gbs-root button:active:not(:disabled), .gbs-btn:active:not(:disabled) { background-image: linear-gradient(var(--dsw-alias-interactive-bg-active), var(--dsw-alias-interactive-bg-active)) !important; }',
+      '.gbs-root button:focus-visible, .gbs-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); background-image: linear-gradient(var(--dsw-alias-interactive-bg-hover), var(--dsw-alias-interactive-bg-hover)) !important; }',
+      '.gbs-primary:hover:not(:disabled) { opacity: 0.85; }',
+      '.gbs-root button:disabled, .gbs-btn:disabled { cursor: not-allowed; }',
+    ].join('\n');
+
     const LOCATIONS = [
       { id: 'both', label: '两边显示' },
       { id: 'sidebar', label: '仅侧边栏' },
@@ -506,7 +517,7 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { style: { maxWidth: 860, width: '100%', margin: '0 auto', padding: '16px 24px 48px', display: 'flex', flexDirection: 'column', gap: 20, fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
+        { className: 'gbs-root', style: { maxWidth: 860, width: '100%', margin: '0 auto', padding: '16px 24px 48px', display: 'flex', flexDirection: 'column', gap: 20, fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
 
         // ---- header card ----
         h(
@@ -535,6 +546,7 @@ window.__ModuleLoader__.load({
                     'button',
                     {
                       key: 'back',
+                      className: 'gbs-primary',
                       style: BTN_PRIMARY,
                       disabled: busy,
                       title: '回到当前会话',
@@ -670,6 +682,7 @@ window.__ModuleLoader__.load({
                   { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
                   h('button', { style: BTN, disabled: busy, onClick: () => setSelected(null) }, '取消选择'),
                   h('button', {
+                    className: 'gbs-primary',
                     style: BTN_PRIMARY,
                     disabled: busy,
                     onClick: () =>
@@ -816,6 +829,7 @@ window.__ModuleLoader__.load({
         'button',
         {
           type: 'button',
+          className: 'gbs-btn gbs-chip',
           title: cwd ? 'Git 分支规范（' + (branch || '当前分支') + ' · ' + cwd + '）' : 'Git 分支规范',
           onClick: (ev) => {
             const el = ev && ev.currentTarget ? ev.currentTarget : null;
@@ -1062,7 +1076,7 @@ window.__ModuleLoader__.load({
               'div',
               { style: { display: 'flex', gap: 8, marginTop: 8 } },
               h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setConfirming(false) }, '取消'),
-              h('button', { type: 'button', style: BTN_PRIMARY, disabled: busy, onClick: () => doApply(true) }, '确认转换')
+              h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => doApply(true) }, '确认转换')
             )
           )
         : null;
@@ -1072,7 +1086,7 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { ref: boxRef, style: posStyle },
+        { className: 'gbs-root gbs-popover', ref: boxRef, style: posStyle },
         h(
           'div',
           { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 } },
@@ -1092,7 +1106,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                 h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => { setPopover(false); if (openFullPanelFn) openFullPanelFn(); } }, '打开完整面板'),
-                h('button', { type: 'button', style: applyStyle, disabled: applyDisabled, onClick: onApplyClick }, '应用')
+                h('button', { type: 'button', className: 'gbs-primary', style: applyStyle, disabled: applyDisabled, onClick: onApplyClick }, '应用')
               )
             ),
         msg ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, msg) : null
@@ -1129,6 +1143,19 @@ window.__ModuleLoader__.load({
           const ui = ctx.get('uiWorkspace');
           return ui && typeof ui.pickDirectory === 'function' ? ui.pickDirectory() : Promise.resolve(null);
         };
+        // Inject hover / focus styles for the plugin's own buttons.
+        ctx.effect(() => {
+          if (typeof document === 'undefined') return;
+          const el = document.createElement('style');
+          el.setAttribute('data-dsh-git-branch-spec', 'hover-focus');
+          el.textContent = HOVER_CSS;
+          document.head.appendChild(el);
+          return () => {
+            try {
+              el.remove();
+            } catch {}
+          };
+        });
         // Navigation hooks (need ctx).
         returnToConversationFn = () => {
           const layout = ctx.get('layout');
