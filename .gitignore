@@ -3,10 +3,9 @@ core/target/
 target/
 **/*.rs.bk
 
-# Node / front-end build artifacts (regenerable; rebuild before install)
+# Node / sidecar build artifacts (regenerable; rebuild before install)
 node_modules/
 plugin/bin/*.exe
-plugin/client.js
 pnpm-debug.log
 *.log
 
