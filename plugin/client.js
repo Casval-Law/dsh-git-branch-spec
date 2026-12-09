@@ -153,12 +153,13 @@ window.__ModuleLoader__.load({
     const CARD = {
       border: '1px solid var(--dsw-alias-border-l1)',
       borderRadius: 10,
-      padding: '16px 18px',
+      padding: '18px 20px',
       marginBottom: 0,
       background: 'var(--dsw-alias-bg-layer-1)',
       fontFamily: 'inherit',
     };
     const H_TITLE = { fontSize: 15, fontWeight: 700, margin: '0 0 12px', color: 'var(--dsw-alias-label-primary)' };
+    const SUBTITLE = { fontSize: 13, fontWeight: 600, color: 'var(--dsw-alias-label-primary)', margin: '16px 0 8px' };
     const SUB = { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '0 0 0' };
     const INPUT = {
       padding: '5px 8px',
@@ -236,7 +237,7 @@ window.__ModuleLoader__.load({
     function InfoTable(rows) {
       return h(
         'div',
-        { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, overflow: 'hidden', margin: '8px 0' } },
+        { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, overflow: 'hidden', margin: '10px 0 16px' } },
         rows.map(([label, value], i) =>
           h(
             'div',
@@ -244,15 +245,16 @@ window.__ModuleLoader__.load({
               key: i,
               style: {
                 display: 'grid',
-                gridTemplateColumns: '100px 1fr',
-                gap: 12,
+                gridTemplateColumns: '128px 1fr',
+                gap: 16,
                 alignItems: 'start',
-                padding: '8px 10px',
+                padding: '10px 14px',
                 borderTop: i === 0 ? 'none' : '1px solid var(--dsw-alias-border-l1)',
                 fontSize: 13,
+                lineHeight: 1.55,
               },
             },
-            h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, label),
+            h('span', { style: { color: 'var(--dsw-alias-label-primary)', fontWeight: 600 } }, label),
             h('span', { style: { color: 'var(--dsw-alias-label-primary)' } }, value)
           )
         )
@@ -390,7 +392,7 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { style: { maxWidth: 840, padding: '4px 4px 40px', display: 'flex', flexDirection: 'column', gap: 16, fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
+        { style: { maxWidth: 860, width: '100%', margin: '0 auto', padding: '16px 24px 48px', display: 'flex', flexDirection: 'column', gap: 20, fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
 
         // ---- header card ----
         h(
@@ -504,8 +506,8 @@ window.__ModuleLoader__.load({
             ? h(
                 'div',
                 { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)', padding: 12 } },
-                h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, sel.label, sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
-                h('p', { style: { fontSize: 13, margin: '0 0 8px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
+                h('div', { style: { fontSize: 14, fontWeight: 600, marginBottom: 8 } }, sel.label, sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
+                h('p', { style: { fontSize: 13, margin: '0 0 12px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
                 InfoTable([
                   ['适用场景', sel.purpose],
                   ['长期分支', sel.longTerm],
@@ -513,12 +515,12 @@ window.__ModuleLoader__.load({
                   ['从 / 合并到', sel.flow],
                   ['分支作用', sel.role || '—'],
                 ]),
-                h('div', { style: { ...SUB, margin: '10px 0 6px' } }, '按场景选择'),
+                h('div', { style: SUBTITLE }, '按场景选择'),
                 InfoTable(sel.scenarios.map((s) => ['当「' + s.when + '」', s.use])),
                 h(
                   'div',
-                  { style: { marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
-                  h('div', { style: { ...SUB, marginBottom: 6 } }, '将创建 / 影响的分支'),
+                  { style: { marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+                  h('div', { style: { ...SUBTITLE, margin: '0 0 8px' } }, '将创建 / 影响的分支'),
                   h(
                     'div',
                     { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 } },
