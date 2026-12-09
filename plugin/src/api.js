@@ -23,6 +23,8 @@ export function registerRoutes(ctx, service) {
       if (sub === '/model/apply')
         return jsonResponse(await service.applyModel(cwd, q.get('model'), q.get('convert') === '1'));
       if (sub === '/model/reconcile') return jsonResponse(await service.reconcile(cwd));
+      if (sub === '/branch/create')
+        return jsonResponse(await service.createBranch(cwd, q.get('model'), q.get('type'), q.get('name')));
       if (sub === '/audit') return jsonResponse(await service.audit(cwd));
       if (sub === '/select')
         return jsonResponse(await service.select(cwd, q.get('model'), { shared: q.get('shared') === '1' }));

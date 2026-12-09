@@ -227,6 +227,19 @@ export function createService({ client, ctx, defaultCwd }) {
     return client.call('select', { model, shared: !!opts.shared, cwd });
   }
 
+  // Create a branch honoring the effective model: git-flow uses typed start
+  // (feature/release/hotfix/support); the git-town models use hack (from main).
+  async function createBranch(cwd, model, type, name) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const n = (name || '').trim();
+    if (!n) return { ok: false, error: 'missing branch name' };
+    if (model === 'git-flow') {
+      const t = ['feature', 'release', 'hotfix', 'support'].includes(type) ? type : 'feature';
+      return client.call('run', { engine: 'gitflow', command: t + '.start', name: n, cwd });
+    }
+    return client.call('run', { engine: 'gittown', command: 'hack', args: [n], cwd });
+  }
+
   // Current model state: the plugin record is authoritative; a detect heuristic
   // fills in when there is no record yet (git-flow / gittown; trunk looks like
   // github-flow until applied once and recorded).
@@ -373,5 +386,6 @@ export function createService({ client, ctx, defaultCwd }) {
     modelStatus,
     applyModel,
     reconcile,
+    createBranch,
   };
 }

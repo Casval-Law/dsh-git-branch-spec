@@ -20,7 +20,9 @@ window.__ModuleLoader__.load({
       '.gbs-root button:active:not(:disabled), .gbs-btn:active:not(:disabled) { background-image: linear-gradient(var(--dsw-alias-interactive-bg-active), var(--dsw-alias-interactive-bg-active)) !important; }',
       '.gbs-root button:focus-visible, .gbs-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); background-image: linear-gradient(var(--dsw-alias-interactive-bg-hover), var(--dsw-alias-interactive-bg-hover)) !important; }',
       '.gbs-primary:hover:not(:disabled) { opacity: 0.85; }',
-      '.gbs-root button:disabled, .gbs-btn:disabled { cursor: not-allowed; }',
+      '.gbs-root button:disabled, .gbs-btn:disabled { opacity: .5; cursor: not-allowed; }',
+      '.gbs-root input:not(:disabled):hover, .gbs-root select:not(:disabled):hover, .gbs-root textarea:not(:disabled):hover { background-image: linear-gradient(var(--dsw-alias-interactive-bg-hover), var(--dsw-alias-interactive-bg-hover)) !important; }',
+      '.gbs-root input:focus, .gbs-root select:focus, .gbs-root textarea:focus { outline: none; box-shadow: inset 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }',
     ].join('\n');
 
     const LOCATIONS = [
@@ -893,6 +895,10 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false);
       const [confirming, setConfirming] = React.useState(false);
       const [msg, setMsg] = React.useState('');
+      const [branchType, setBranchType] = React.useState('feature');
+      const [branchName, setBranchName] = React.useState('');
+      const [branchBusy, setBranchBusy] = React.useState(false);
+      const [branchMsg, setBranchMsg] = React.useState('');
       const boxRef = React.useRef(null);
       const open = !!state.open;
       const appliedModel = appliedFrom(info, status);
@@ -902,6 +908,7 @@ window.__ModuleLoader__.load({
         let alive = true;
         setMsg('');
         setConfirming(false);
+        setBranchMsg('');
         (async () => {
           let dd = null;
           let st = null;
@@ -930,6 +937,9 @@ window.__ModuleLoader__.load({
           setSelectedModel(null);
           setConfirming(false);
           setMsg('');
+          setBranchName('');
+          setBranchMsg('');
+          setBranchBusy(false);
         }
       }, [open]);
 
@@ -985,6 +995,36 @@ window.__ModuleLoader__.load({
           setMsg(String((e && e.message) || e));
         } finally {
           setBusy(false);
+        }
+      }
+
+      async function doCreateBranch() {
+        if (!cwd || !branchName.trim() || !appliedModel) return;
+        setBranchBusy(true);
+        setBranchMsg('');
+        try {
+          const d = await getJson('/branch/create', {
+            cwd,
+            model: appliedModel,
+            type: branchType,
+            name: branchName.trim(),
+          });
+          const dd = d && (d.data || d);
+          if (d && d.ok === false) {
+            setBranchMsg(d.message || d.error || '创建失败');
+          } else {
+            const created = (dd && (dd.created || dd.branch)) || branchName.trim();
+            setBranchMsg('已创建 ' + created);
+            setBranchName('');
+            try {
+              const e = await getJson('/detect', cwd ? { cwd } : {});
+              setInfo(e && (e.data || e));
+            } catch {}
+          }
+        } catch (e) {
+          setBranchMsg(String((e && e.message) || e));
+        } finally {
+          setBranchBusy(false);
         }
       }
 
@@ -1107,6 +1147,44 @@ window.__ModuleLoader__.load({
                 { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                 h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => { setPopover(false); if (openFullPanelFn) openFullPanelFn(); } }, '打开完整面板'),
                 h('button', { type: 'button', className: 'gbs-primary', style: applyStyle, disabled: applyDisabled, onClick: onApplyClick }, '应用')
+              ),
+              h(
+                'div',
+                { style: { marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+                h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 6 } }, '开分支'),
+                appliedModel
+                  ? h(
+                      'div',
+                      { style: { display: 'flex', gap: 6, alignItems: 'center' } },
+                      appliedModel === 'git-flow'
+                        ? h(
+                            'select',
+                            {
+                              style: { ...INPUT, flex: '0 0 auto' },
+                              value: branchType,
+                              disabled: branchBusy,
+                              onChange: (e) => setBranchType(e.target.value),
+                            },
+                            ['feature', 'release', 'hotfix', 'support'].map((t) => h('option', { key: t, value: t }, t))
+                          )
+                        : null,
+                      h('input', {
+                        style: { ...INPUT, flex: '1 1 auto', minWidth: 0 },
+                        placeholder: '分支名，如 login',
+                        value: branchName,
+                        disabled: branchBusy,
+                        onChange: (e) => setBranchName(e.target.value),
+                      }),
+                      h(
+                        'button',
+                        { type: 'button', style: BTN, disabled: branchBusy || !repo || !branchName, onClick: doCreateBranch },
+                        branchBusy ? '处理中…' : '开始'
+                      )
+                    )
+                  : h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '先应用模型后可在小窗开分支。'),
+                branchMsg
+                  ? h('div', { style: { marginTop: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, branchMsg)
+                  : null
               )
             ),
         msg ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, msg) : null
