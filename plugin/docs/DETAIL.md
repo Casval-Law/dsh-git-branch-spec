@@ -21,7 +21,7 @@
 ## 引擎与实现
 - 后端是随包分发的 **Rust sidecar**（`bin/dsh-git-branch-spec-core.exe`，win-x64），由 Node 桥以换行分隔 JSON-RPC 调用，按请求 `cwd` 在指定仓库执行。
 - git-flow 核心命令（init/config、feature/release/hotfix/support 的 start/finish/list）为**移植实现**（git-flow-next, BSD-2-Clause）。
-- GitHub/GitLab/trunk-based：**完整移植到 Rust 进行中**；完成前为“实验”，执行命令需外部 `git-town` CLI，未安装会明确提示。完成后目标为**零外部依赖**。
+- GitHub/GitLab/trunk-based：**本地命令已移植到 Rust（无需外部 git-town CLI）**，包括 init/hack/append/prepend/set-parent/switch/status/kill/rename/prune/offline/sync(本地)/ship(本地)；forge/PR 相关不在范围内。面板「开分支」目前走 git-flow，git-town 命令可用助手工具 `git_branch_model`（engine=gittown，args 传参）执行。
 
 ## 限制（如实）
 - 仅支持 win-x64（其它平台需重编 sidecar）。

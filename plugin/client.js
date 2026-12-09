@@ -15,9 +15,9 @@ window.__ModuleLoader__.load({
     ];
     const MODELS = [
       { id: 'git-flow', label: 'git-flow', note: '推荐 · 本地可用' },
-      { id: 'github-flow', label: 'GitHub Flow', note: '需 git-town（实验）' },
-      { id: 'gitlab-flow', label: 'GitLab Flow', note: '需 git-town（实验）' },
-      { id: 'trunk-based', label: 'Trunk-based', note: '需 git-town（实验）' },
+      { id: 'github-flow', label: 'GitHub Flow', note: '本地可用' },
+      { id: 'gitlab-flow', label: 'GitLab Flow', note: '本地可用' },
+      { id: 'trunk-based', label: 'Trunk-based', note: '本地可用' },
     ];
     const TYPES = ['feature', 'release', 'hotfix', 'support'];
 
@@ -233,7 +233,7 @@ window.__ModuleLoader__.load({
               )
             )
           ),
-          h('p', { style: { ...S.muted, margin: '6px 0 0' } }, 'GitHub/GitLab/trunk-based 目前为实验（需 git-town CLI）；git-flow 本地全可用。')
+          h('p', { style: { ...S.muted, margin: '6px 0 0' } }, 'GitHub/GitLab/trunk-based 的本地命令已移植（无需外部 CLI）；forge/PR 相关不在范围内。面板「开分支」目前走 git-flow，git-town 命令可用助手工具执行。')
         ),
         h(
           'div',
