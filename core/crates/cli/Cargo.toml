@@ -1,0 +1,15 @@
+[package]
+name = "gf-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "dsh-git-flow-manage-core"
+path = "src/main.rs"
+
+[dependencies]
+gf-core = { path = "../gf-core" }
+gitflow = { path = "../gitflow" }
+gittown = { path = "../gittown" }
+serde_json = "1"

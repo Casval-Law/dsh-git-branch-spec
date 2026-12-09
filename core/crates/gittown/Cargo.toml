@@ -1,0 +1,10 @@
+[package]
+name = "gittown"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gf-core = { path = "../gf-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
