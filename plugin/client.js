@@ -1,5 +1,6 @@
 // Settings panel for dsh-git-flow-manage. Plain-JS React (no build step).
-// Talks only to /api/dsh-git-flow-manage via GET + query params.
+// Talks only to /api/dsh-git-flow-manage via GET + query params. Styling uses
+// DSH theme tokens so light/dark both work.
 window.__ModuleLoader__.load({
   id: '@local/dsh-git-flow-manage',
   factory(require) {
@@ -24,41 +25,44 @@ window.__ModuleLoader__.load({
       return r.json();
     }
 
-    const card = {
-      border: '1px solid var(--dsw-alias-border-subtle, #d9d9d9)',
-      borderRadius: 8,
-      padding: 12,
-      marginBottom: 12,
-      background: 'var(--dsw-alias-bg-elevated, transparent)',
-    };
-    const row = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 };
-    const input = {
-      padding: '6px 8px',
-      borderRadius: 6,
-      border: '1px solid var(--dsw-alias-border-subtle, #cfcfcf)',
-      background: 'var(--dsw-alias-bg-input, transparent)',
-      color: 'var(--dsw-alias-text-primary, inherit)',
-      minWidth: 200,
-    };
-    const btn = {
-      padding: '6px 12px',
-      borderRadius: 6,
-      border: '1px solid var(--dsw-alias-border-subtle, #cfcfcf)',
-      background: 'var(--dsw-alias-bg-input, transparent)',
-      color: 'var(--dsw-alias-text-primary, inherit)',
-      cursor: 'pointer',
-    };
-    const h3 = { fontSize: 14, fontWeight: 600, margin: '0 0 8px' };
-    const pre = {
-      margin: '8px 0 0',
-      padding: 8,
-      borderRadius: 6,
-      background: 'var(--dsw-alias-bg-code, rgba(127,127,127,0.1))',
-      whiteSpace: 'pre-wrap',
-      wordBreak: 'break-word',
-      fontSize: 12,
-      maxHeight: 260,
-      overflow: 'auto',
+    const S = {
+      card: {
+        border: '1px solid var(--dsw-alias-border-l1)',
+        borderRadius: 8,
+        padding: 12,
+        marginBottom: 12,
+        background: 'var(--dsw-alias-bg-layer-1)',
+      },
+      row: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 },
+      input: {
+        padding: '6px 8px',
+        borderRadius: 6,
+        border: '1px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-2)',
+        color: 'var(--dsw-alias-label-primary)',
+        minWidth: 200,
+      },
+      btn: {
+        padding: '6px 12px',
+        borderRadius: 6,
+        border: '1px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-2)',
+        color: 'var(--dsw-alias-label-primary)',
+        cursor: 'pointer',
+      },
+      h3: { fontSize: 14, fontWeight: 600, margin: '0 0 8px', color: 'var(--dsw-alias-label-primary)' },
+      muted: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' },
+      pre: {
+        margin: '8px 0 0',
+        padding: 8,
+        borderRadius: 6,
+        background: 'var(--dsw-alias-bg-layer-2)',
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
+        fontSize: 12,
+        maxHeight: 280,
+        overflow: 'auto',
+      },
     };
 
     function Panel() {
@@ -67,7 +71,6 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false);
       const [type, setType] = React.useState('feature');
       const [name, setName] = React.useState('');
-      const [worktree, setWorktree] = React.useState(false);
 
       async function guarded(fn) {
         setBusy(true);
@@ -81,94 +84,93 @@ window.__ModuleLoader__.load({
       }
 
       const base = () => (cwd ? { cwd } : {});
+      const statusColor =
+        status && status.ok === false
+          ? 'var(--dsw-alias-state-error-primary)'
+          : 'var(--dsw-alias-label-primary)';
 
       return h(
         'div',
-        { style: { maxWidth: 720 } },
-        h('h2', { style: { fontSize: 16, margin: '0 0 4px' } }, 'Git branch model'),
+        { style: { maxWidth: 720, color: 'var(--dsw-alias-label-primary)' } },
+        h('h2', { style: { fontSize: 16, margin: '0 0 4px' } }, 'Git 分支模型'),
         h(
           'p',
-          { style: { fontSize: 12, opacity: 0.7, margin: '0 0 12px' } },
-          'Select and standardize a branch model for a repository. Backed by a ported Rust core.'
+          { style: { ...S.muted, margin: '0 0 12px' } },
+          '为某个仓库选择并规范化 Git 分支模型；后端为移植自 git-flow-next 与 Git Town 的 Rust 核心。'
         ),
         h(
           'div',
-          { style: card },
-          h('div', { style: h3 }, 'Repository'),
+          { style: S.card },
+          h('div', { style: S.h3 }, '仓库'),
           h(
             'div',
-            { style: row },
+            { style: S.row },
             h('input', {
-              style: { ...input, flex: 1 },
-              placeholder: '仓库路径（默认使用会话工作目录）',
+              style: { ...S.input, flex: 1 },
+              placeholder: '仓库路径（默认使用应用默认工作目录）',
               value: cwd,
               onChange: (e) => setCwd(e.target.value),
             }),
             h(
               'button',
-              { style: btn, disabled: busy, onClick: () => guarded(() => getJson('/detect', base())) },
+              { style: S.btn, disabled: busy, onClick: () => guarded(() => getJson('/detect', base())) },
               '检测'
             ),
             h(
               'button',
-              { style: btn, disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) },
+              { style: S.btn, disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) },
               '分支体检'
             )
           )
         ),
         h(
           'div',
-          { style: card },
-          h('div', { style: h3 }, '选择分支模型'),
+          { style: S.card },
+          h('div', { style: S.h3 }, '选择分支模型'),
           h(
             'div',
-            { style: row },
+            { style: S.row },
             MODELS.map((m) =>
               h(
                 'button',
                 {
                   key: m.id,
-                  style: btn,
+                  style: S.btn,
                   disabled: busy,
                   onClick: () => guarded(() => getJson('/select', { ...base(), model: m.id })),
                 },
                 '应用 ' + m.label
               )
             )
+          ),
+          h(
+            'p',
+            { style: { ...S.muted, margin: '8px 0 0' } },
+            '提示：git-flow 会创建 develop 分支；GitHub/GitLab/trunk-based 仅写 git-town.toml，执行命令需安装 git-town CLI。'
           )
         ),
         h(
           'div',
-          { style: card },
-          h('div', { style: h3 }, '开分支'),
+          { style: S.card },
+          h('div', { style: S.h3 }, '开分支'),
           h(
             'div',
-            { style: row },
+            { style: S.row },
             h(
               'select',
-              { style: input, value: type, onChange: (e) => setType(e.target.value) },
+              { style: S.input, value: type, onChange: (e) => setType(e.target.value) },
               TYPES.map((t) => h('option', { key: t, value: t }, t))
             ),
             h('input', {
-              style: input,
+              style: S.input,
               placeholder: '分支名，如 login',
               value: name,
               onChange: (e) => setName(e.target.value),
             }),
             h(
-              'label',
-              { style: { display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 } },
-              h('input', {
-                type: 'checkbox',
-                checked: worktree,
-                onChange: (e) => setWorktree(e.target.checked),
-              }),
-              '新工作树'
-            ),
-            h(
               'button',
               {
-                style: btn,
+                style: S.btn,
                 disabled: busy || !name,
                 onClick: () =>
                   guarded(() =>
@@ -178,17 +180,17 @@ window.__ModuleLoader__.load({
                       command: type + '.start',
                       type,
                       name,
-                      worktree: worktree ? '1' : '',
                     })
                   ),
               },
-              '开始'
+              busy ? '处理中…' : '开始'
             )
-          )
+          ),
+          h('p', { style: { ...S.muted, margin: '8px 0 0' } }, '如需在独立工作树中创建分支，请让助手调用 git_branch_model 工具。')
         ),
         status
-          ? h('pre', { style: pre }, JSON.stringify(status, null, 2))
-          : h('p', { style: { fontSize: 12, opacity: 0.6 } }, '尚无操作结果。')
+          ? h('pre', { style: { ...S.pre, color: statusColor } }, JSON.stringify(status, null, 2))
+          : h('p', { style: { ...S.muted } }, '尚无操作结果。')
       );
     }
 
@@ -197,7 +199,7 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         ctx.slots.inject('settings.section', () =>
           ctx.slots.register(
-            { name: 'settings.section', id: 'git-branch-model', order: 50, label: '分支模型 / Branch model' },
+            { name: 'settings.section', id: 'git-branch-model', order: 50, label: '分支模型' },
             Panel
           )
         );

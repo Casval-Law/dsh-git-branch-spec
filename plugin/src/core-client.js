@@ -51,14 +51,32 @@ export function createCoreClient(exePath) {
     return child;
   }
 
+  const REQUEST_TIMEOUT_MS = 30000;
+
   async function call(method, params = {}) {
     const c = ensure();
     const id = ++seq;
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (pending.has(id)) {
+          pending.delete(id);
+          reject(new Error('Rust core request timed out: ' + method));
+        }
+      }, REQUEST_TIMEOUT_MS);
+      pending.set(id, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       try {
         c.stdin.write(JSON.stringify({ id, method, params }) + '\n');
       } catch (e) {
+        clearTimeout(timer);
         pending.delete(id);
         reject(e);
       }
