@@ -90,6 +90,8 @@
 | 3.3.16 | 用 `action=merge` 带 `into:"feature/x"` 合并子分支 | 合入 `feature/x`（不是 develop），当前在 `feature/x` |
 | 3.3.17 | 已合并的分支 | 不出现在 `candidates`；`discardedMerged` 计数正确 |
 | 3.3.18 | 让基线前进使某 topic `behind>0` | `freshness.stale:true` |
+| 3.3.19 | 合并 `feature/x` 到 `develop` 后 | `git branch` 仍含 `feature/x`；分支列表该项标「已合并」；合并提示含「仍保留（已合并，可安全删除）」 |
+| 3.3.20 | 对已合并的 `feature/x` 点「删除已合并」 | 分支被删除（`git branch -d`），`develop` 内容不变 |
 
 ### 3.4 打开即自愈（reconcile）
 

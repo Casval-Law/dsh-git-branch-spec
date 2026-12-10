@@ -355,7 +355,7 @@ export function createService({ client, ctx, defaultCwd }) {
       }
       const base = mergeTo[0] || (rules && rules.mainBranch) || 'main';
       const meta = await branchMeta(root, name, base);
-      return { name, role, startPoint, mergeTo, current: name === current, ...meta };
+      return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged };
     }));
     return { ok: true, data: { repo: true, repoRoot: root, currentBranch: current, branches, unborn, effectiveModel: model, record: rec || null, detected: det, source: rec ? 'record' : det ? 'detected' : 'none' } };
   }
@@ -641,7 +641,7 @@ export function createService({ client, ctx, defaultCwd }) {
       }
       const base = mergeTo[0] || (rules && rules.mainBranch) || 'main';
       const meta = await branchMeta(cwd, name, base);
-      return { name, role, startPoint, mergeTo, current: name === current, ...meta };
+      return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged };
     }));
     return { ok: true, data: { model: model || null, currentBranch: current, branches, unborn } };
   }

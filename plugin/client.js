@@ -752,7 +752,7 @@ window.__ModuleLoader__.load({
           const r = await getJson('/merge/run', { ...base(), branch: mergeInfo.branch });
           const rd = r && (r.data || r);
           if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '合并失败');
-          else setBranchMsgP('已合并 ' + (rd && rd.merged) + ' 到 ' + (rd && rd.into) + '，当前在 ' + ((rd && rd.current) || (rd && rd.into)));
+          else setBranchMsgP('已合并 ' + (rd && rd.merged) + ' 到 ' + (rd && rd.into) + '，当前在 ' + ((rd && rd.current) || (rd && rd.into)) + '；' + (rd && rd.merged) + ' 仍保留（已合并，可安全删除）');
           await detectAt(cwd);
         } catch (e) {
           setBranchMsgP(String((e && e.message) || e));
@@ -989,7 +989,7 @@ window.__ModuleLoader__.load({
                     'div',
                     { key: b.name, style: { display: 'grid', gridTemplateColumns: '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr', gap: 8, padding: '8px 10px', alignItems: 'center', fontSize: 13 } },
                     h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: b.current ? 'var(--dsw-alias-state-business-primary)' : 'inherit', fontWeight: b.current ? 600 : 400 } }, b.name),
-                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, b.role === 'longlived' ? '长期' : b.role === 'topic' ? 'topic' : '其它'),
+                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.role === 'longlived' ? '长期' : b.role === 'topic' ? 'topic' : '其它') + (b.merged ? ' · 已合并' : '')),
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, b.startPoint || '—'),
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.mergeTo && b.mergeTo.length ? b.mergeTo.join('、') : '—')),
                     h('span', { style: { color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
@@ -1824,7 +1824,7 @@ window.__ModuleLoader__.load({
           disabled: popBranchBusy || !repo,
           onChange: (e) => { setPopBranchSel(e.target.value); setPopBranchMsg(''); },
         }, (popBranches.length ? popBranches : (info && info.currentBranch ? [{ name: info.currentBranch, current: true }] : [])).map((b) =>
-          h('option', { key: b.name, value: b.name }, b.name + (b.current ? '（当前）' : '') + (b.role === 'longlived' ? ' · 长期' : b.role === 'topic' ? ' · topic' : ''))
+          h('option', { key: b.name, value: b.name }, b.name + (b.current ? '（当前）' : '') + (b.role === 'longlived' ? ' · 长期' : b.role === 'topic' ? ' · topic' : '') + (b.merged ? ' · 已合并' : ''))
         ))),
         popUnborn ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', margin: '2px 0 0' } }, '（当前仓库尚无提交，尚无实际分支引用）') : null,
         popBranchSel && popBranchSel !== ((info && info.currentBranch) || '')
