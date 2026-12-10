@@ -209,6 +209,24 @@ async function isDirty(cwd) {
   return r.ok && r.stdout.trim().length > 0;
 }
 
+// Per-branch facts used by the task planner and the branch lists.
+async function branchMeta(cwd, name, base) {
+  const b = base || (await mainRef(cwd));
+  const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + name]);
+  if (!exists.ok) return { base: b, ahead: 0, lastCommit: null, unmerged: false };
+  let ahead = 0;
+  const r = await git(cwd, ['rev-list', '--count', b + '..' + name]);
+  if (r.ok) ahead = parseInt(r.stdout.trim(), 10) || 0;
+  const anc = await git(cwd, ['merge-base', '--is-ancestor', name, b]);
+  let lastCommit = null;
+  const lg = await git(cwd, ['log', '-1', '--format=%s%x1f%cI', name]);
+  if (lg.ok && lg.stdout.trim()) {
+    const parts = lg.stdout.trim().split('\x1f');
+    lastCommit = { subject: parts[0] || '', date: parts[1] || '' };
+  }
+  return { base: b, ahead, lastCommit, unmerged: !anc.ok };
+}
+
 async function ensureLongLived(cwd, model) {
   const want = model === 'git-flow' ? ['develop'] : model === 'gitlab-flow' ? ['staging', 'production'] : [];
   const created = [];
@@ -323,7 +341,7 @@ export function createService({ client, ctx, defaultCwd }) {
     const rules = model ? rulesFor(model) : null;
     const longLived = (rules && rules.longLived) || [];
     const topics = (rules && rules.topicBranches) || [];
-    const branches = names.map((name) => {
+    const branches = await Promise.all(names.map(async (name) => {
       let role = 'other';
       let startPoint = '';
       let mergeTo = [];
@@ -332,8 +350,10 @@ export function createService({ client, ctx, defaultCwd }) {
         const t = topics.find((x) => x.prefix && name.startsWith(x.prefix));
         if (t) { role = 'topic'; startPoint = t.startPoint || ''; mergeTo = t.mergeTo || []; }
       }
-      return { name, role, startPoint, mergeTo, current: name === current };
-    });
+      const base = mergeTo[0] || (rules && rules.mainBranch) || 'main';
+      const meta = await branchMeta(root, name, base);
+      return { name, role, startPoint, mergeTo, current: name === current, ...meta };
+    }));
     return { ok: true, data: { repo: true, repoRoot: root, currentBranch: current, branches, unborn, effectiveModel: model, record: rec || null, detected: det, source: rec ? 'record' : det ? 'detected' : 'none' } };
   }
 
@@ -585,7 +605,7 @@ export function createService({ client, ctx, defaultCwd }) {
     // On an unborn branch there is no refs/heads entry yet, but the checked-out
     // branch still exists conceptually; surface it so the list is not empty.
     if (current && !names.includes(current)) names.unshift(current);
-    const branches = names.map((name) => {
+    const branches = await Promise.all(names.map(async (name) => {
       let role = 'other';
       let startPoint = '';
       let mergeTo = [];
@@ -599,8 +619,10 @@ export function createService({ client, ctx, defaultCwd }) {
           mergeTo = t.mergeTo || [];
         }
       }
-      return { name, role, startPoint, mergeTo, current: name === current };
-    });
+      const base = mergeTo[0] || (rules && rules.mainBranch) || 'main';
+      const meta = await branchMeta(cwd, name, base);
+      return { name, role, startPoint, mergeTo, current: name === current, ...meta };
+    }));
     return { ok: true, data: { model: model || null, currentBranch: current, branches, unborn } };
   }
 
@@ -699,42 +721,96 @@ export function createService({ client, ctx, defaultCwd }) {
     return { ok: true, data: { merged: b, into: target, backTo: start && start !== target ? start : null } };
   }
 
-  // ---- auto management (watcher-driven) ------------------------------------
-  // Lightweight type guess from the changed paths (used when the watcher fires).
-  async function guessType(cwd) {
-    const r = await git(cwd, ['status', '--porcelain']);
-    const lines = r.ok ? r.stdout.split(/\r?\n/).filter(Boolean) : [];
-    const paths = lines.map((l) => l.slice(3).trim()).filter(Boolean);
-    if (!paths.length) return null;
-    const isDoc = paths.every((p) => /\.(md|txt|rst|adoc)$/i.test(p) || /(^|\/)docs?\//i.test(p));
-    if (isDoc) return 'docs';
-    const isCfg = paths.every((p) => /(^|\/)(package\.json|Cargo\.toml|[^/]*\.(ya?ml|toml|json|ini|conf|env))$/i.test(p));
-    if (isCfg) return 'chore';
-    return 'feature';
+  // ---- task-driven branch planning -----------------------------------------
+  const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'and', 'or', 'in', 'on', 'fix', 'add', 'update', 'change', 'the']);
+  function slugFromIntent(intent) {
+    const words = String(intent || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+    const picked = words.filter((w) => w.length > 1 && !STOPWORDS.has(w)).slice(0, 3);
+    return picked.length ? picked.join('-') : '';
+  }
+  // Heuristic type/name suggestion from the task text. Only a suggestion: the
+  // assistant decides, and must ask the user when confidence is low.
+  function suggestionFromIntent(intent, model, rules) {
+    const text = String(intent || '').trim();
+    if (!text) return { type: null, name: null, confidence: 'low', reason: 'no-intent' };
+    const lower = text.toLowerCase();
+    const allowed = (rules.topicBranches || []).map((b) => b.type).filter(Boolean);
+    let type = 'feature';
+    if (/(修复|bug|bugfix|hotfix|缺陷|紧急|崩溃|crash)/.test(lower)) type = 'hotfix';
+    else if (/(发版|release|版本发布|发布版本)/.test(lower)) type = 'release';
+    else if (/(文档|docs?|注释|readme)/.test(lower)) type = 'docs';
+    else if (/(重构|refactor)/.test(lower)) type = 'refactor';
+    const typeAllowed = allowed.length ? allowed.includes(type) : false;
+    const name = slugFromIntent(text);
+    const effectiveType = typeAllowed ? type : 'feature';
+    if (name) return { type: effectiveType, name, confidence: 'high', reason: 'type-and-name' };
+    return { type: effectiveType, name: null, confidence: 'low', reason: 'no-name' };
   }
 
-  async function autoManage(cwd) {
+  // Read-only plan the assistant uses right after the user states a task: the
+  // current branch, unmerged candidate branches, and a heuristic suggestion.
+  async function taskBranchPlan(cwd, opts = {}) {
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    if (!model || model === 'trunk-based') return { ok: true, data: { action: 'skip', reason: model ? 'trunk-based' : 'no-model' } };
-    const dd = await detect(cwd);
-    if (!dd || !dd.repo) return { ok: true, data: { action: 'skip', reason: 'not-repo' } };
-    const current = dd.currentBranch || '';
-    if (!current || current === 'HEAD') return { ok: true, data: { action: 'skip', reason: 'detached' } };
+    if (!model) return { ok: true, data: { needInput: true, reason: 'no-model', models: MODELS } };
+    const lb = await listBranches(cwd);
+    const d = lb.data || {};
+    if (d.unborn) return { ok: true, data: { needInput: true, reason: 'unborn', model } };
+    if (!d.currentBranch || d.currentBranch === 'HEAD') return { ok: true, data: { needInput: true, reason: 'detached', model } };
     const rules = rulesFor(model);
-    const longLived = rules.longLived || [];
-    if (!longLived.includes(current)) return { ok: true, data: { action: 'skip', reason: 'already-topic' } };
-    if (!(await isDirty(cwd))) return { ok: true, data: { action: 'skip', reason: 'clean' } };
-    const type = (await guessType(cwd)) || 'feature';
-    let ctype;
-    if (model === 'git-flow') ctype = ['feature', 'release', 'hotfix', 'support'].includes(type) ? type : 'feature';
-    else ctype = type === 'feature' || type === 'hotfix' ? type : null;
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    const name = type + '-' + stamp;
-    const created = await createBranch(cwd, model, ctype, name);
-    if (created && created.ok === false) return { ok: true, data: { action: 'need-input', reason: 'create-failed', type, error: created.error } };
-    const branch = (created && created.data && (created.data.created || created.data.branch)) || name;
-    return { ok: true, data: { action: 'created', branch, type, from: current } };
+    const candidates = (d.branches || []).filter((b) => b.role !== 'longlived' && b.unmerged && b.ahead > 0);
+    const suggestion = suggestionFromIntent(opts.intent, model, rules);
+    return {
+      ok: true,
+      data: { model, current: d.currentBranch, longLived: rules.longLived || [], candidates, suggestion },
+    };
+  }
+
+  async function renameBranch(cwd, from, to) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const f = (from || '').trim();
+    const t = (to || '').trim();
+    if (!f || !t) return { ok: false, error: 'missing branch name' };
+    if (f === t) return { ok: false, error: 'same name' };
+    if (!/^[A-Za-z0-9._\/-]+$/.test(t)) return { ok: false, error: 'invalid branch name: ' + t };
+    const st = await modelStatus(cwd);
+    const rules = st.data && st.data.effectiveModel ? rulesFor(st.data.effectiveModel) : null;
+    if (rules && (rules.longLived || []).includes(f)) return { ok: false, error: 'refuse to rename long-lived branch: ' + f };
+    const src = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + f]);
+    if (!src.ok) return { ok: false, error: 'branch not found: ' + f };
+    const dst = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + t]);
+    if (dst.ok) return { ok: false, error: 'target branch exists: ' + t };
+    const r = await git(cwd, ['branch', '-m', f, t]);
+    if (!r.ok) return { ok: false, error: r.stderr.trim() || 'rename failed' };
+    return { ok: true, data: { from: f, to: t } };
+  }
+
+  async function deleteBranch(cwd, name, opts = {}) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const n = (name || '').trim();
+    if (!n) return { ok: false, error: 'missing branch name' };
+    const st = await modelStatus(cwd);
+    const model = st.data && st.data.effectiveModel;
+    const rules = model ? rulesFor(model) : null;
+    if (rules && (rules.longLived || []).includes(n)) return { ok: false, error: 'refuse to delete long-lived branch: ' + n };
+    const head = await headBranch(cwd);
+    if (n === head) return { ok: false, error: 'refuse to delete the current branch: ' + n };
+    const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + n]);
+    if (!exists.ok) return { ok: false, error: 'branch not found: ' + n };
+    const base0 = (rules && rules.mainBranch) || (await mainRef(cwd));
+    let base = base0;
+    if (rules && Array.isArray(rules.topicBranches)) {
+      const hit = rules.topicBranches.find((b) => b.prefix && n.startsWith(b.prefix));
+      if (hit && Array.isArray(hit.mergeTo) && hit.mergeTo.length) base = hit.mergeTo[0];
+    }
+    const meta = await branchMeta(cwd, n, base);
+    if (meta.unmerged && !opts.force) {
+      return { ok: false, needConfirm: true, reason: 'unmerged', branch: n, ahead: meta.ahead, base };
+    }
+    const flag = meta.unmerged ? '-D' : '-d';
+    const r = await git(cwd, ['branch', flag, n]);
+    if (!r.ok) return { ok: false, error: r.stderr.trim() || 'delete failed' };
+    return { ok: true, data: { deleted: n, forced: meta.unmerged, ahead: meta.ahead } };
   }
 
   async function run(cwd, engine, command, opts = {}, agent, type) {
@@ -797,6 +873,8 @@ export function createService({ client, ctx, defaultCwd }) {
     commitAll,
     mergeStatus,
     mergeBranch,
-    autoManage,
+    taskBranchPlan,
+    renameBranch,
+    deleteBranch,
   };
 }

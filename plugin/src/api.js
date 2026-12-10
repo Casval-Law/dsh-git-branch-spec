@@ -29,6 +29,11 @@ export function registerRoutes(ctx, service) {
         return jsonResponse(await service.createBranch(cwd, q.get('model'), q.get('type'), q.get('name')));
       if (sub === '/branches') return jsonResponse(await service.listBranches(cwd));
       if (sub === '/branch/switch') return jsonResponse(await service.switchBranch(cwd, q.get('branch')));
+      if (sub === '/branch/rename')
+        return jsonResponse(await service.renameBranch(cwd, q.get('from'), q.get('to')));
+      if (sub === '/branch/delete')
+        return jsonResponse(await service.deleteBranch(cwd, q.get('branch'), { force: q.get('force') === '1' }));
+      if (sub === '/task/plan') return jsonResponse(await service.taskBranchPlan(cwd, { intent: q.get('intent') || '' }));
       if (sub === '/repo/init') return jsonResponse(await service.initRepo(cwd));
       if (sub === '/repo/commit')
         return jsonResponse(await service.commitAll(cwd, q.get('message')));

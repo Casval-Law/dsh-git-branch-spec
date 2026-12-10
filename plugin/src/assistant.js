@@ -6,9 +6,9 @@
 export const BRANCH_MODEL_SKILL = {
   name: 'git-branch-spec',
   description:
-    'Follow and maintain the repository branch model recorded at .dsh/config/dsh-git-branch-spec/branch-model.json (git-flow / GitHub Flow / GitLab Flow / trunk-based).',
+    'Follow and maintain the repository branch model recorded at .dsh/config/dsh-git-branch-spec/branch-model.json (git-flow / GitHub Flow / GitLab Flow / trunk-based). After the user states a task, plan the branch with git_branch_model action=task-plan.',
   whenToUse:
-    'Before creating, merging, or finishing branches in this repository, or when maintaining the branch-model configuration.',
+    'When the user starts a task in this repository, before editing code or creating/merging/finishing branches, or when maintaining the branch-model configuration.',
   source: 'runtime',
   content: [
     '# Git 分支规范（git-branch-spec）',
@@ -25,7 +25,11 @@ export const BRANCH_MODEL_SKILL = {
     '1. 打开面板/小窗时插件自动 reconcile：缺记录则按现有引擎配置采纳；配置漂移则按记录修复；补建缺失的必需长期分支；并审计分支命名。',
     '2. 通过插件入口（面板「手动新建分支」或 `git_branch_model` 工具）开/收分支时，按上述模型的起点与合流目标执行。',
     '3. 记录文件只存本地（被 `.git/info/exclude` 排除），不入库；换机器首次打开会依现有配置采纳。`trunk-based` 与 `github-flow` 的引擎配置相同，需依赖本记录区分。',
-    '4. 应用模型后自动管理：在改动代码或提交前，先调用 `git_branch_model` 的 `action=ensure-branch` 判断改动应落在哪条分支；若返回 `needInput`（无模型 / 缺分支名 / detached 等），先用提问工具向用户确认，再执行。手动新建分支只是覆盖手段。',
+    '4. 任务驱动（核心）：用户发出任务后，先调用 `git_branch_model` 的 `action=task-plan`（带上 `intent` 描述任务）。它会返回当前分支、未合并的候选分支、以及建议的类型/名称。随后：',
+    '   - 有把握时直接执行并一句话告知，不打断用户：恰好一个候选明显对应任务 → `action=switch` 切过去；任务能明确映射到唯一类型且能提炼出合法名称 → `action=create`（带 type/name）新建并切到该分支。',
+    '   - 拿不准时才用提问工具问用户：类型有多个合理可能、无法从任务提炼名称、有多个同等相关的候选、或没有候选且任务不明确。',
+    '   - 破坏性操作（删除、合并、重命名）无论多确定都先确认；删除未合并分支需二次确认并提示不可逆。',
+    '   - 绝不再有「文件一改就自动建分支」的行为（该监听已移除）。',
     '',
     '## 自动化脚本（插件 `scripts/`）',
     '- `node scripts/branch-model.mjs status`：查看当前仓库模型记录与生效模型。',
@@ -55,4 +59,4 @@ export const SETUP_SKILL = {
 };
 
 export const PROMPT_SECTION_TEXT =
-  '【Git 分支规范】若当前仓库存在 `.dsh/config/dsh-git-branch-spec/branch-model.json`，开分支/合并前先读取它，并按其 model、longLived、topicBranches（前缀/起点/合流目标）与 naming 规则执行；改代码/提交前先用 `git_branch_model` action=ensure-branch 判断落点，拿不准先问用户。详细流程见 `git-branch-spec` skill。';
+  '【Git 分支规范】用户发出任务后、改动代码前，先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；有把握就直接建/切分支并告知，拿不准才用提问工具问用户。删除/合并/重命名一律先确认。详细流程见 `git-branch-spec` skill。';

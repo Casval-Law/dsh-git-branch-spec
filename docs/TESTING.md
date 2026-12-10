@@ -46,34 +46,41 @@
 
 先确认当前是 **git-flow**（若不是，按 2.2 应用一次）。
 
-### 3.1 `ensure-branch` 判断矩阵
+### 3.1 `task-plan` 返回内容
 
-调用 `git_branch_model`，`action=ensure-branch`，按序验证：
+调用 `git_branch_model`，`action=task-plan`，`intent` 填不同任务描述：
 
-| 编号 | 仓库状态 | 参数 | 预期 `data` |
+| 编号 | 仓库状态 | intent | 预期 |
 |---|---|---|---|
-| 3.1.1 | 未应用任何模型的新仓库 | 无 | `needInput:true, reason:"no-model"` |
-| 3.1.2 | 已应用模型，在 main，工作区干净，无 intent | 无 | `action:"keep", branch:"main", reason:"clean"` |
-| 3.1.3 | 在 main，随便改一个未提交的文件 | 无 `name` | `needInput:true, reason:"need-branch-name", suggestedType:"feature"` |
-| 3.1.4 | 同上 | `name:"login"` | `action:"create", branch:"feature/login", model:"git-flow"`；当前分支变为 `feature/login`，且该分支从 **develop** 分出（用 `git log --oneline --decorate --graph --all` 看起点） |
-| 3.1.5 | 已在 `feature/login`（即使有改动） | `name:"other"` | `action:"keep", branch:"feature/login"`（topic 分支优先，不再新建） |
-| 3.1.6 | 切回 main，`git checkout <某commit> --detach` | 无 | `needInput:true, reason:"detached"` |
-| 3.1.7 | 应用 github-flow 后，在 main 有改动 | `name:"foo"` | `action:"create", branch:"foo"`；分支从 **main** 分出（gittown `hack`） |
+| 3.1.1 | 未应用模型 | 任意 | `needInput:true, reason:"no-model"` |
+| 3.1.2 | 已应用 git-flow，develop 上有一条 `feature/login` 未合并分支 | `修复登录超时` | `candidates` 含 `feature/login`（带 `ahead>0`、`lastCommit`）；`suggestion.type` 为 `hotfix` 或 `feature`、`suggestion.name` 非空、`confidence:"high"` |
+| 3.1.3 | 同上 | `改一下这里` | `suggestion.confidence:"low"`（无名称可提炼） |
+| 3.1.4 | detached HEAD | 任意 | `needInput:true, reason:"detached"` |
+| 3.1.5 | 空仓库（unborn） | 任意 | `needInput:true, reason:"unborn"` |
 
-### 3.2 端到端：助手是否真的「先判断、拿不准先问」
+### 3.2 端到端：有把握自动、拿不准才问
 
-这是自动管理的核心，务必用自然语言让助手走一遍：
+1. **明确任务**：在 main 上对助手说「修复登录超时的问题」。
+   - 预期：助手先 `action=task-plan`；若**没有**相关候选分支，且能从任务定出类型与名称，则**直接** `action=create` 建分支并切换，一句话告知，不弹提问。
+2. **明确任务 + 已有候选**：仓库里已有一条明显对应的未合并分支。
+   - 预期：助手 `task-plan` 后**直接** `action=switch` 切过去并告知，不弹提问。
+3. **含糊任务**：对助手说「改一下这里」。
+   - 预期：助手 `task-plan` 后**用提问工具**问你分支类型/名称，或让你在多个候选里选。
+4. 反例（记为失败）：不问缘由就建分支；或明知含糊仍自己编一个名字不问；或完全不调 task-plan 就动手。
 
-1. 在 main 上改一个文件（不要提交）。
-2. 对助手说：「帮我准备提交这次改动」。
-3. **预期助手行为**：
-   - 先调用 `git_branch_model` `action=ensure-branch`；
-   - 拿到 `need-branch-name` 后，**用提问工具问你分支名**（而不是自己编一个）；
-   - 你回答一个名字后，助手再次调用 ensure-branch 带 `name`，创建并切到 topic 分支；
-   - 最后才谈提交。
-4. 反例（应记为失败）：助手没调 ensure-branch 就直接提交；或拿到 needInput 后自己决定分支名不问你。
+### 3.3 分支操作（重命名 / 删除 / 合并）
 
-### 3.3 打开即自愈（reconcile）
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 3.3.1 | 面板分支卡选中 `feature/login` → 重命名 → 输入 `feature/login-v2` 确认 | 分支改名成功，列表与当前分支刷新 |
+| 3.3.2 | 小窗切换列表选分支 → 重命名 | 同上（小窗也支持） |
+| 3.3.3 | 删除**已合并**分支 | 确认后删除成功 |
+| 3.3.4 | 删除**未合并**分支 | 第一次返回需确认并提示 ahead 数；再确认（force）后删除，提示不可逆 |
+| 3.3.5 | 尝试删除当前分支 / 长期分支（main、develop） | 被拒绝并提示原因 |
+| 3.3.6 | 尝试重命名长期分支 | 被拒绝 |
+| 3.3.7 | 删除/合并/重命名通过工具调用且未带 `confirm:true` | 返回 `needConfirm`，不执行 |
+
+### 3.4 打开即自愈（reconcile）
 
 reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired / createdBranches / violations`。
 
@@ -137,7 +144,7 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 4. **trunk-based 与 github-flow 的引擎配置相同**（都是 `[branches] main="main"`）：只有本地记录能区分；换机器首次打开会把 trunk 暂识别为 github-flow，需显式应用一次以写入准确记录。
 5. **非 git-flow 模型的分支体检是占位**：`audit` 的违规检查只覆盖 git-flow 前缀；其它模型下通常 `violations:[]`。
 6. **chip 分支名刷新时机**：创建分支后 chip 的分支名可能要重开小窗或切换会话才更新（chip 按 cwd 变化刷新）。
-7. **无后台常驻监视**：自动维护只在打开面板/小窗时触发；不会在后台持续监听改动。
+7. **无后台常驻监视**：插件不监听文件改动、不会自动建分支；分支管理只发生在用户发出任务后（助手 `task-plan`）或你在面板/小窗显式操作时。
 8. **沙箱限制**：sidecar 只能对**工作区内**的仓库写 `.git/config`；工作区外仓库的模型应用/转换会失败（见 §0）。
 
 ---

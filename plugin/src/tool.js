@@ -11,9 +11,9 @@ export function registerTool(ctx, service) {
       properties: {
         action: {
           type: 'string',
-          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch'],
+          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge'],
           description:
-            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide which branch the pending changes should live on (create/switch as needed, or ask the user when unsure).',
+            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide where pending changes belong; task-plan: read-only plan after the user states a task (current branch, unmerged candidates, suggested type/name); switch/rename/delete/merge: branch operations (rename/delete/merge need confirmation).',
         },
         model: {
           type: 'string',
@@ -34,10 +34,12 @@ export function registerTool(ctx, service) {
           type: 'string',
           description: 'Branch type (feature/release/hotfix/support) for a git-flow start with worktree.',
         },
-        name: { type: 'string', description: 'Short branch name for start/finish.' },
+        name: { type: 'string', description: 'Short branch name (start/finish, or the source branch for rename/delete/switch).' },
+        to: { type: 'string', description: 'New branch name for action=rename.' },
+        force: { type: 'boolean', description: 'For action=delete: allow deleting an unmerged branch after the user confirmed.' },
         intent: {
           type: 'string',
-          description: 'Short description of the pending work, for action=ensure-branch (helps pick the target branch).',
+          description: 'Short description of the pending work, for action=task-plan / ensure-branch (helps pick the target branch and suggest a type/name).',
         },
         base: { type: 'string', description: 'Optional start point override for a start.' },
         args: {
@@ -120,6 +122,66 @@ export function registerTool(ctx, service) {
         }
         case 'ensure-branch':
           return service.ensureBranch(cwd, { type: args.type, name: args.name, intent: args.intent });
+        case 'task-plan':
+          return service.taskBranchPlan(cwd, { intent: args.intent });
+        case 'create': {
+          const st = await service.modelStatus(cwd);
+          const model = args.model || (st.data && st.data.effectiveModel);
+          if (!model) return { ok: false, error: 'no model applied; apply a model first' };
+          return service.createBranch(cwd, model, args.type, args.name);
+        }
+        case 'switch':
+          return service.switchBranch(cwd, args.name);
+        case 'rename': {
+          if (!args.confirm) {
+            return {
+              ok: false,
+              needConfirm: true,
+              action: 'rename',
+              from: args.name,
+              to: args.to,
+              effects: '重命名本地分支',
+              risks: '改名会改变分支引用名；不改变提交历史',
+              hint: '确认后带 confirm:true 重新调用。',
+            };
+          }
+          return service.renameBranch(cwd, args.name, args.to);
+        }
+        case 'delete': {
+          if (!args.confirm) {
+            return {
+              ok: false,
+              needConfirm: true,
+              action: 'delete',
+              branch: args.name,
+              effects: '删除本地分支',
+              risks: '不可逆；未合并分支会丢失其提交',
+              hint: '确认后带 confirm:true 重新调用；若服务返回未合并提示，再带 force:true。',
+            };
+          }
+          const r = await service.deleteBranch(cwd, args.name, { force: !!args.force });
+          if (r && r.needConfirm) {
+            return { ...r, hint: '该分支有未合并提交，确认删除请带 force:true 重新调用。' };
+          }
+          return r;
+        }
+        case 'merge': {
+          const st = await service.mergeStatus(cwd, args.name);
+          if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown'), data: st.data };
+          if (!args.confirm) {
+            return {
+              ok: false,
+              needConfirm: true,
+              action: 'merge',
+              branch: st.data.branch,
+              into: st.data.target,
+              effects: '把该分支本地合并到 ' + st.data.target,
+              risks: '会改变目标分支历史；不推送、不删除分支',
+              hint: '确认后带 confirm:true 重新调用。',
+            };
+          }
+          return service.mergeBranch(cwd, args.name);
+        }
         default:
           throw new Error('unknown action: ' + args.action);
       }

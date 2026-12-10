@@ -4,7 +4,7 @@
 [![npm](https://img.shields.io/npm/v/dsh-git-branch-spec.svg)](https://www.npmjs.com/package/dsh-git-branch-spec)
 [![license](https://img.shields.io/npm/l/dsh-git-branch-spec.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/LICENSE)
 
-**适用于 [DeepSeek Harness](https://www.deepseek.com/harness/) 的 Git 分支规范插件。** 选择 git-flow / GitHub Flow / GitLab Flow / trunk-based 之一，插件会按该模型**自动维护**仓库的分支：打开时自愈配置、发现改动自动建/切 topic 分支、可合并时提示你确认，并让助手在开分支/合并时遵守同一套规则。
+**适用于 [DeepSeek Harness](https://www.deepseek.com/harness/) 的 Git 分支规范插件。** 选择 git-flow / GitHub Flow / GitLab Flow / trunk-based 之一，插件会按该模型**任务驱动地维护**仓库分支：打开时自愈配置；用户发出任务后规划分支（复用未合并分支或按任务新建，有把握自动执行、拿不准才问）；可合并时提示你确认。
 
 后端是 Rust sidecar（移植自 [git-flow-next](https://github.com/gittower/git-flow-next) 与 [Git Town](https://github.com/git-town/git-town)），前端是手写 JS 的 DSH 面板；**安装即含预编译核心，无需 Rust / git-town，只需系统 `git`**。
 
@@ -13,7 +13,7 @@
 - **四种模型可选**：git-flow、GitHub Flow、GitLab Flow、trunk-based，选型后按模型落地配置。
 - **当前模型有权威记录**：写在仓库本地 `.dsh/config/dsh-git-branch-spec/branch-model.json`（可读 JSON，不入库、被 `.git/info/exclude` 排除），能精确区分 trunk-based 与 GitHub Flow。
 - **打开即自愈**：打开面板/小窗时自动识别/采纳现有配置，修复配置漂移，补建模型必需的长期分支（git-flow 的 `develop`、GitLab Flow 的 `staging`/`production`），并审计分支命名。
-- **自动管理改动**：监听工作区改动，停留在长期分支且有未提交改动时，自动新建并切换到 topic 分支（改动随迁移，不丢失）；trunk-based 不自动建分支。
+- **任务驱动**：用户发出任务后，助手先用 `task-plan` 规划分支；有把握自动建/切并告知，拿不准才询问（不再因文件改动自动建分支）。
 - **可合并时提示**：topic 分支与父分支可无冲突合并时提示「可合并到 X」，确认后本地合并（不推送、不删分支）。
 - **分支预览与切换**：面板与输入框小窗按「分支 / 类型 / 起点 / 合并目标 / 当前 / 操作」列出本地分支，当前分支用彩色字与「● 当前分支」标记（不整行着色），选中后确认切换；空仓库也能显示 `main`。
 - **分支规范表**：模型介绍内含三线表（分支类型 / 来源 / 合并去向 / 允许的变更 / 生命周期）；分支表按「分支 / 类型 / 起点 / 合并目标 / 当前 / 操作」展示，空仓库也会显示 `main` 并提示「尚无提交」。
@@ -55,7 +55,7 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 
 1. 打开面板，确认「选择仓库」指向你的仓库（默认跟随当前工作区）。
 2. 在「选择分支模型」里挑一个并「应用」。首次应用单击即生效；若仓库已应用了别的模型，会先弹出**转换确认**，列出预期结果与风险，确认后才切换（只换配置、补建必需长期分支，**不删除旧分支**）。
-3. 之后插件会自动维护：打开面板/小窗即自愈；你在长期分支上产生改动时自动建 topic 分支；分支可合并时提示你确认合并。要停用插件配置，用「取消应用」——只清配置与记录，不删分支、不提交改动。
+3. 之后插件按任务驱动维护：打开面板/小窗即自愈配置；你发出任务后助手规划分支（复用或新建），分支可合并时提示你确认合并。要停用插件配置，用「取消应用」——只清配置与记录，不删分支、不提交改动。
 
 ### 分支模型一览
 
@@ -66,11 +66,11 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 | GitLab Flow | `main` + `staging` + `production` | `main` | 合并 `main` 后逐级 promote 到 staging → production |
 | Trunk-Based | `main` | `main`（极短分支或直接提交） | 高频合入 `main` |
 
-### 自动管理（重点）
+### 任务驱动的分支管理（重点）
 
-- 触发：插件监听工作区改动（防抖，跳过 `.git`/`node_modules`，默认开启；可用环境变量 `DSH_GIT_BRANCH_SPEC_NO_WATCH=1` 关闭）+ 助手在改代码/提交前调用 `git_branch_model` 的 `action=ensure-branch`。
-- 判断：在长期分支且有未提交改动时，自动新建并切换到 topic 分支（类型启发式：仅文档→docs、仅配置→chore、其余→feature；分支名自动生成，可随时重命名）；拿不准会先询问你。
-- 合并：topic 分支可无冲突合并到父分支时提示，确认后本地合并（不 push、不删分支）。
+- 触发：**用户发出任务后**，助手先调用 `git_branch_model` 的 `action=task-plan`（带任务描述），拿到当前分支、未合并候选分支与建议的类型/名称。插件不再监听文件改动、不会自行建分支。
+- 有把握就直接做并告知：恰好一条候选明显对应任务就切过去；任务能明确映射到唯一类型且能提炼出名称就新建并切过去。拿不准才用提问工具问你。
+- 合并：topic 分支可无冲突合并到父分支时提示，确认后本地合并（不 push、不删分支）；删除分支需确认，未合并的二次提示不可逆；重命名面板与小窗都支持。
 - 记录：当前模型记录在 `.dsh/config/dsh-git-branch-spec/branch-model.json`，不随仓库提交。
 
 ### 非 git 目录

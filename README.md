@@ -66,11 +66,12 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 | GitLab Flow | `main` + `staging` + `production` | `main` | 合并 `main` 后逐级 promote 到 staging → production |
 | Trunk-Based | `main` | `main`（极短分支或直接提交） | 高频合入 `main` |
 
-### 自动管理（重点）
+### 任务驱动的分支管理（重点）
 
-- 触发：插件监听工作区改动（防抖，跳过 `.git`/`node_modules`，默认开启；可用环境变量 `DSH_GIT_BRANCH_SPEC_NO_WATCH=1` 关闭）+ 助手在改代码/提交前调用 `git_branch_model` 的 `action=ensure-branch`。
-- 判断：在长期分支且有未提交改动时，自动新建并切换到 topic 分支（类型启发式：仅文档→docs、仅配置→chore、其余→feature；分支名自动生成，可随时重命名）；拿不准会先询问你。
-- 合并：topic 分支可无冲突合并到父分支时提示，确认后本地合并（不 push、不删分支）。
+- 触发：**用户发出任务后**，助手先调用 `git_branch_model` 的 `action=task-plan`（带任务描述），拿到当前分支、未合并的候选分支、以及建议的类型与名称。插件不再监听文件改动、不会自行建分支。
+- 有把握就直接做并告知：恰好一条候选明显对应任务就切过去；任务能明确映射到唯一类型且能提炼出名称就新建并切过去。
+- 拿不准才问：类型有歧义、无法从任务提炼名称、存在多个同等候选、或没有候选且任务不明确时，助手用提问工具让你选。
+- 合并：topic 分支可无冲突合并到父分支时提示，确认后本地合并（不 push、不删分支）；删除分支需确认，未合并的会二次提示不可逆。
 - 记录：当前模型记录在 `.dsh/config/dsh-git-branch-spec/branch-model.json`，不随仓库提交。
 
 ### 非 git 目录
