@@ -45,6 +45,9 @@ export function apply(ctx) {
   ctx.effect(() => {
     if (process.env.DSH_GIT_BRANCH_SPEC_NO_WATCH === '1') return;
     const dirs = new Set();
+    // Never watch the plugin's own checkout (the repo that contains plugin/),
+    // so auto-management can't switch the plugin project's own branch.
+    const checkoutRoot = dirname(dirname(fileURLToPath(import.meta.url)));
     if (defaultCwd) dirs.add(defaultCwd);
     try {
       const reg = ctx.get('workspaceRegistry');
@@ -59,6 +62,7 @@ export function apply(ctx) {
     const timers = new Map();
     const recentlyCreated = new Map();
     for (const dir of dirs) {
+      if (!dir || join(dir) === join(checkoutRoot)) continue;
       let w;
       try {
         w = watch(dir, { persistent: false }, (_evt, filename) => {
