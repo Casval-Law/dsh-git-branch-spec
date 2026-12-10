@@ -100,7 +100,7 @@ node plugin/scripts/setup.mjs                 # 安装自检（node/git/sidecar�
 
 ## 版本与发布
 
-版本号记为 `0.0.<提交数>`。发布到 npm 的包是 `plugin/` 目录，包内含预编译 sidecar（`plugin/bin` 不随 git 提交，但会打进 npm 包）。
+版本号采用语义化版本 `0.0.x`，**以 npm 已发布最高版本 +1** 递增（与提交数无关）。发布前先核对基准：`npm view dsh-git-branch-spec dist-tags --json` 取 `latest`，下一版即其 PATCH + 1。发布到 npm 的包是 `plugin/` 目录，包内含预编译 sidecar（`plugin/bin` 不随 git 提交，但会打进 npm 包）。
 
 ## 致谢
 

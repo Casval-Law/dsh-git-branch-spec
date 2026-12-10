@@ -45,18 +45,20 @@ Body may be written in Chinese, grouped by topic. Allowed types: `feat`, `fix`,
 
 本项目采用 **Semantic Versioning**，发布阶段固定为 `0.0.x`：
 
-- 版本号格式 `MAJOR.MINOR.PATCH`，当前处于 `0.0.x`，每次发布把 `PATCH` 加一（`0.0.28` → `0.0.29`）。
+- 版本号格式 `MAJOR.MINOR.PATCH`，当前处于 `0.0.x`；**每次发布以 npm 已发布最高版本 +1**（PATCH 加一），**与提交数无关**。
+- 发布前先核对基准：`npm view dsh-git-branch-spec dist-tags --json` 取 `latest`，下一版即其 PATCH + 1（例如 `latest=0.0.32` → 下一版 `0.0.33`）。
+- 若 npm 与 git tag 不一致，以 **npm 已发布最高版本** 为准（避免重复发布被拒）；预发布/异常版本（如 `0.0.0-stage`）不计入基准。
 - 出现阶段性里程碑（例如一次较大的功能集合或接口定型）时才升 `MINOR`（`0.1.0`），全部稳定后发布 `1.0.0`。
-- 版本号只写在两处 `package.json` 与 `plugin/client.js` 的 `VERSION`，三处必须一致；`git tag` 使用 `vX.Y.Z`（如 `v0.0.28`）。
+- 版本号只写在两处 `package.json` 与 `plugin/client.js` 的 `VERSION`，三处必须一致；`git tag` 使用 `vX.Y.Z`（如 `v0.0.33`）。
 - **GitHub 的 tag 与 npm 的版本号始终一致**：发布时先打 tag 并推送，再执行 `npm publish`，两者不会出现差异。
 
 ## Releasing
 
 发布是**手动**流程（仓库 `.github/workflows/release.yml` 目前只保留手动触发，不随 push 自动发）：
 
-1. 改版本：把 `plugin/package.json`、根 `package.json`、`plugin/client.js` 的 `VERSION` 三处同时更新为新的 `0.0.x`。
+1. 核对基准并改版本：`npm view dsh-git-branch-spec dist-tags --json` 取 `latest`，下一版 = PATCH + 1；把 `plugin/package.json`、根 `package.json`、`plugin/client.js` 的 `VERSION` 三处同时更新为该版本。
 2. 提交：`chore(release): 发布 0.0.x`。
-3. 打标签并推送：`git tag v0.0.x && git push origin main && git push origin v0.0.x`。
+3. 打标签并推送：`git tag v0.0.x && git push origin main && git push origin v0.0.x`（推送 tag 会触发自动发布与 GitHub Release）。
 4. 重建并发布：`node scripts/build-core.mjs`，然后 `cd plugin && npm publish --access public`（npm 会在终端提示 2FA，输入 6 位验证码）。
 5. 核对：`npm view dsh-git-branch-spec dist-tags --json` 应为 `{"latest":"0.0.x"}`。
 
