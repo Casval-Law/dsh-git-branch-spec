@@ -1,10 +1,9 @@
-# Release workflow — design-ready, NOT active until you push a GitHub remote and
-# set NPM_TOKEN. It publishes the `plugin/` package as `dsh-git-branch-spec`.
+# Release workflow — MANUAL ONLY (workflow_dispatch). Publishing is done locally
+# for now; enable push-triggered releases only after configuring OIDC trusted
+# publishing (recommended) or a NPM_TOKEN secret.
 name: Release
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -28,7 +27,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: pnpm
           registry-url: 'https://registry.npmjs.org'
 
       - uses: dtolnay/rust-toolchain@stable

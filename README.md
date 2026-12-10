@@ -2,31 +2,100 @@
 
 [![CI](https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/dsh-git-branch-spec.svg)](https://www.npmjs.com/package/dsh-git-branch-spec)
+[![license](https://img.shields.io/npm/l/dsh-git-branch-spec.svg)](./LICENSE)
 
-> **Status: v0.0.27.** Published to npm as [`dsh-git-branch-spec`](https://www.npmjs.com/package/dsh-git-branch-spec) and on GitHub. Install from npm or use the bundled local `plugin/` directory.
+**适用于 [DeepSeek Harness](https://www.deepseek.com/harness/) 的 Git 分支规范插件。** 选择 git-flow / GitHub Flow / GitLab Flow / trunk-based 之一，插件会按该模型**自动维护**仓库的分支：打开时自愈配置、发现改动自动建/切 topic 分支、可合并时提示你确认，并让助手在开分支/合并时遵守同一套规则。
 
-**dsh-git-branch-spec** is a DeepSeek Harness (DSH) plugin to **select and standardize a Git branch model** — git-flow, GitHub Flow, GitLab Flow, trunk-based — audit branch names, and create branches. The backend is a **Rust sidecar** ported from [git-flow-next](https://github.com/gittower/git-flow-next) and [Git Town](https://github.com/git-town/git-town); the front end is a plain-JS DSH settings panel.
+后端是 Rust sidecar（移植自 [git-flow-next](https://github.com/gittower/git-flow-next) 与 [Git Town](https://github.com/git-town/git-town)），前端是手写 JS 的 DSH 面板；**安装即含预编译核心，无需 Rust / git-town，只需系统 `git`**。
 
-## 快速开始（30 秒）
-1. 安装插件（本地）：把本仓库的 `plugin/` 目录作为插件安装（DSH 插件页「添加插件」选择该目录，或 `plugin_manager` 安装）。安装即含预编译核心，**无需** Rust / git-town；只需系统 `git`。
-2. 打开任一入口：输入框左侧 **分支规范** 小按键 → 小窗（选择四个分支模型、应用/转换）；或侧边栏导航中的 **Git 分支规范** 图标 → 完整面板；或 **设置 → Git 分支规范**（入口展示位置只管侧边图标与设置页：两边显示 / 仅侧边栏 / 仅设置）。
-3. 点「检测」→ 选分支模型并「确认应用」→「开始」手动新建分支。插件会在打开面板/小窗时自动维护：识别/采纳当前模型、修复配置漂移、补建必需的长期分支；应用后助手可在改代码/提交前用 `git_branch_model` 的 `action=ensure-branch` 判断改动落点。模型记录在仓库本地 `.dsh/config/dsh-git-branch-spec/branch-model.json`（不入库）。
+## 特性
 
-也可让助手调用工具 `git_branch_model`（action: detect / select / audit / run）。
+- **四种模型可选**：git-flow、GitHub Flow、GitLab Flow、trunk-based，选型后按模型落地配置。
+- **当前模型有权威记录**：写在仓库本地 `.dsh/config/dsh-git-branch-spec/branch-model.json`（可读 JSON，不入库、被 `.git/info/exclude` 排除），能精确区分 trunk-based 与 GitHub Flow。
+- **打开即自愈**：打开面板/小窗时自动识别/采纳现有配置，修复配置漂移，补建模型必需的长期分支（git-flow 的 `develop`、GitLab Flow 的 `staging`/`production`），并审计分支命名。
+- **自动管理改动**：监听工作区改动，停留在长期分支且有未提交改动时，自动新建并切换到 topic 分支（改动随迁移，不丢失）；trunk-based 不自动建分支。
+- **可合并时提示**：topic 分支与父分支可无冲突合并时提示「可合并到 X」，确认后本地合并（不推送、不删分支）。
+- **分支预览与切换**：面板与输入框小窗都能看到本地分支、角色标签以及当前分支，选中后确认切换。
+- **助手协同**：内置 `git-branch-spec` 技能与 `git_branch_model` 工具；助手在改代码/提交前会先判断改动落点，拿不准先问你。
+
+## 安装
+
+### 在 DeepSeek Harness 中安装（网页版 / 桌面版）
+
+在 **Add plugin** 向导中搜索 `dsh-git-branch-spec`，点击 **Install**。安装即含预编译 Rust 核心（win-x64），无需构建。
+
+### 使用 `dsh` CLI 安装
+
+```sh
+dsh plugin --profile web add dsh-git-branch-spec
+# 更新：
+dsh plugin --profile web update dsh-git-branch-spec@latest
+```
+
+### 本地目录安装（开发调试）
+
+把本仓库的 `plugin/` 目录作为插件安装（插件页「添加插件」选择该目录，或 `plugin_manager` 安装）。
+
+> 仅随包提供 win-x64 sidecar；其它平台需在对应平台重新编译（见「构建」）。
+
+## 使用
+
+### 入口
+
+| 入口 | 用途 |
+| --- | --- |
+| 输入框左侧 **分支** chip | 打开小窗：查看状态/当前模型、选择并应用或转换模型、预览并切换分支、手动新建分支、打开完整面板 |
+| 侧边栏 **Git 分支规范** 图标 | 打开完整面板（入口展示位置可切换：两边显示 / 仅侧边栏 / 仅设置） |
+| **设置 → Git 分支规范** | 完整面板 |
+| 助手工具 `git_branch_model` | detect / select / audit / run / ensure-branch |
+
+### 第一次使用
+
+1. 打开面板，确认「选择仓库」指向你的仓库（默认跟随当前工作区）。
+2. 在「选择分支模型」里挑一个并「应用」。首次应用单击即生效；若仓库已应用了别的模型，会先弹出**转换确认**，列出预期结果与风险，确认后才切换（只换配置、补建必需长期分支，**不删除旧分支**）。
+3. 之后插件会自动维护：打开面板/小窗即自愈；你在长期分支上产生改动时自动建 topic 分支；分支可合并时提示你确认合并。
+
+### 分支模型一览
+
+| 模型 | 长期分支 | 新分支从哪出 | 合流 |
+| --- | --- | --- | --- |
+| Git Flow | `main` + `develop` | feature 从 `develop`；release/hotfix 从 `develop`/`main` | feature→develop；release/hotfix→main 与 develop |
+| GitHub Flow | `main` | `main` | 合并回 `main` 即发布 |
+| GitLab Flow | `main` + `staging` + `production` | `main` | 合并 `main` 后逐级 promote 到 staging → production |
+| Trunk-Based | `main` | `main`（极短分支或直接提交） | 高频合入 `main` |
+
+### 自动管理（重点）
+
+- 触发：插件监听工作区改动（防抖，跳过 `.git`/`node_modules`，默认开启；可用环境变量 `DSH_GIT_BRANCH_SPEC_NO_WATCH=1` 关闭）+ 助手在改代码/提交前调用 `git_branch_model` 的 `action=ensure-branch`。
+- 判断：在长期分支且有未提交改动时，自动新建并切换到 topic 分支（类型启发式：仅文档→docs、仅配置→chore、其余→feature；分支名自动生成，可随时重命名）；拿不准会先询问你。
+- 合并：topic 分支可无冲突合并到父分支时提示，确认后本地合并（不 push、不删分支）。
+- 记录：当前模型记录在 `.dsh/config/dsh-git-branch-spec/branch-model.json`，不随仓库提交。
+
+### 非 git 目录
+
+工作区不是 git 仓库时，面板会提供「创建 git 仓库」：执行 `git init`（默认分支 `main`）；若目录已有文件，会先问你是否 `add` 全部并做首次提交。
 
 ## 构建（开发者）
+
 ```bash
 cargo test --manifest-path core/Cargo.toml   # Rust 命令矩阵测试
-node scripts/build-core.mjs                   # 生成 win-x64 sidecar 到 plugin/bin
-node scripts/check-port-coverage.mjs          # 冗余/溯源守卫
+node scripts/build-core.mjs                   # 编译并复制 win-x64 sidecar 到 plugin/bin
+node scripts/check-port-coverage.mjs          # 移植冗余/溯源守卫
 pnpm --dir plugin pack --dry-run              # 查看 npm 包内容（不发布）
+node plugin/scripts/setup.mjs                 # 安装自检（node/git/sidecar）
 ```
-仅支持 win-x64；其它平台需在对应平台重编 sidecar。
 
 ## 结构
-- `core/` — Rust 工作区（gf-core / gitflow / gittown / cli），编译为 sidecar。
+
+- `core/` — Rust 工作区（`gf-core` / `gitflow` / `gittown` / `cli`），编译为 sidecar。
 - `plugin/` — DSH 插件包（Node 宿主桥 + 手写 `client.js` 面板 + 预编译 `bin/`）。**这是 npm 包。**
-- `docs/` — 领域文档、ADR、移植溯源、UX 路线图。
+- `docs/` — 领域文档、ADR、测试说明、移植溯源。
+- `.scratch/` — 本地临时件（不入库）。
+
+## 版本与发布
+
+版本号记为 `0.0.<提交数>`。发布到 npm 的包是 `plugin/` 目录，包内含预编译 sidecar（`plugin/bin` 不随 git 提交，但会打进 npm 包）。
 
 ## 许可
-本项目自身 MIT。包含从 git-flow-next（BSD-2-Clause）与 Git Town（MIT）移植的代码，完整许可见 [`plugin/THIRD-PARTY-NOTICES.md`](plugin/THIRD-PARTY-NOTICES.md) 与 [`docs/port/PROVENANCE.md`](docs/port/PROVENANCE.md)。
+
+本项目自身 [MIT](./LICENSE)。包含从 git-flow-next（BSD-2-Clause）与 Git Town（MIT）移植的代码，完整许可见 [`plugin/THIRD-PARTY-NOTICES.md`](./plugin/THIRD-PARTY-NOTICES.md) 与 [`docs/port/PROVENANCE.md`](./docs/port/PROVENANCE.md)。
