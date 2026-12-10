@@ -50,16 +50,10 @@ jobs:
       - name: Check whether this version is already on npm
         id: npmversion
         shell: pwsh
-        working-directory: plugin
         run: |
-          $v = node -p "require('./package.json').version"
-          $existing = npm view "dsh-git-branch-spec@$v" version 2>$null
-          if ($LASTEXITCODE -eq 0 -and $existing) {
-            "exists=true"  >> $env:GITHUB_OUTPUT
-            Write-Host "dsh-git-branch-spec@$v already published; skipping npm publish."
-          } else {
-            "exists=false" >> $env:GITHUB_OUTPUT
-          }
+          $exists = node -e "const v=require('./plugin/package.json').version;fetch('https://registry.npmjs.org/dsh-git-branch-spec/'+v).then(r=>{console.log(r.status===200?'true':'false')}).catch(()=>console.log('false'))"
+          "exists=$exists" >> $env:GITHUB_OUTPUT
+          Write-Host "dsh-git-branch-spec version on npm? $exists"
 
       - name: Publish to npm (OIDC trusted publishing)
         if: steps.npmversion.outputs.exists != 'true'
