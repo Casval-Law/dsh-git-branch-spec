@@ -218,13 +218,16 @@ async function branchMeta(cwd, name, base) {
   const r = await git(cwd, ['rev-list', '--count', b + '..' + name]);
   if (r.ok) ahead = parseInt(r.stdout.trim(), 10) || 0;
   const anc = await git(cwd, ['merge-base', '--is-ancestor', name, b]);
+  let behind = 0;
+  const rb = await git(cwd, ['rev-list', '--count', name + '..' + b]);
+  if (rb.ok) behind = parseInt(rb.stdout.trim(), 10) || 0;
   let lastCommit = null;
   const lg = await git(cwd, ['log', '-1', '--format=%s%x1f%cI', name]);
   if (lg.ok && lg.stdout.trim()) {
     const parts = lg.stdout.trim().split('\x1f');
     lastCommit = { subject: parts[0] || '', date: parts[1] || '' };
   }
-  return { base: b, ahead, lastCommit, unmerged: !anc.ok };
+  return { base: b, ahead, behind, lastCommit, unmerged: !anc.ok };
 }
 
 async function ensureLongLived(cwd, model) {
@@ -405,13 +408,16 @@ export function createService({ client, ctx, defaultCwd }) {
 
   // Create a branch honoring the effective model: git-flow uses typed start
   // (feature/release/hotfix/support); the git-town models use hack (from main).
-  async function createBranch(cwd, model, type, name) {
+  async function createBranch(cwd, model, type, name, base) {
     if (!cwd) return { ok: false, error: 'no workspace' };
     const n = (name || '').trim();
     if (!n) return { ok: false, error: 'missing branch name' };
+    const b = (base || '').trim();
     if (model === 'git-flow') {
       const t = ['feature', 'release', 'hotfix', 'support'].includes(type) ? type : 'feature';
-      return client.call('run', { engine: 'gitflow', command: t + '.start', name: n, cwd });
+      const params = { engine: 'gitflow', command: t + '.start', name: n, cwd };
+      if (b) params.base = b;
+      return client.call('run', params);
     }
     // Git-town models: apply the model's topic prefix only when the caller names a
     // type (GitHub Flow: feature/; GitLab Flow: feature/ or hotfix/). Without a
@@ -420,10 +426,24 @@ export function createService({ client, ctx, defaultCwd }) {
     const topics = (rules && rules.topicBranches) || [];
     let prefix = '';
     if (type) {
-      const b = topics.find((x) => x.type === type);
-      if (b && b.prefix) prefix = b.prefix;
+      const t = topics.find((x) => x.type === type);
+      if (t && t.prefix) prefix = t.prefix;
     }
-    return client.call('run', { engine: 'gittown', command: 'hack', args: [prefix + n], cwd });
+    const full = prefix + n;
+    if (b) {
+      // Sub-branch: start from an explicit base (e.g. the current task branch)
+      // instead of main, then check it out.
+      const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + full]);
+      if (exists.ok) return { ok: false, error: 'branch already exists: ' + full };
+      const hasBase = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + b]);
+      if (!hasBase.ok) return { ok: false, error: 'base branch not found: ' + b };
+      const mk = await git(cwd, ['branch', full, b]);
+      if (!mk.ok) return { ok: false, error: mk.stderr.trim() || 'create failed' };
+      const co = await git(cwd, ['checkout', full]);
+      if (!co.ok) return { ok: false, error: co.stderr.trim() || 'checkout failed' };
+      return { ok: true, data: { branch: full, base: b } };
+    }
+    return client.call('run', { engine: 'gittown', command: 'hack', args: [full], cwd });
   }
 
   // Decide which branch the pending changes should live on. Returns a keep /
@@ -679,7 +699,7 @@ export function createService({ client, ctx, defaultCwd }) {
     return base;
   }
 
-  async function mergeStatus(cwd, branch) {
+  async function mergeStatus(cwd, branch, into) {
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
     const dirty = await isDirty(cwd);
@@ -691,7 +711,8 @@ export function createService({ client, ctx, defaultCwd }) {
     if (!b) return { ok: true, data: { mergeable: false, dirty, reason: 'no-branch' } };
     const longLived = rules.longLived || [];
     if (longLived.includes(b)) return { ok: true, data: { mergeable: false, dirty, reason: 'long-lived' } };
-    const target = mergeTargetFor(model, b, rules);
+    const explicit = (into || '').trim();
+    const target = explicit || mergeTargetFor(model, b, rules);
     if (target === b) return { ok: true, data: { mergeable: false, dirty, reason: 'same-branch' } };
     const hasTarget = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + target]);
     if (!hasTarget.ok) return { ok: true, data: { mergeable: false, dirty, target, reason: 'no-target' } };
@@ -702,8 +723,8 @@ export function createService({ client, ctx, defaultCwd }) {
 
   // Objective signals for the "task complete -> offer merge" rule: no pending
   // changes and the topic branch merges into its parent without conflicts.
-  async function mergeReadiness(cwd, branch) {
-    const st = await mergeStatus(cwd, branch);
+  async function mergeReadiness(cwd, branch, into) {
+    const st = await mergeStatus(cwd, branch, into);
     const d = (st && st.data) || {};
     const ready = !!d.mergeable && !d.dirty;
     let reason = d.reason;
@@ -711,8 +732,8 @@ export function createService({ client, ctx, defaultCwd }) {
     return { ok: true, data: { ready, clean: !d.dirty, mergeable: !!d.mergeable, target: d.target, branch: d.branch, ahead: d.ahead, reason } };
   }
 
-  async function mergeBranch(cwd, branch) {
-    const st = await mergeStatus(cwd, branch);
+  async function mergeBranch(cwd, branch, into) {
+    const st = await mergeStatus(cwd, branch, into);
     if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown') };
     const target = st.data.target;
     const b = st.data.branch;
@@ -743,16 +764,51 @@ export function createService({ client, ctx, defaultCwd }) {
     if (!text) return { type: null, name: null, confidence: 'low', reason: 'no-intent' };
     const lower = text.toLowerCase();
     const allowed = (rules.topicBranches || []).map((b) => b.type).filter(Boolean);
+    const hasHotfix = allowed.includes('hotfix');
+    const hasRelease = allowed.includes('release');
     let type = 'feature';
-    if (/(修复|bug|bugfix|hotfix|缺陷|紧急|崩溃|crash)/.test(lower)) type = 'hotfix';
-    else if (/(发版|release|版本发布|发布版本)/.test(lower)) type = 'release';
-    else if (/(文档|docs?|注释|readme)/.test(lower)) type = 'docs';
-    else if (/(重构|refactor)/.test(lower)) type = 'refactor';
+    if (/(文档|docs?|注释|readme|文案|样式|排版|typo|polish|chore)/.test(lower)) type = 'feature';
+    else if (/(发版|release|版本发布|发布版本)/.test(lower)) type = hasRelease ? 'release' : 'feature';
+    else if (/(修复|bug|bugfix|hotfix|缺陷|紧急|崩溃|crash)/.test(lower)) type = hasHotfix ? 'hotfix' : 'feature';
+    // Chores (docs/refactor/文案) are not a separate branch class in this model;
+    // they map to the default topic type so they accumulate on the current branch.
     const typeAllowed = allowed.length ? allowed.includes(type) : false;
     const name = slugFromIntent(text);
     const effectiveType = typeAllowed ? type : 'feature';
-    if (name) return { type: effectiveType, name, confidence: 'high', reason: 'type-and-name' };
-    return { type: effectiveType, name: null, confidence: 'low', reason: 'no-name' };
+    // Confidence means "the task type is clear enough to act on", not "a name
+    // was extracted". A clear type with no name still lets us continue on a
+    // matching branch; only a genuinely unclear task is `low`.
+    const clearType = typeAllowed || type === 'feature';
+    if (clearType) return { type: effectiveType, name: name || null, confidence: 'high', reason: name ? 'type-and-name' : 'type-only' };
+    return { type: effectiveType, name: null, confidence: 'low', reason: 'unclear-type' };
+  }
+
+  // Map a task type to the branch type the model requires (null = trunk-based,
+  // where work happens directly on main). Small chores (docs/refactor) are not a
+  // separate branch class: they map to the model's default topic type so a chore
+  // on a feature branch is "same class" and simply continues there.
+  function requiredTypeFor(model, taskType) {
+    const t = taskType || 'feature';
+    if (model === 'trunk-based') return null;
+    if (model === 'git-flow') {
+      if (t === 'hotfix') return 'hotfix';
+      if (t === 'release') return 'release';
+      return 'feature';
+    }
+    if (model === 'gitlab-flow') return t === 'hotfix' ? 'hotfix' : 'feature';
+    return 'feature'; // github-flow
+  }
+  // Branch class: only release/hotfix are distinct classes; feature and chores
+  // (docs/refactor) share the default class so they can accumulate on one branch.
+  function branchClass(type) {
+    if (type === 'release' || type === 'hotfix') return type;
+    return 'default';
+  }
+  // Reverse lookup: the branch type of a topic branch from its prefix.
+  function topicTypeOf(rules, branch) {
+    if (!rules || !Array.isArray(rules.topicBranches)) return null;
+    const hit = rules.topicBranches.find((b) => b.prefix && branch && branch.startsWith(b.prefix));
+    return hit ? hit.type : null;
   }
 
   // Read-only plan the assistant uses right after the user states a task: the
@@ -766,17 +822,63 @@ export function createService({ client, ctx, defaultCwd }) {
     if (d.unborn) return { ok: true, data: { needInput: true, reason: 'unborn', model } };
     if (!d.currentBranch || d.currentBranch === 'HEAD') return { ok: true, data: { needInput: true, reason: 'detached', model } };
     const rules = rulesFor(model);
-    const candidates = (d.branches || []).filter((b) => b.role !== 'longlived' && b.unmerged && b.ahead > 0);
+    const branches = d.branches || [];
+    const candidates = branches.filter((b) => b.role !== 'longlived' && b.unmerged && b.ahead > 0);
+    const discardedMerged = branches.filter((b) => b.role === 'topic' && !b.unmerged).length;
     const suggestion = suggestionFromIntent(opts.intent, model, rules);
-    const cur = (d.branches || []).find((b) => b.current) || null;
+    const cur = branches.find((b) => b.current) || null;
     const currentRole = cur ? cur.role : 'other';
     const trunk = model === 'trunk-based';
+    const taskType = suggestion.confidence === 'high' ? suggestion.type : null;
+    const requiredType = requiredTypeFor(model, suggestion.type);
+    const currentType = topicTypeOf(rules, d.currentBranch);
+    const behind = cur ? cur.behind || 0 : 0;
+    const stale = behind > 0;
+    const sameClass = !!requiredType && branchClass(currentType) === branchClass(requiredType);
+    const sameType = !!requiredType && currentType === requiredType;
+
+    let action;
+    let reason;
+    const alternatives = [];
+    if (trunk) {
+      action = 'continue-on-main';
+      reason = 'trunk-based';
+    } else if (currentRole !== 'topic') {
+      action = 'create';
+      reason = 'not-on-topic';
+    } else if (!taskType) {
+      action = 'ask';
+      reason = 'unknown-task-type';
+    } else if (sameClass && !stale) {
+      action = 'continue';
+      reason = sameType ? 'same-class-fresh' : 'same-class-different-type';
+    } else if (sameClass && stale) {
+      action = 'ask';
+      reason = 'stale-branch';
+    } else {
+      // Different class (e.g. a feature branch receiving a small chore task).
+      // Preferred: fork a sub-branch from the current task branch so the busy
+      // chore edits don't pollute it; merge back into the task branch when done.
+      // Only when the current branch is clean (no uncommitted changes).
+      const rs = await mergeStatus(cwd, d.currentBranch);
+      const rd = (rs && rs.data) || {};
+      if (!rd.dirty) {
+        action = 'sub-branch';
+        reason = 'different-class-clean';
+        if (rd.mergeable) alternatives.push('merge-then-new');
+      } else {
+        action = 'ask';
+        reason = 'different-class-dirty';
+      }
+    }
+
     const policy = {
       model,
       mustWorkOnTopic: !trunk,
       allowDirectOnLongLived: trunk,
       mergeOnTaskComplete: true,
-      priority: ['matched-candidate', 'current-topic', 'create', 'ask'],
+      priority: ['model-strategy', 'matched-candidate', 'current-topic', 'create', 'ask'],
+      candidateRule: 'exclude-merged',
     };
     return {
       ok: true,
@@ -785,9 +887,23 @@ export function createService({ client, ctx, defaultCwd }) {
         current: d.currentBranch,
         currentRole,
         currentIsTopic: currentRole === 'topic',
+        currentType,
         longLived: rules.longLived || [],
         policy,
+        strategy: { taskType: suggestion.type, requiredType, mustWorkOnTopic: !trunk, currentCompliant: trunk ? true : currentRole === 'topic' },
+        freshness: { behind, stale },
+        recommendation: {
+          action,
+          reason,
+          sameClass,
+          stale,
+          currentType,
+          requiredType,
+          base: action === 'sub-branch' ? d.currentBranch : null,
+          alternatives,
+        },
         candidates,
+        discardedMerged,
         suggestion,
       },
     };

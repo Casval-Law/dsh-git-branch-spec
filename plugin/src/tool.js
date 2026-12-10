@@ -36,12 +36,13 @@ export function registerTool(ctx, service) {
         },
         name: { type: 'string', description: 'Short branch name (start/finish, or the source branch for rename/delete/switch).' },
         to: { type: 'string', description: 'New branch name for action=rename.' },
+        into: { type: 'string', description: 'Target branch override for action=merge / merge-status (e.g. merge a sub-branch back into its task branch).' },
         force: { type: 'boolean', description: 'For action=delete: allow deleting an unmerged branch after the user confirmed.' },
         intent: {
           type: 'string',
           description: 'Short description of the pending work, for action=task-plan / ensure-branch (helps pick the target branch and suggest a type/name).',
         },
-        base: { type: 'string', description: 'Optional start point override for a start.' },
+        base: { type: 'string', description: 'Optional start point override for a start / create (e.g. fork a sub-branch from the current task branch).' },
         args: {
           type: 'array',
           items: { type: 'string' },
@@ -128,7 +129,7 @@ export function registerTool(ctx, service) {
           const st = await service.modelStatus(cwd);
           const model = args.model || (st.data && st.data.effectiveModel);
           if (!model) return { ok: false, error: 'no model applied; apply a model first' };
-          return service.createBranch(cwd, model, args.type, args.name);
+          return service.createBranch(cwd, model, args.type, args.name, args.base);
         }
         case 'switch':
           return service.switchBranch(cwd, args.name);
@@ -166,9 +167,9 @@ export function registerTool(ctx, service) {
           return r;
         }
         case 'merge-status':
-          return service.mergeReadiness(cwd, args.name);
+          return service.mergeReadiness(cwd, args.name, args.into);
         case 'merge': {
-          const st = await service.mergeStatus(cwd, args.name);
+          const st = await service.mergeStatus(cwd, args.name, args.into);
           if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown'), data: st.data };
           if (!args.confirm) {
             return {
@@ -182,7 +183,7 @@ export function registerTool(ctx, service) {
               hint: '确认后带 confirm:true 重新调用。',
             };
           }
-          return service.mergeBranch(cwd, args.name);
+          return service.mergeBranch(cwd, args.name, args.into);
         }
         default:
           throw new Error('unknown action: ' + args.action);
