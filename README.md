@@ -1,9 +1,9 @@
 # dsh-git-branch-spec
 
-[![CI](https://github.com/OWNER/dsh-git-branch-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/dsh-git-branch-spec/actions/workflows/ci.yml)
+[![CI](https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/dsh-git-branch-spec.svg)](https://www.npmjs.com/package/dsh-git-branch-spec)
 
-> **Status: not yet published.** The badges and install one-liners above are placeholders; the npm/GitHub release scaffolding is prepared but not enabled. Install locally for now (see below).
+> **Status: v0.0.27.** Published to npm as [`dsh-git-branch-spec`](https://www.npmjs.com/package/dsh-git-branch-spec) and on GitHub. Install from npm or use the bundled local `plugin/` directory.
 
 **dsh-git-branch-spec** is a DeepSeek Harness (DSH) plugin to **select and standardize a Git branch model** — git-flow, GitHub Flow, GitLab Flow, trunk-based — audit branch names, and create branches. The backend is a **Rust sidecar** ported from [git-flow-next](https://github.com/gittower/git-flow-next) and [Git Town](https://github.com/git-town/git-town); the front end is a plain-JS DSH settings panel.
 

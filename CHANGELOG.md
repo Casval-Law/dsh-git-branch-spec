@@ -10,4 +10,4 @@ published. Until then it is maintained manually.
 ## [Unreleased]
 
 - Initial development: Rust core (ported git-flow; Git Town in progress), DSH web panel with entry-location choice, and newbie-friendly quick start.
-- Repository renamed to `dsh-git-branch-spec`; publish scaffolding prepared (not yet published to npm/GitHub).
+- Repository renamed to `dsh-git-branch-spec`; first public release **v0.0.27** on npm and GitHub.

@@ -2,8 +2,8 @@
 
 Thanks for your interest in improving **dsh-git-branch-spec**.
 
-> Status: this project is under active development and is **not yet published** to
-> npm or GitHub. The release configuration below is prepared for later use.
+> Status: this project is under active development; the current version is
+> **v0.0.27**, published to npm and GitHub.
 
 ## Layout
 - `core/` — Rust workspace (`gf-core`, `gitflow`, `gittown`, `cli`), the sidecar.

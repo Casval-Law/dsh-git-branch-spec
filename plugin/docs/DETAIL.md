@@ -1,6 +1,6 @@
 # Git 分支规范插件
 
-> 状态：**尚未发布**（npm/GitHub 发布规范与配置已就绪，但未启用）。当前请以本地目录方式安装 `plugin/`。
+> 状态：**v0.0.27**（已发布 npm / GitHub）。也可继续以本地目录方式安装 `plugin/`。
 
 > 依赖来源与许可（摘要）：包含从 **git-flow-next**（BSD-2-Clause，© 2024 git-flow-next contributors，含 git-flow AVH / nvie 归属）与 **Git Town**（MIT，© 2014-2024 the Git Town creators）移植的代码。完整许可全文与逐文件来源见插件包内 `THIRD-PARTY-NOTICES.md` 及仓库 `docs/port/PROVENANCE.md`。仅移植分支模型所需逻辑，不整包直接包含第三方源码。
 

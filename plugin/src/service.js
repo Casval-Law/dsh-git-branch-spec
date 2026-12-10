@@ -8,7 +8,7 @@
 // required long-lived branches), and `reconcile` repairs drift on panel open.
 
 import { promises as fsp } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
 
 const MODELS = ['git-flow', 'github-flow', 'gitlab-flow', 'trunk-based'];
@@ -21,18 +21,83 @@ function git(cwd, args) {
   });
 }
 
-function recordPath(cwd) {
-  return join(cwd, '.dsh', 'config', 'dsh-git-branch-spec', 'branch-model.json');
+function recordPath(root) {
+  return join(root, '.dsh', 'config', 'dsh-git-branch-spec', 'branch-model.json');
 }
 
-async function readRecord(cwd) {
+// The repository that actually governs `cwd`. A workspace may be a subdirectory
+// of a repo; the record must live at the repo root so it never disagrees with
+// git (git config always writes to the enclosing repo, not the subdirectory).
+async function gitRoot(cwd) {
+  const r = await git(cwd, ['rev-parse', '--show-toplevel']);
+  return (r.ok && r.stdout.trim()) || cwd;
+}
+
+// Current branch name that also works on an unborn branch (a repo with no
+// commits yet), where `rev-parse --abbrev-ref HEAD` fails. symbolic-ref knows the
+// checked-out name even before the first commit; branch --show-current is a
+// second fallback. Detached HEAD yields ''.
+async function headBranch(cwd) {
+  let r = await git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+  if (r.ok && r.stdout.trim()) return r.stdout.trim();
+  r = await git(cwd, ['branch', '--show-current']);
+  if (r.ok && r.stdout.trim()) return r.stdout.trim();
+  r = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const s = r.ok ? r.stdout.trim() : '';
+  return s === 'HEAD' ? '' : s;
+}
+
+async function hasCommits(cwd) {
+  const r = await git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  return r.ok;
+}
+// Locate the governing repo without spawning git: walk up until a .git dir or
+// file (worktree / submodule) is found. Returns null outside a repo.
+async function resolveRepo(cwd) {
+  let dir = cwd;
+  for (let i = 0; i < 64; i += 1) {
+    const dot = join(dir, '.git');
+    try {
+      const st = await fsp.stat(dot);
+      if (st.isDirectory()) return { root: dir, gitDir: dot };
+      if (st.isFile()) {
+        const txt = await fsp.readFile(dot, 'utf8');
+        const m = /^gitdir:\s*(.+)$/m.exec(txt);
+        if (m) {
+          let gd = m[1].trim();
+          if (!isAbsolute(gd)) gd = join(dir, gd);
+          return { root: dir, gitDir: gd };
+        }
+      }
+    } catch {}
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
+// Checked-out branch straight from .git/HEAD (works on an unborn branch and
+// costs no process spawn). Detached HEAD yields ''.
+async function readHeadName(gitDir) {
   try {
-    return JSON.parse(await fsp.readFile(recordPath(cwd), 'utf8'));
+    const txt = await fsp.readFile(join(gitDir, 'HEAD'), 'utf8');
+    const m = /^ref:\s*refs\/heads\/(.+)$/m.exec(txt.trim());
+    return m ? m[1] : '';
+  } catch {
+    return '';
+  }
+}
+
+async function readRecord(cwd, rootOverride) {
+  const root = rootOverride || (await gitRoot(cwd));
+  try {
+    return JSON.parse(await fsp.readFile(recordPath(root), 'utf8'));
   } catch {}
   // Legacy location (.dsh/config/branch-model.json): migrate once into the
   // plugin's private subfolder, then remove the old file.
   try {
-    const legacy = join(cwd, '.dsh', 'config', 'branch-model.json');
+    const legacy = join(root, '.dsh', 'config', 'branch-model.json');
     const rec = JSON.parse(await fsp.readFile(legacy, 'utf8'));
     await writeRecord(cwd, rec);
     try {
@@ -45,7 +110,8 @@ async function readRecord(cwd) {
 }
 
 async function writeRecord(cwd, data) {
-  const p = recordPath(cwd);
+  const root = await gitRoot(cwd);
+  const p = recordPath(root);
   await fsp.mkdir(dirname(p), { recursive: true });
   await fsp.writeFile(p, JSON.stringify(data, null, 2) + '\n', 'utf8');
 }
@@ -213,8 +279,62 @@ export function createService({ client, ctx, defaultCwd }) {
     return defaultCwd;
   }
 
-  function detect(cwd) {
-    return client.call('detect', { cwd });
+  async function detect(cwd) {
+    const d = await client.call('detect', { cwd });
+    let root = '';
+    if (d && d.repo) {
+      root = await gitRoot(cwd);
+      // The Rust detector relies on rev-parse, which fails on an unborn branch
+      // (no commits yet); fill in the real name here.
+      const hb = await headBranch(cwd);
+      if (hb) d.currentBranch = hb;
+      else if (d.currentBranch === 'HEAD' || !d.currentBranch) d.currentBranch = '';
+    }
+    return { ...(d || {}), repoRoot: root };
+  }
+
+  // Fast summary for the settings UI: derive repo / current branch / branches
+  // from the filesystem plus one `for-each-ref`, instead of invoking the Rust
+  // detector (which costs ~500ms and was being repeated 2-3x per page load).
+  // The Rust detector is still used once for heuristic model detection when no
+  // record exists.
+  async function overview(cwd) {
+    const rr = await resolveRepo(cwd);
+    if (!rr) {
+      return { ok: true, data: { repo: false, repoRoot: '', currentBranch: '', branches: [], unborn: false, effectiveModel: null, detected: null, source: 'none', record: null } };
+    }
+    const root = rr.root;
+    const rec = await readRecord(cwd, root);
+    const current = await readHeadName(rr.gitDir);
+    const r = await git(root, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
+    const names = r.ok ? r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
+    const unborn = !!(current && !names.includes(current));
+    if (current && !names.includes(current)) names.unshift(current);
+    let detectedModel = null;
+    let det = null;
+    if (!rec) {
+      try {
+        const d = await client.call('detect', { cwd: root });
+        detectedModel = heuristicModel(d);
+        if (detectedModel) det = { engine: detectedModel === 'git-flow' ? 'gitflow' : 'gittown', model: detectedModel };
+      } catch {}
+    }
+    const model = (rec && rec.model) || detectedModel || null;
+    const rules = model ? rulesFor(model) : null;
+    const longLived = (rules && rules.longLived) || [];
+    const topics = (rules && rules.topicBranches) || [];
+    const branches = names.map((name) => {
+      let role = 'other';
+      let startPoint = '';
+      let mergeTo = [];
+      if (longLived.includes(name)) role = 'longlived';
+      else {
+        const t = topics.find((x) => x.prefix && name.startsWith(x.prefix));
+        if (t) { role = 'topic'; startPoint = t.startPoint || ''; mergeTo = t.mergeTo || []; }
+      }
+      return { name, role, startPoint, mergeTo, current: name === current };
+    });
+    return { ok: true, data: { repo: true, repoRoot: root, currentBranch: current, branches, unborn, effectiveModel: model, record: rec || null, detected: det, source: rec ? 'record' : det ? 'detected' : 'none' } };
   }
 
   function capabilities() {
@@ -352,6 +472,7 @@ export function createService({ client, ctx, defaultCwd }) {
         effectiveModel,
         source: rec ? 'record' : detected ? 'detected' : 'none',
         repo: !!(dd && dd.repo),
+        repoRoot: dd && dd.repoRoot,
         currentBranch: dd && dd.currentBranch,
       },
     };
@@ -382,6 +503,23 @@ export function createService({ client, ctx, defaultCwd }) {
     await writeRecord(cwd, rulesFor(model));
     await ensureExclude(cwd);
     return { ok: true, data: { model, converted: !!(prev && prev !== model), createdBranches: created, removedConfigs: removed } };
+  }
+
+  // Clear the applied model: remove the plugin-written engine config and the
+  // model record, returning to "no model". Never deletes branches.
+  async function clearModel(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const dd = await detect(cwd);
+    if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
+    const rec = await readRecord(cwd);
+    const model = (rec && rec.model) || heuristicModel(dd);
+    const removed = [];
+    if (await dropGitflowConfig(cwd)) removed.push('gitflow config');
+    if (await dropGittownConfig(cwd)) removed.push('git-town.toml');
+    const root = await gitRoot(cwd);
+    try { await fsp.rm(recordPath(root), { force: true }); } catch {}
+    try { await fsp.rm(join(root, '.dsh', 'config', 'branch-model.json'), { force: true }); } catch {}
+    return { ok: true, data: { model: null, cleared: model || null, removedConfigs: removed } };
   }
 
   // Open-time self-heal: adopt the detect result when there is no record,
@@ -442,15 +580,28 @@ export function createService({ client, ctx, defaultCwd }) {
     const prefixes = topics.map((b) => b.prefix).filter(Boolean);
     const r = await git(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
     const names = r.ok ? r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
-    const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
-    const current = head.ok ? head.stdout.trim() : '';
+    const current = await headBranch(cwd);
+    const unborn = !(await hasCommits(cwd));
+    // On an unborn branch there is no refs/heads entry yet, but the checked-out
+    // branch still exists conceptually; surface it so the list is not empty.
+    if (current && !names.includes(current)) names.unshift(current);
     const branches = names.map((name) => {
       let role = 'other';
-      if (longLived.includes(name)) role = 'longlived';
-      else if (prefixes.some((p) => name.startsWith(p))) role = 'topic';
-      return { name, role, current: name === current };
+      let startPoint = '';
+      let mergeTo = [];
+      if (longLived.includes(name)) {
+        role = 'longlived';
+      } else {
+        const t = topics.find((x) => x.prefix && name.startsWith(x.prefix));
+        if (t) {
+          role = 'topic';
+          startPoint = t.startPoint || '';
+          mergeTo = t.mergeTo || [];
+        }
+      }
+      return { name, role, startPoint, mergeTo, current: name === current };
     });
-    return { ok: true, data: { model: model || null, currentBranch: current, branches } };
+    return { ok: true, data: { model: model || null, currentBranch: current, branches, unborn } };
   }
 
   // Switch the working tree to an existing local branch.
@@ -628,6 +779,7 @@ export function createService({ client, ctx, defaultCwd }) {
     defaultCwd,
     cwdFor,
     detect,
+    overview,
     capabilities,
     defaultRepo,
     audit,
@@ -635,6 +787,7 @@ export function createService({ client, ctx, defaultCwd }) {
     run,
     modelStatus,
     applyModel,
+    clearModel,
     reconcile,
     createBranch,
     ensureBranch,

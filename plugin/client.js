@@ -9,8 +9,8 @@ window.__ModuleLoader__.load({
     const API = '/api/dsh-git-branch-spec';
     const LS_LOC = 'dsh-git-branch-spec.entryLocation';
     const LS_PATH = 'dsh-git-branch-spec.repoPath';
-    const VERSION = '0.1.0';
-    const REPO_URL = ''; // TODO: set real GitHub URL after publishing
+    const VERSION = '0.0.27';
+    const REPO_URL = 'https://github.com/Casval-Law/dsh-git-branch-spec';
 
     // Hover / focus affordances for the plugin's own buttons (DSH conventions).
     // Scoped to `.gbs-root` containers and the `.gbs-btn` / `.gbs-primary` classes.
@@ -40,6 +40,13 @@ window.__ModuleLoader__.load({
         longTerm: 'main（生产）、develop（集成）',
         temp: 'feature/*、release/*、hotfix/*、support/*',
         topicTypes: ['feature', 'release', 'hotfix', 'support'],
+        branchRules: [
+          { name: 'main', source: '仓库初始化', mergeTo: '（不主动合并出去）', changes: '仅接受来自 release/* 或 hotfix/* 的合并，每次合入对应一个发布版本', lifecycle: '永久' },
+          { name: 'develop', source: '从 main 初始化', mergeTo: '作为 release/* 的创建来源；接收 release/* 与 hotfix/* 的回合并', changes: '日常功能集成、缺陷修复', lifecycle: '永久' },
+          { name: 'feature/*', source: 'develop', mergeTo: 'develop', changes: '新功能开发', lifecycle: '临时' },
+          { name: 'release/*', source: 'develop', mergeTo: 'main 和 develop', changes: '只做缺陷修复、版本号与发布说明准备，冻结新功能', lifecycle: '临时，发布后删除' },
+          { name: 'hotfix/*', source: 'main', mergeTo: 'main 和 develop（若存在活跃 release 也需同步）', changes: '仅处理线上紧急缺陷', lifecycle: '临时，修复发布后删除' },
+        ],
         flow: 'feature 从 develop 出 → 回合 develop；release/hotfix 从 develop/main 出 → 回合 main → 再回灌 develop',
         purpose: '隔离并行开发、支撑版本冻结与线上紧急修复',
         role: '长期分支承载生产与集成，临时分支隔离开发、发版与紧急修复',
@@ -61,6 +68,10 @@ window.__ModuleLoader__.load({
         longTerm: 'main',
         temp: 'feature/*（目标寿命 ≤ 2 天）',
         topicTypes: ['feature'],
+        branchRules: [
+          { name: 'main', source: '仓库初始化', mergeTo: '持续部署（不主动合并出去）', changes: '仅接受来自 feature/* 的 PR 合并，随时可发布', lifecycle: '永久' },
+          { name: 'feature/*', source: 'main', mergeTo: 'main（PR 合并后即部署）', changes: '小改动 / 新功能，短命', lifecycle: '临时（目标 ≤ 2 天）' },
+        ],
         flow: 'feature 从 main 出 → PR 合并回 main → 立即部署',
         purpose: '轻量、快速迭代，适合小团队与 SaaS/Web',
         role: 'main 随时可发布，feature 短命隔离小改动',
@@ -80,6 +91,13 @@ window.__ModuleLoader__.load({
         longTerm: 'main + staging / production（或 release/*）',
         temp: 'feature/*、hotfix/*',
         topicTypes: ['feature', 'hotfix'],
+        branchRules: [
+          { name: 'main', source: '仓库初始化', mergeTo: '推进到 staging → production', changes: '接收 feature/*、hotfix/* 合并', lifecycle: '永久' },
+          { name: 'staging', source: '从 main 推进', mergeTo: 'production', changes: '预发环境验证', lifecycle: '永久（环境分支）' },
+          { name: 'production', source: '从 staging / main 推进', mergeTo: '（部署终点，不主动合并出去）', changes: '仅接受经 staging 验证的变更', lifecycle: '永久（环境分支）' },
+          { name: 'feature/*', source: 'main', mergeTo: 'main', changes: '新功能开发', lifecycle: '临时' },
+          { name: 'hotfix/*', source: 'main', mergeTo: 'main 并同步环境分支', changes: '紧急修复', lifecycle: '临时' },
+        ],
         flow: 'feature 从 main 出 → 合并 main → 按环境推进 staging → production',
         purpose: '多环境部署，兼顾灵活性与控制力',
         role: 'main 为基线，环境分支承载不同部署环境',
@@ -100,6 +118,10 @@ window.__ModuleLoader__.load({
         longTerm: 'main（唯一主干）',
         temp: '寿命数小时的超短分支；也可无分支直接提交',
         topicTypes: [],
+        branchRules: [
+          { name: 'main', source: '仓库初始化', mergeTo: '持续集成 / 发布（不主动合并出去）', changes: '直接提交或极短分支高频合入，始终可发布', lifecycle: '永久（唯一主干）' },
+          { name: '短分支（随用随删）', source: 'main', mergeTo: 'main（当天或数小时内合入）', changes: '小步改动', lifecycle: '临时（数小时）' },
+        ],
         flow: '短分支从 main 出 → 尽快合并回 main（每天多次）',
         purpose: '工程成熟度高、DevOps 完善、追求快速可靠流水线',
         role: '唯一主干保持可发布，短分支高频合入',
@@ -277,7 +299,7 @@ window.__ModuleLoader__.load({
       fontFamily: 'inherit',
     };
     const H_TITLE = { fontSize: 15, fontWeight: 700, margin: '0 0 12px', color: 'var(--dsw-alias-label-primary)' };
-    const SUBTITLE = { fontSize: 13, fontWeight: 600, color: 'var(--dsw-alias-label-primary)', margin: '24px 0 10px' };
+    const SUBTITLE = { fontSize: 15, fontWeight: 700, color: 'var(--dsw-alias-label-primary)', margin: '24px 0 10px' };
     const SUB = { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '0 0 0' };
     const INPUT = {
       padding: '5px 8px',
@@ -351,11 +373,49 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // Per-branch spec as an academic three-line table: a top rule, a rule
+    // under the header, and a bottom rule; no vertical or inner row lines.
+    // Columns size proportionally so the whole table fits without sideways
+    // scrolling.
+    function BranchSpec(rules) {
+      const cols = '14% 14% 20% 34% 18%';
+      const head = { padding: '8px 10px', fontSize: 12, fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' };
+      const cell = { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, verticalAlign: 'top', color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' };
+      return h(
+        'div',
+        { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)', margin: '0 0 16px' } },
+        (rules || []).length
+          ? h(
+              'div',
+              null,
+              h(
+                'div',
+                { style: { display: 'grid', gridTemplateColumns: cols, borderBottom: '1px solid var(--dsw-alias-label-secondary)' } },
+                h('div', { style: head }, '分支类型'), h('div', { style: head }, '来源'), h('div', { style: head }, '合并去向'), h('div', { style: head }, '允许的变更'), h('div', { style: head }, '生命周期')
+              ),
+              (rules || []).map((r) =>
+                h(
+                  'div',
+                  { key: r.name, style: { display: 'grid', gridTemplateColumns: cols } },
+                  h('div', { style: { ...cell, fontWeight: 600 } }, r.name),
+                  h('div', { style: cell }, r.source),
+                  h('div', { style: cell }, r.mergeTo),
+                  h('div', { style: cell }, r.changes),
+                  h('div', { style: cell }, r.lifecycle)
+                )
+              )
+            )
+          : h('div', { style: { padding: '8px 10px', fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '（该模型无分支规范）')
+      );
+    }
+
     // Two-column label/value table (referenced "位置/现象/含义" table style).
+    // Academic two-line table: only a top and a bottom rule, no column header
+    // and no inner row separators.
     function InfoTable(rows) {
       return h(
         'div',
-        { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, overflow: 'hidden', margin: '10px 0 20px' } },
+        { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)', margin: '0 0 16px' } },
         rows.map(([label, value], i) =>
           h(
             'div',
@@ -366,8 +426,7 @@ window.__ModuleLoader__.load({
                 gridTemplateColumns: '180px 1fr',
                 gap: 16,
                 alignItems: 'start',
-                padding: '10px 14px',
-                borderTop: i === 0 ? 'none' : '1px solid var(--dsw-alias-border-l1)',
+                padding: '10px 2px',
                 fontSize: 13,
                 lineHeight: 1.55,
               },
@@ -421,6 +480,7 @@ window.__ModuleLoader__.load({
           const autoMaint = modelId ? '已启用（应用模型后自动管理分支）' : '未启用（未应用模型）';
           const repoLine = d.repo ? `Git 仓库：已识别${d.repoName ? '（' + d.repoName + '）' : ''}` : 'Git 仓库：未识别';
           const lines = [repoLine, `当前分支：${d.currentBranch ?? '（无）'}`];
+          if (d.repo) lines.push(`仓库：${d.repoRoot || '（未知）'}`);
           if (d.repo) lines.push(`已应用模型：${modelLabel}`, `自动维护：${autoMaint}`);
           lines.push(`本地分支：${(d.localBranches || []).join(', ') || '（无）'}`);
           return lines.join('\n');
@@ -429,6 +489,7 @@ window.__ModuleLoader__.load({
           const v = d.violations || [];
           return [`体检：${d.branchCount ?? '?'} 个分支，${v.length} 处违规`, ...v.map((x) => `• ${x.branch}：${x.reason}`)].join('\n');
         }
+        if ('cleared' in d) return '已取消应用模型' + (d.cleared ? '（原模型：' + d.cleared + '）' : '') + '；保留分支不变。';
         if ('converted' in d) {
           const cm = MODELS.find((x) => x.id === d.model);
           const clabel = (cm && cm.label) || d.model || '—';
@@ -483,6 +544,7 @@ window.__ModuleLoader__.load({
       const [selected, setSelected] = React.useState(null);
       const [result, setResult] = React.useState(null);
       const [showRaw, setShowRaw] = React.useState(false);
+      const [repoDetected, setRepoDetected] = React.useState(false);
       const [busy, setBusy] = React.useState(false);
       const [type, setType] = React.useState('feature');
       const [name, setName] = React.useState('');
@@ -491,7 +553,9 @@ window.__ModuleLoader__.load({
       const [appliedModel, setAppliedModel] = React.useState(null);
       const [confirming, setConfirming] = React.useState(false);
       const [branchConfirm, setBranchConfirm] = React.useState(false);
+      const [clearConfirm, setClearConfirm] = React.useState(false);
       const [branchList, setBranchList] = React.useState([]);
+      const [branchUnborn, setBranchUnborn] = React.useState(false);
       const [branchSel, setBranchSel] = React.useState(null);
       const [branchShowAll, setBranchShowAll] = React.useState(false);
       const [branchMsgP, setBranchMsgP] = React.useState('');
@@ -511,30 +575,28 @@ window.__ModuleLoader__.load({
 
       async function detectAt(path) {
         const q = path ? { cwd: path } : {};
-        const [out, st] = await Promise.all([getJson('/detect', q), getJson('/model/status', q)]);
-        const dd = out && (out.data || out);
-        const stt = st && (st.data || st);
+        const out = await getJson('/overview', q);
+        const dd = (out && (out.data || out)) || {};
         const SEP = String.fromCharCode(92);
-        let p = path || '';
-        while (p.endsWith('/') || p.endsWith(SEP)) p = p.slice(0, -1);
-        const sepi = Math.max(p.lastIndexOf('/'), p.lastIndexOf(SEP));
-        const repoName = sepi >= 0 ? p.slice(sepi + 1) : p;
-        const merged = { ...(dd || {}), effectiveModel: (stt && stt.effectiveModel) || null, repoName };
+        const base = dd.repoRoot || path || '';
+        let b = base;
+        while (b.endsWith('/') || b.endsWith(SEP)) b = b.slice(0, -1);
+        const sepi = Math.max(b.lastIndexOf('/'), b.lastIndexOf(SEP));
+        const repoName = sepi >= 0 ? b.slice(sepi + 1) : b;
+        const merged = { ...dd, repoName };
         setResult(merged);
-        setAppliedModel(merged.effectiveModel || null);
-        await loadBranches(path);
+        setAppliedModel(dd.effectiveModel || null);
+        setRepoDetected(!!dd.repo);
+        setBranchList(dd.branches || []);
+        setBranchUnborn(!!dd.unborn);
+        // Merge availability only drives the optional "merge" button; load it in
+        // the background so it never delays the branch list.
+        loadMerge(path);
         return merged;
       }
 
-      async function loadBranches(path) {
+      async function loadMerge(path) {
         const q = path ? { cwd: path } : {};
-        try {
-          const r = await getJson('/branches', q);
-          const d = r && (r.data || r);
-          setBranchList((d && d.branches) || []);
-        } catch {
-          setBranchList([]);
-        }
         try {
           const m = await getJson('/merge/status', q);
           const md = m && (m.data || m);
@@ -692,10 +754,23 @@ window.__ModuleLoader__.load({
           : h('div', { style: { ...INPUT, display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短分支（无前缀）');
       const sel = MODELS.find((m) => m.id === selected) || null;
       const headerButtons = [
-        { key: 'github', label: 'GitHub' },
-        { key: 'issue', label: '问题反馈' },
-        { key: 'star', label: '★ Star' },
+        { key: 'github', label: 'GitHub', href: REPO_URL, icon: 'github' },
+        { key: 'issue', label: '问题反馈', href: REPO_URL + '/issues/new', icon: 'chat' },
+        { key: 'star', label: 'Star', href: REPO_URL, icon: 'star' },
       ];
+      const hdrIcon = (kind) => {
+        const p = {
+          github:
+            'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z',
+          chat: 'M2 2h12v9H6l-4 3V2Z',
+          star: 'M8 1l2.1 4.3 4.7.7-3.4 3.3.8 4.7L8 11.9 3.8 14l.8-4.7L1.2 6l4.7-.7L8 1Z',
+        }[kind];
+        return h(
+          'svg',
+          { viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': true, style: { display: 'block', flex: '0 0 auto' } },
+          h('path', { d: p, fill: 'currentColor' })
+        );
+      };
 
       return h(
         'div',
@@ -715,8 +790,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap' } },
                 h('span', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
-                h(Badge, null, 'v' + version),
-                h(Badge, null, '未发布')
+                h(Badge, null, 'v' + version)
               ),
               h('p', { style: { ...SUB, fontSize: 13, marginTop: 8 } }, '选择并规范化仓库的分支模型；本地 Rust 核心，无需外部 CLI。')
             ),
@@ -741,13 +815,16 @@ window.__ModuleLoader__.load({
                 : null,
               headerButtons.map((b) =>
                 h(
-                  'button',
+                  'a',
                   {
                     key: b.key,
-                    title: '尚未发布，链接待启用',
-                    disabled: true,
-                    style: { ...BTN, opacity: 0.55, cursor: 'not-allowed' },
+                    href: b.href,
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                    title: b.label,
+                    style: { ...BTN, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 },
                   },
+                  hdrIcon(b.icon),
                   b.label
                 )
               )
@@ -793,7 +870,7 @@ window.__ModuleLoader__.load({
             }),
             h('button', { style: BTN, disabled: busy, onClick: chooseDirectory }, '选择目录'),
             h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => { rememberCwd(cwd); return detectAt(cwd); }) }, '检测'),
-            result && result.repo
+            repoDetected
               ? h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
               : h('button', { style: BTN, disabled: busy || !cwd, onClick: () => setRepoConfirm(true) }, '创建 git 仓库'),
             overridePath
@@ -830,51 +907,31 @@ window.__ModuleLoader__.load({
           h('div', { style: H_TITLE }, '分支'),
           h(
             'div',
-            { style: { ...SUB, marginBottom: 8, wordBreak: 'break-all' } },
-            '当前分支：' + ((result && result.currentBranch) || '（无）')
-          ),
-          h(
-            'div',
-            { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
-            (branchShowAll ? branchList : branchList.slice(0, 8)).map((b) =>
-              h(
-                'button',
-                {
-                  key: b.name,
-                  type: 'button',
-                  disabled: busy,
-                  onClick: () => { setBranchSel(b.name); setBranchConfirm(false); },
-                  style: {
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-                    padding: '6px 10px', borderRadius: 6, textAlign: 'left', font: 'inherit', fontSize: 13,
-                    cursor: 'pointer',
-                    border: '1px solid ' + (branchSel === b.name ? 'var(--dsw-alias-state-business-primary)' : 'var(--dsw-alias-border-l1)'),
-                    background: b.current ? 'var(--dsw-alias-state-business-tertiary)' : branchSel === b.name ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
-                  },
-                },
-                h(
-                  'span',
-                  { style: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 } },
-                  h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, b.name),
-                  b.current ? h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-state-business-primary)' } }, '● 当前') : null
-                ),
-                h(
-                  'span',
-                  {
-                    style: {
-                      fontSize: 11, padding: '0 8px', lineHeight: '16px', borderRadius: 999,
-                      border: '1px solid var(--dsw-alias-border-l1)',
-                      color: 'var(--dsw-alias-label-secondary)',
-                      background: 'transparent', whiteSpace: 'nowrap', flex: '0 0 auto',
-                    },
-                  },
-                  b.role === 'longlived' ? '长期' : b.role === 'topic' ? 'topic' : '其它'
+            { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)' } },
+            h(
+              'div',
+              { style: { display: 'grid', gridTemplateColumns: '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr', gap: 8, padding: '8px 10px', borderBottom: '1px solid var(--dsw-alias-label-secondary)', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', fontWeight: 600 } },
+              h('span', null, '分支'), h('span', null, '类型'), h('span', null, '起点'), h('span', null, '合并目标'), h('span', null, '当前'), h('span', null, '操作')
+            ),
+            branchList.length
+              ? branchList.map((b) =>
+                  h(
+                    'div',
+                    { key: b.name, style: { display: 'grid', gridTemplateColumns: '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr', gap: 8, padding: '8px 10px', alignItems: 'center', fontSize: 13 } },
+                    h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: b.current ? 'var(--dsw-alias-state-business-primary)' : 'inherit', fontWeight: b.current ? 600 : 400 } }, b.name),
+                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, b.role === 'longlived' ? '长期' : b.role === 'topic' ? 'topic' : '其它'),
+                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, b.startPoint || '—'),
+                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.mergeTo && b.mergeTo.length ? b.mergeTo.join('、') : '—')),
+                    h('span', { style: { color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
+                    b.current
+                      ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, '—')
+                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => { setBranchSel(b.name); setBranchConfirm(true); } }, '切换')
+                  )
                 )
-              )
-            )
+              : h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')
           ),
-          branchList.length > 8
-            ? h('button', { style: { ...BTN, marginTop: 6 }, onClick: () => setBranchShowAll(!branchShowAll) }, branchShowAll ? '收起' : '展开全部（' + branchList.length + '）')
+          branchUnborn
+            ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginTop: 6 } }, '当前仓库尚无提交，' + ((branchList[0] && branchList[0].name) || 'main') + ' 尚无实际分支引用。')
             : null,
           branchSel && branchSel !== (result && result.currentBranch)
             ? branchConfirm
@@ -933,7 +990,8 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)', padding: 12 } },
                 h('div', { style: { fontSize: 15, fontWeight: 700, margin: '2px 0 18px' } }, sel.label, sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
-                h('p', { style: { fontSize: 13, margin: '0 0 12px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
+                h('p', { style: { fontSize: 13, margin: '0 0 16px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
+                h('div', { style: SUBTITLE }, sel.label + ' 概要'),
                 InfoTable([
                   ['适用场景', sel.purpose],
                   ['长期分支', sel.longTerm],
@@ -941,6 +999,8 @@ window.__ModuleLoader__.load({
                   ['从 / 合并到', sel.flow],
                   ['分支作用', sel.role || '—'],
                 ]),
+                h('div', { style: SUBTITLE }, '分支规范'),
+                BranchSpec(sel.branchRules || []),
                 h('div', { style: SUBTITLE }, '按场景选择'),
                 InfoTable(sel.scenarios.map((s) => ['当「' + s.when + '」', s.use])),
                 h(
@@ -957,6 +1017,7 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+                  appliedModel ? h('button', { style: BTN, disabled: busy, onClick: () => setClearConfirm(true) }, '取消应用') : null,
                   h('button', { style: BTN, disabled: busy, onClick: () => setSelected(null) }, '取消选择'),
                   h('button', {
                     className: 'gbs-primary',
@@ -991,6 +1052,23 @@ window.__ModuleLoader__.load({
                           if (out && out.ok !== false) { setAppliedModel(sel.id); setConfirming(false); bumpModelRefresh(); }
                           return out;
                         }) }, '确认转换'))
+                    )
+                  : null,
+                clearConfirm
+                  ? h(
+                      'div',
+                      { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
+                      h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '取消应用模型？'),
+                      h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
+                        h('div', null, '将清除本插件写入的模型配置（gitflow.* / git-town.toml / .gitflow）与模型记录。'),
+                        h('div', null, '不会删除任何分支，也不提交工作区改动。')),
+                      h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
+                        h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setClearConfirm(false) }, '取消'),
+                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => guarded(async () => {
+                          const out = await getJson('/model/clear', { ...base() });
+                          if (out && out.ok !== false) { setAppliedModel(null); setClearConfirm(false); bumpModelRefresh(); }
+                          return out;
+                        }) }, '确认清除'))
                     )
                   : null
               )
@@ -1125,20 +1203,13 @@ window.__ModuleLoader__.load({
         rememberCwd(cwd);
         (async () => {
           try {
-            const d = await getJson('/detect', { cwd });
+            const r = await getJson('/overview', { cwd });
+            const dd = (r && (r.data || r)) || {};
             if (!alive) return;
-            const dd = d && (d.data || d);
-            setBranch(dd && dd.repo && dd.currentBranch ? dd.currentBranch : '');
+            setBranch(dd.repo && dd.currentBranch ? dd.currentBranch : '');
+            setApplied(!!dd.effectiveModel);
           } catch {
-            if (alive) setBranch('');
-          }
-          try {
-            const r = await getJson('/model/status', { cwd });
-            const st = r && (r.data || r);
-            if (!alive) return;
-            setApplied(!!(st && st.effectiveModel));
-          } catch {
-            if (alive) setApplied(false);
+            if (alive) { setBranch(''); setApplied(false); }
           }
         })();
         return () => {
@@ -1199,7 +1270,9 @@ window.__ModuleLoader__.load({
 
     // Derive the applied model from a status record, else a detect heuristic.
     function appliedFrom(dd, st) {
+      if (st && st.data && st.data.effectiveModel) return st.data.effectiveModel;
       if (st && st.record && st.record.model) return st.record.model;
+      if (dd && dd.effectiveModel) return dd.effectiveModel;
       if (dd && dd.gitflow) return 'git-flow';
       if (dd && dd.gittown && dd.gittown.present) return dd.gittown.guessModel || 'github-flow';
       return null;
@@ -1224,14 +1297,17 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(false);
       const [confirming, setConfirming] = React.useState(false);
       const [msg, setMsg] = React.useState('');
+      const [popClearConfirm, setPopClearConfirm] = React.useState(false);
       const [branchType, setBranchType] = React.useState('feature');
       const [branchName, setBranchName] = React.useState('');
       const [branchBusy, setBranchBusy] = React.useState(false);
       const [branchMsg, setBranchMsg] = React.useState('');
       const [branchConfirm, setBranchConfirm] = React.useState(false);
       const [popBranches, setPopBranches] = React.useState([]);
+      const [popUnborn, setPopUnborn] = React.useState(false);
       const [popBranchOpen, setPopBranchOpen] = React.useState(false);
       const [popBranchSel, setPopBranchSel] = React.useState(null);
+      const [popRepoConfirm, setPopRepoConfirm] = React.useState(false);
       const [popBranchBusy, setPopBranchBusy] = React.useState(false);
       const [popBranchMsg, setPopBranchMsg] = React.useState('');
       const boxRef = React.useRef(null);
@@ -1253,26 +1329,18 @@ window.__ModuleLoader__.load({
         setConfirming(false);
         setBranchMsg('');
         (async () => {
-          let dd = null;
-          let st = null;
           try {
-            const d = await getJson('/detect', cwd ? { cwd } : {});
-            dd = d && (d.data || d);
-            if (alive) setInfo(dd);
-          } catch {}
-          try {
-            const r = await getJson('/model/status', cwd ? { cwd } : {});
-            st = r && (r.data || r);
-            if (st && st.ok === false) st = null;
-            if (alive) setStatus(st);
-          } catch {}
-          if (alive) setSelectedModel(appliedFrom(dd, st));
-          try {
-            const b = await getJson('/branches', cwd ? { cwd } : {});
-            const bd = b && (b.data || b);
-            if (alive) setPopBranches((bd && bd.branches) || []);
+            const r = await getJson('/overview', cwd ? { cwd } : {});
+            const dd = (r && (r.data || r)) || {};
+            if (!alive) return;
+            const st = { ok: true, data: { effectiveModel: dd.effectiveModel || null, repo: !!dd.repo, repoRoot: dd.repoRoot, currentBranch: dd.currentBranch } };
+            setInfo(dd);
+            setStatus(st);
+            setSelectedModel(appliedFrom(dd, st));
+            setPopBranches(dd.branches || []);
+            setPopUnborn(!!dd.unborn);
           } catch {
-            if (alive) setPopBranches([]);
+            if (alive) { setInfo(null); setStatus(null); setPopBranches([]); setPopUnborn(false); }
           }
         })();
         return () => {
@@ -1317,6 +1385,17 @@ window.__ModuleLoader__.load({
         return m ? m.label : id;
       }
 
+      async function refreshPop() {
+        try {
+          const r = await getJson('/overview', cwd ? { cwd } : {});
+          const dd = (r && (r.data || r)) || {};
+          setInfo(dd);
+          setStatus({ ok: true, data: { effectiveModel: dd.effectiveModel || null, repo: !!dd.repo, repoRoot: dd.repoRoot, currentBranch: dd.currentBranch } });
+          setPopBranches(dd.branches || []);
+          setPopUnborn(!!dd.unborn);
+        } catch {}
+      }
+
       async function doApply(convert) {
         if (!cwd || !selectedModel) return;
         setBusy(true);
@@ -1333,15 +1412,7 @@ window.__ModuleLoader__.load({
             setConfirming(false);
             bumpModelRefresh();
           }
-          try {
-            const r = await getJson('/model/status', cwd ? { cwd } : {});
-            const st2 = r && (r.data || r);
-            setStatus(st2 && st2.ok === false ? null : st2);
-          } catch {}
-          try {
-            const e = await getJson('/detect', cwd ? { cwd } : {});
-            setInfo(e && (e.data || e));
-          } catch {}
+          await refreshPop();
         } catch (e) {
           setMsg(String((e && e.message) || e));
         } finally {
@@ -1368,10 +1439,7 @@ window.__ModuleLoader__.load({
             setBranchMsg('已创建 ' + created);
             setBranchName('');
             bumpModelRefresh();
-            try {
-              const e = await getJson('/detect', cwd ? { cwd } : {});
-              setInfo(e && (e.data || e));
-            } catch {}
+            await refreshPop();
           }
         } catch (e) {
           setBranchMsg(String((e && e.message) || e));
@@ -1477,6 +1545,33 @@ window.__ModuleLoader__.load({
           )
         : null;
 
+      async function doInitRepoPop(withCommit) {
+        setBusy(true);
+        setMsg('');
+        try {
+          const r = await getJson('/repo/init', cwd ? { cwd } : {});
+          const rd = r && (r.data || r);
+          if (r && r.ok === false) {
+            setMsg(rd && rd.error ? rd.error : '创建失败');
+          } else {
+            let txt = '已创建 git 仓库';
+            if (withCommit) {
+              const c = await getJson('/repo/commit', { cwd, message: 'Initial commit' });
+              const cd = c && (c.data || c);
+              txt = c && c.ok === false ? '仓库已创建，但提交失败：' + (cd && cd.error ? cd.error : '') : '已创建 git 仓库并完成初始提交';
+            }
+            setMsg(txt);
+            setPopRepoConfirm(false);
+            bumpModelRefresh();
+            await refreshPop();
+          }
+        } catch (e) {
+          setMsg(String((e && e.message) || e));
+        } finally {
+          setBusy(false);
+        }
+      }
+
       const applyDisabled = busy || !repo || !selectedModel;
       const applyStyle = applyDisabled ? { ...BTN, opacity: 0.5, cursor: 'not-allowed' } : BTN_PRIMARY;
 
@@ -1490,8 +1585,7 @@ window.__ModuleLoader__.load({
           if (r && r.ok === false) setPopBranchMsg(rd && rd.error ? rd.error : '切换失败');
           else {
             setPopBranchMsg('已切换到 ' + popBranchSel + (rd && rd.carriedChanges ? '（改动随迁移）' : ''));
-            try { const e = await getJson('/detect', cwd ? { cwd } : {}); setInfo(e && (e.data || e)); } catch {}
-            try { const b = await getJson('/branches', cwd ? { cwd } : {}); const bd = b && (b.data || b); setPopBranches((bd && bd.branches) || []); } catch {}
+            await refreshPop();
           }
           setPopBranchSel(null);
         } catch (e) {
@@ -1499,6 +1593,23 @@ window.__ModuleLoader__.load({
         } finally {
           setPopBranchBusy(false);
         }
+      }
+
+      async function doClearModel() {
+        setBusy(true);
+        setMsg('');
+        try {
+          const r = await getJson('/model/clear', cwd ? { cwd } : {});
+          const rd = r && (r.data || r);
+          if (r && r.ok === false) { setMsg(rd && rd.error ? rd.error : '清除失败'); }
+          else {
+            setPopClearConfirm(false);
+            setSelectedModel(null);
+            bumpModelRefresh();
+            await refreshPop();
+          }
+        } catch (e) { setMsg(String((e && e.message) || e)); }
+        finally { setBusy(false); }
       }
 
       return h(
@@ -1515,48 +1626,39 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', onClick: () => setPopover(false), style: { ...BTN, padding: '2px 8px' }, title: '关闭' }, '\u00d7')
           )
         ),
-        h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 8, wordBreak: 'break-all' } }, cwd || '（无工作区）'),
+        h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 8, wordBreak: 'break-all' } }, cwd ? cwd + (info && info.repoRoot && info.repoRoot !== cwd ? ' · 仓库 ' + info.repoRoot : '') : '（无工作区）'),
         h('div', { style: row }, h('span', { style: lab }, '状态'), h('span', { style: val }, busy && !confirming ? '处理中…' : statusText)),
         h('div', { style: row }, h('span', { style: lab }, '当前模型'), h('span', { style: val }, modelText)),
-        h(
-          'div',
-          { style: row },
-          h('span', { style: lab }, '分支'),
-          h(
-            'span',
-            { style: { ...val, display: 'inline-flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' } },
-            h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, (info && info.currentBranch) || '（无）'),
-            h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy || !repo, onClick: () => setPopBranchOpen(!popBranchOpen) }, popBranchOpen ? '收起' : '切换')
-          )
-        ),
-        popBranchOpen
+        !repo
           ? h(
               'div',
-              { style: { maxHeight: 168, overflowY: 'auto', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 6, margin: '4px 0', padding: 4 } },
-              popBranches.length
-                ? popBranches.map((b) =>
-                    h(
-                      'button',
-                      {
-                        key: b.name,
-                        type: 'button',
-                        disabled: popBranchBusy,
-                        onClick: () => setPopBranchSel(b.name),
-                        style: {
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-                          width: '100%', padding: '4px 6px', borderRadius: 5, font: 'inherit', fontSize: 12, cursor: 'pointer',
-                          border: '1px solid ' + (popBranchSel === b.name ? 'var(--dsw-alias-state-business-primary)' : 'transparent'),
-                          background: b.current ? 'var(--dsw-alias-state-business-tertiary)' : 'transparent',
-                          color: 'var(--dsw-alias-label-primary)', textAlign: 'left',
-                        },
-                      },
-                      h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, b.name),
-                      h('span', { style: { fontSize: 10, padding: '0 6px', lineHeight: '14px', borderRadius: 999, border: '1px solid var(--dsw-alias-border-l1)', color: 'var(--dsw-alias-label-secondary)' } }, b.role === 'longlived' ? '长期' : b.role === 'topic' ? 'topic' : '其它')
-                    )
-                  )
-                : h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', padding: 4 } }, '无分支')
+              { style: { display: 'flex', justifyContent: 'flex-end', margin: '4px 0' } },
+              h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy || !cwd, onClick: () => setPopRepoConfirm(true) }, '创建 git 仓库')
             )
           : null,
+        popRepoConfirm
+          ? h(
+              'div',
+              { style: { marginTop: 4, padding: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)' } },
+              h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 6 } }, '在当前目录初始化 Git 仓库？'),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 6, justifyContent: 'flex-end' } },
+                h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => setPopRepoConfirm(false) }, '取消'),
+                h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => doInitRepoPop(false) }, '仅初始化'),
+                h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: busy, onClick: () => doInitRepoPop(true) }, '初始化并提交')
+              )
+            )
+          : null,
+        fieldCol('分支', h('select', {
+          style: { ...INPUT, width: '100%' },
+          value: popBranchSel || ((info && info.currentBranch) || ''),
+          disabled: popBranchBusy || !repo,
+          onChange: (e) => { setPopBranchSel(e.target.value); setPopBranchMsg(''); },
+        }, (popBranches.length ? popBranches : (info && info.currentBranch ? [{ name: info.currentBranch, current: true }] : [])).map((b) =>
+          h('option', { key: b.name, value: b.name }, b.name + (b.current ? '（当前）' : '') + (b.role === 'longlived' ? ' · 长期' : b.role === 'topic' ? ' · topic' : ''))
+        ))),
+        popUnborn ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', margin: '2px 0 0' } }, '（当前仓库尚无提交，尚无实际分支引用）') : null,
         popBranchSel && popBranchSel !== ((info && info.currentBranch) || '')
           ? h(
               'div',
@@ -1575,8 +1677,19 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
+                appliedModel ? h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setPopClearConfirm(true) }, '取消应用') : null,
                 h('button', { type: 'button', className: 'gbs-primary', style: applyStyle, disabled: applyDisabled, onClick: onApplyClick }, '应用')
               ),
+              popClearConfirm
+                ? h(
+                    'div',
+                    { style: { marginTop: 8, padding: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)' } },
+                    h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } }, '将清除本插件的模型配置与记录，不删除任何分支。'),
+                    h('div', { style: { display: 'flex', gap: 8, marginTop: 6, justifyContent: 'flex-end' } },
+                      h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setPopClearConfirm(false) }, '取消'),
+                      h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: doClearModel }, '确认清除'))
+                  )
+                : null,
               h(
                 'div',
                 { style: { marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)' } },

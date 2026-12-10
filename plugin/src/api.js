@@ -18,10 +18,12 @@ export function registerRoutes(ctx, service) {
     try {
       if (sub === '/capabilities') return jsonResponse(await service.capabilities());
       if (sub === '/default') return jsonResponse(await service.defaultRepo());
+      if (sub === '/overview') return jsonResponse(await service.overview(cwd));
       if (sub === '/detect') return jsonResponse(await service.detect(cwd));
       if (sub === '/model/status') return jsonResponse(await service.modelStatus(cwd));
       if (sub === '/model/apply')
         return jsonResponse(await service.applyModel(cwd, q.get('model'), q.get('convert') === '1'));
+      if (sub === '/model/clear') return jsonResponse(await service.clearModel(cwd));
       if (sub === '/model/reconcile') return jsonResponse(await service.reconcile(cwd));
       if (sub === '/branch/create')
         return jsonResponse(await service.createBranch(cwd, q.get('model'), q.get('type'), q.get('name')));
