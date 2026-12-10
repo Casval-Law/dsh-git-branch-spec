@@ -1,16 +1,22 @@
-# Release workflow — MANUAL ONLY (workflow_dispatch). Publishing is done locally
-# for now; enable push-triggered releases only after configuring OIDC trusted
-# publishing (recommended) or a NPM_TOKEN secret.
+# Release workflow — publishes to npm when a version tag (vX.Y.Z) is pushed.
+#
+# Uses npm Trusted Publishing (OIDC): no long-lived token, no NPM_TOKEN secret.
+# Prerequisite (one-time, on npmjs.com): package → Settings → Trusted Publisher →
+# GitHub Actions, with Organization/user=Casval-Law, Repository=dsh-git-branch-spec,
+# Workflow filename=release.yml. The first successful publish must happen within
+# 2 days of configuring it.
+
 name: Release
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  id-token: write
+  contents: write   # create the GitHub Release
+  id-token: write   # required for OIDC / trusted publishing
 
 jobs:
   release:
@@ -20,13 +26,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           registry-url: 'https://registry.npmjs.org'
 
       - uses: dtolnay/rust-toolchain@stable
@@ -37,11 +39,21 @@ jobs:
       - name: Build sidecar (win-x64) so the npm tarball ships a prebuilt core
         run: node scripts/build-core.mjs
 
-      - name: Install release tooling
-        run: pnpm install --no-frozen-lockfile
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF -replace '^refs/tags/v', ''
+          $ver = node -p "require('./plugin/package.json').version"
+          if ($tag -ne $ver) { Write-Error "tag v$tag != plugin version $ver"; exit 1 }
 
-      - name: semantic-release (publish npm + GitHub Release + CHANGELOG)
-        run: npx semantic-release
+      - name: Publish to npm (OIDC trusted publishing)
+        working-directory: plugin
+        run: npm publish --access public
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: gh release create $env:GITHUB_REF_NAME --generate-notes

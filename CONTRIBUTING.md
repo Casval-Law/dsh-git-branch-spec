@@ -55,13 +55,8 @@ Body may be written in Chinese, grouped by topic. Allowed types: `feat`, `fix`,
 
 > 如需让 npm 自动跟随 GitHub 发布，见下节「自动发布（可选）」。
 
-## 自动发布（可选，trusted publishing）
+## 自动发布（trusted publishing，已就绪）
 
-可由 GitHub Actions 在**推送 tag 时**自动构建并发布 npm，无需长期令牌：
+`.github/workflows/release.yml` 已改为**推送 `vX.Y.Z` 标签时自动发布**：构建 sidecar、校验标签与版本一致、用 OIDC 发布 npm，并创建 GitHub Release。无需 `NPM_TOKEN`。
 
-1. 在 npmjs.com → 该包 → Settings → **Trusted Publisher** 选择 GitHub Actions，填：
-   `Organization/user = Casval-Law`、`Repository = dsh-git-branch-spec`、`Workflow filename = release.yml`。
-2. 工作流改为在 `push: tags: ['v*']` 时触发，用 OIDC 登录发布（`permissions: id-token: write`、`npm publish`，无需 `NPM_TOKEN`）。
-3. 首次配置后需在 2 天内完成一次成功发布以激活；随后可在包设置里限制传统令牌、只允许可信发布。
-
-（当前采用手动发布，未启用该项；启用前请先在 npmjs 完成上面的 Trusted Publisher 配置。）
+只需一次性在 npmjs.com 完成配置：该包 → Settings → **Trusted Publisher** → GitHub Actions，填 `Organization/user = Casval-Law`、`Repository = dsh-git-branch-spec`、`Workflow filename = release.yml`；首次配置后 2 天内需完成一次成功发布以激活。配置完成后，发布流程简化为「改号 → 提交 → 打 tag 推送」。
