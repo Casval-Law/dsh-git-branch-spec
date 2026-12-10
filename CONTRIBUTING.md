@@ -3,7 +3,7 @@
 Thanks for your interest in improving **dsh-git-branch-spec**.
 
 > Status: this project is under active development; the current version is
-> **v0.0.31**, published to npm and GitHub.
+> **v0.0.32**, published to npm and GitHub.
 
 ## Layout
 - `core/` — Rust workspace (`gf-core`, `gitflow`, `gittown`, `cli`), the sidecar.
@@ -23,11 +23,18 @@ node scripts/build-core.mjs
 node --check plugin/client.js
 node scripts/check-port-coverage.mjs
 
+# 插件详情由根 README 生成（根 README 是唯一事实源；CI 会校验不漂移）
+npm run sync:detail
+npm run check:detail
+
 # Inspect what the npm package would contain (does not publish)
-npm pack --dry-run --prefix plugin
+(cd plugin && npm pack --dry-run)
 ```
 
 Requires the Rust toolchain and a system `git`. Only win-x64 is supported for now.
+
+插件页的“详情”由 `plugin/scripts/sync-detail.mjs` 从根 `README.md` 生成到
+`plugin/docs/DETAIL.md`；请改根 README，不要手改 DETAIL。`prepack` 与 CI 都会跑同步/校验。
 
 ## Commit messages — Conventional Commits
 Commit headers use the form `type(scope): 中文摘要` (e.g. `feat(panel): 增加入口展示位置`).

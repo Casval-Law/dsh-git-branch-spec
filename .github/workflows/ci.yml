@@ -30,6 +30,7 @@ jobs:
         run: |
           node --check plugin/client.js
           node scripts/check-port-coverage.mjs
+          node plugin/scripts/sync-detail.mjs --check
 
       - name: Inspect npm package contents (no publish)
         working-directory: plugin
