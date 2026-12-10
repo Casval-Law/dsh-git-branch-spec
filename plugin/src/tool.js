@@ -11,7 +11,7 @@ export function registerTool(ctx, service) {
       properties: {
         action: {
           type: 'string',
-          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge'],
+          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge', 'merge-status'],
           description:
             'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide where pending changes belong; task-plan: read-only plan after the user states a task (current branch, unmerged candidates, suggested type/name); switch/rename/delete/merge: branch operations (rename/delete/merge need confirmation).',
         },
@@ -165,6 +165,8 @@ export function registerTool(ctx, service) {
           }
           return r;
         }
+        case 'merge-status':
+          return service.mergeReadiness(cwd, args.name);
         case 'merge': {
           const st = await service.mergeStatus(cwd, args.name);
           if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown'), data: st.data };

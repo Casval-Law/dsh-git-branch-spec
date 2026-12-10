@@ -682,25 +682,33 @@ export function createService({ client, ctx, defaultCwd }) {
   async function mergeStatus(cwd, branch) {
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    if (!model) return { ok: true, data: { mergeable: false, reason: 'no-model' } };
+    const dirty = await isDirty(cwd);
+    if (!model) return { ok: true, data: { mergeable: false, dirty, reason: 'no-model' } };
     const rules = rulesFor(model);
     const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const current = head.ok ? head.stdout.trim() : '';
     const b = (branch || current || '').trim();
-    if (!b) return { ok: true, data: { mergeable: false, reason: 'no-branch' } };
+    if (!b) return { ok: true, data: { mergeable: false, dirty, reason: 'no-branch' } };
     const longLived = rules.longLived || [];
-    if (longLived.includes(b)) return { ok: true, data: { mergeable: false, reason: 'long-lived' } };
+    if (longLived.includes(b)) return { ok: true, data: { mergeable: false, dirty, reason: 'long-lived' } };
     const target = mergeTargetFor(model, b, rules);
-    if (target === b) return { ok: true, data: { mergeable: false, reason: 'same-branch' } };
-    // A real merge check: merge-base + tree merge in a throwaway index is heavy;
-    // use `git merge-tree` style check via `git merge-base --is-ancestor` fallback.
+    if (target === b) return { ok: true, data: { mergeable: false, dirty, reason: 'same-branch' } };
     const hasTarget = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + target]);
-    if (!hasTarget.ok) return { ok: true, data: { mergeable: false, reason: 'no-target', target } };
-    // Detect conflicts without touching the working tree: `git merge-tree` (new
-    // form) returns non-zero on conflicts in git >= 2.38; older prints markers.
+    if (!hasTarget.ok) return { ok: true, data: { mergeable: false, dirty, target, reason: 'no-target' } };
     const mt = await git(cwd, ['merge-tree', '--write-tree', target, b]);
-    let clean = mt.ok && !/CONFLICT|<<<<<<<|>>>>>>>/.test(mt.stdout);
-    return { ok: true, data: { mergeable: clean, target, branch: b, reason: clean ? 'clean' : 'conflict' } };
+    const clean = mt.ok && !/CONFLICT|<<<<<<<|>>>>>>>/.test(mt.stdout);
+    return { ok: true, data: { mergeable: clean, dirty, target, branch: b, reason: clean ? 'clean' : 'conflict' } };
+  }
+
+  // Objective signals for the "task complete -> offer merge" rule: no pending
+  // changes and the topic branch merges into its parent without conflicts.
+  async function mergeReadiness(cwd, branch) {
+    const st = await mergeStatus(cwd, branch);
+    const d = (st && st.data) || {};
+    const ready = !!d.mergeable && !d.dirty;
+    let reason = d.reason;
+    if (d.mergeable && d.dirty) reason = 'dirty';
+    return { ok: true, data: { ready, clean: !d.dirty, mergeable: !!d.mergeable, target: d.target, branch: d.branch, ahead: d.ahead, reason } };
   }
 
   async function mergeBranch(cwd, branch) {
@@ -718,7 +726,7 @@ export function createService({ client, ctx, defaultCwd }) {
       if (start && start !== target) await git(cwd, ['checkout', start]);
       return { ok: false, error: m.stderr.trim() || 'merge failed' };
     }
-    return { ok: true, data: { merged: b, into: target, backTo: start && start !== target ? start : null } };
+    return { ok: true, data: { merged: b, into: target, current: target, backTo: start && start !== target ? start : null } };
   }
 
   // ---- task-driven branch planning -----------------------------------------
@@ -760,9 +768,28 @@ export function createService({ client, ctx, defaultCwd }) {
     const rules = rulesFor(model);
     const candidates = (d.branches || []).filter((b) => b.role !== 'longlived' && b.unmerged && b.ahead > 0);
     const suggestion = suggestionFromIntent(opts.intent, model, rules);
+    const cur = (d.branches || []).find((b) => b.current) || null;
+    const currentRole = cur ? cur.role : 'other';
+    const trunk = model === 'trunk-based';
+    const policy = {
+      model,
+      mustWorkOnTopic: !trunk,
+      allowDirectOnLongLived: trunk,
+      mergeOnTaskComplete: true,
+      priority: ['matched-candidate', 'current-topic', 'create', 'ask'],
+    };
     return {
       ok: true,
-      data: { model, current: d.currentBranch, longLived: rules.longLived || [], candidates, suggestion },
+      data: {
+        model,
+        current: d.currentBranch,
+        currentRole,
+        currentIsTopic: currentRole === 'topic',
+        longLived: rules.longLived || [],
+        policy,
+        candidates,
+        suggestion,
+      },
     };
   }
 
@@ -873,6 +900,7 @@ export function createService({ client, ctx, defaultCwd }) {
     commitAll,
     mergeStatus,
     mergeBranch,
+    mergeReadiness,
     taskBranchPlan,
     renameBranch,
     deleteBranch,

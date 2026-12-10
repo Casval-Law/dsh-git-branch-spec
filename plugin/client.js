@@ -223,9 +223,14 @@ window.__ModuleLoader__.load({
     // ---- cross-component refresh signal ----
     // The composer chip lives in a different slot from the popover/panel, so a
     // model change over there must broadcast before the chip re-reads status.
-    const refresh = { version: 0, listeners: new Set() };
+    const refresh = { version: 0, branchVersion: 0, listeners: new Set() };
     function bumpModelRefresh() {
       refresh.version++;
+      refresh.branchVersion++;
+      for (const fn of refresh.listeners) fn();
+    }
+    function bumpBranchRefresh() {
+      refresh.branchVersion++;
       for (const fn of refresh.listeners) fn();
     }
     function useModelRefresh() {
@@ -236,6 +241,15 @@ window.__ModuleLoader__.load({
         return () => refresh.listeners.delete(fn);
       }, []);
       return refresh.version;
+    }
+    function useBranchRefresh() {
+      const [, force] = React.useReducer((x) => x + 1, 0);
+      React.useEffect(() => {
+        const fn = () => force();
+        refresh.listeners.add(fn);
+        return () => refresh.listeners.delete(fn);
+      }, []);
+      return refresh.branchVersion;
     }
 
     // ---- last-known workspace cwd ----
@@ -596,6 +610,7 @@ window.__ModuleLoader__.load({
         // Merge availability only drives the optional "merge" button; load it in
         // the background so it never delays the branch list.
         loadMerge(path);
+        bumpBranchRefresh();
         return merged;
       }
 
@@ -737,7 +752,7 @@ window.__ModuleLoader__.load({
           const r = await getJson('/merge/run', { ...base(), branch: mergeInfo.branch });
           const rd = r && (r.data || r);
           if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '合并失败');
-          else setBranchMsgP('已合并 ' + (rd && rd.merged) + ' 到 ' + (rd && rd.into));
+          else setBranchMsgP('已合并 ' + (rd && rd.merged) + ' 到 ' + (rd && rd.into) + '，当前在 ' + ((rd && rd.current) || (rd && rd.into)));
           await detectAt(cwd);
         } catch (e) {
           setBranchMsgP(String((e && e.message) || e));
@@ -1277,6 +1292,7 @@ window.__ModuleLoader__.load({
       const [branch, setBranch] = React.useState('');
       const [applied, setApplied] = React.useState(false);
       const rv = useModelRefresh();
+      const rb = useBranchRefresh();
       React.useEffect(() => {
         let alive = true;
         if (!cwd) {
@@ -1299,7 +1315,21 @@ window.__ModuleLoader__.load({
         return () => {
           alive = false;
         };
-      }, [cwd, rv]);
+      }, [cwd, rv, rb]);
+      // Re-read when the window regains focus / becomes visible, so an external
+      // `git switch` (terminal, IDE, another tool) is reflected.
+      React.useEffect(() => {
+        const refetch = () => bumpBranchRefresh();
+        const onVis = () => {
+          if (document.visibilityState === 'visible') refetch();
+        };
+        window.addEventListener('focus', refetch);
+        document.addEventListener('visibilitychange', onVis);
+        return () => {
+          window.removeEventListener('focus', refetch);
+          document.removeEventListener('visibilitychange', onVis);
+        };
+      }, []);
       const palette = applied
         ? {
             background: 'var(--dsw-alias-state-business-tertiary)',
@@ -1481,6 +1511,7 @@ window.__ModuleLoader__.load({
           setStatus({ ok: true, data: { effectiveModel: dd.effectiveModel || null, repo: !!dd.repo, repoRoot: dd.repoRoot, currentBranch: dd.currentBranch } });
           setPopBranches(dd.branches || []);
           setPopUnborn(!!dd.unborn);
+          bumpBranchRefresh();
         } catch {}
       }
 

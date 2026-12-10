@@ -38,6 +38,7 @@ export function registerRoutes(ctx, service) {
       if (sub === '/repo/commit')
         return jsonResponse(await service.commitAll(cwd, q.get('message')));
       if (sub === '/merge/status') return jsonResponse(await service.mergeStatus(cwd, q.get('branch')));
+      if (sub === '/merge/readiness') return jsonResponse(await service.mergeReadiness(cwd, q.get('branch')));
       if (sub === '/merge/run') return jsonResponse(await service.mergeBranch(cwd, q.get('branch')));
       if (sub === '/audit') return jsonResponse(await service.audit(cwd));
       if (sub === '/select')

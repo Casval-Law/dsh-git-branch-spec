@@ -79,6 +79,11 @@
 | 3.3.5 | 尝试删除当前分支 / 长期分支（main、develop） | 被拒绝并提示原因 |
 | 3.3.6 | 尝试重命名长期分支 | 被拒绝 |
 | 3.3.7 | 删除/合并/重命名通过工具调用且未带 `confirm:true` | 返回 `needConfirm`，不执行 |
+| 3.3.8 | 调用 `git_branch_model` `action=merge-status`（工作区有未提交改动） | `ready:false, clean:false`；工作区干净且无冲突时 `ready:true` |
+| 3.3.9 | 面板合并 `feature/x` 到 `develop` 成功后 | 面板、chip、重开小窗都显示 `develop`（合并后停在目标分支） |
+| 3.3.10 | 面板/小窗任一分支切换、重命名、删除、新建后 | chip 立即显示新分支，无需切换会话 |
+| 3.3.11 | 在外部终端 `git switch` 后切回窗口 | chip 自动刷新为新分支（window focus） |
+| 3.3.12 | trunk-based 模型下直接在 main 改动 | 不强制新建分支（允许直接改 main） |
 
 ### 3.4 打开即自愈（reconcile）
 

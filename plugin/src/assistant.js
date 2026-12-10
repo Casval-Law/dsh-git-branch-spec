@@ -31,6 +31,13 @@ export const BRANCH_MODEL_SKILL = {
     '   - 破坏性操作（删除、合并、重命名）无论多确定都先确认；删除未合并分支需二次确认并提示不可逆。',
     '   - 绝不再有「文件一改就自动建分支」的行为（该监听已移除）。',
     '',
+    '## 分支策略决策矩阵',
+    '- 模型策略为主：git-flow / GitHub Flow / GitLab Flow 不允许直接在长期分支（main/develop/staging/production）上改；trunk-based 允许直接改 main、不新建分支。',
+    '- 分叉（新建）：新任务且没有匹配候选 → 新建（类型/名称按 task-plan 的 suggestion，有把握直接建）；要在长期分支上改 → 必须新建（trunk-based 除外）。',
+    '- 工作分支优先级：唯一匹配候选 > 当前已是合适 topic 且与任务不冲突 → 继续 > 新建 > 仍不确定才问用户。',
+    '- 合并：任务完成（改动已提交、工作区干净）且 `action=merge-status` 返回 `ready:true` → 用提问工具提示「可合并到 X」，确认后合并；不自动合并；合并后停在目标分支。',
+    '- 任务完成：改动已提交 + 工作区干净 + 助手判断该任务已完成；有未提交改动时不提示合并。',
+    '',
     '## 自动化脚本（插件 `scripts/`）',
     '- `node scripts/branch-model.mjs status`：查看当前仓库模型记录与生效模型。',
     '- `node scripts/branch-model.mjs set <model>`：按模型生成/更新 `.dsh/config/dsh-git-branch-spec/branch-model.json`（补全字段）。',
@@ -59,4 +66,4 @@ export const SETUP_SKILL = {
 };
 
 export const PROMPT_SECTION_TEXT =
-  '【Git 分支规范】用户发出任务后、改动代码前，先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；有把握就直接建/切分支并告知，拿不准才用提问工具问用户。删除/合并/重命名一律先确认。详细流程见 `git-branch-spec` skill。';
+  '【Git 分支规范】用户发出任务后先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；按模型策略与优先级决定在工作分支：有把握直接建/切并告知，拿不准才用提问工具问用户。任务完成且工作区干净时用 action=merge-status 判断，可无冲突合并再询问是否合并。删除/合并/重命名一律先确认。详细流程见 `git-branch-spec` skill。';
