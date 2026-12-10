@@ -25,6 +25,13 @@ export function registerRoutes(ctx, service) {
       if (sub === '/model/reconcile') return jsonResponse(await service.reconcile(cwd));
       if (sub === '/branch/create')
         return jsonResponse(await service.createBranch(cwd, q.get('model'), q.get('type'), q.get('name')));
+      if (sub === '/branches') return jsonResponse(await service.listBranches(cwd));
+      if (sub === '/branch/switch') return jsonResponse(await service.switchBranch(cwd, q.get('branch')));
+      if (sub === '/repo/init') return jsonResponse(await service.initRepo(cwd));
+      if (sub === '/repo/commit')
+        return jsonResponse(await service.commitAll(cwd, q.get('message')));
+      if (sub === '/merge/status') return jsonResponse(await service.mergeStatus(cwd, q.get('branch')));
+      if (sub === '/merge/run') return jsonResponse(await service.mergeBranch(cwd, q.get('branch')));
       if (sub === '/audit') return jsonResponse(await service.audit(cwd));
       if (sub === '/select')
         return jsonResponse(await service.select(cwd, q.get('model'), { shared: q.get('shared') === '1' }));

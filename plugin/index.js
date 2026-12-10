@@ -4,6 +4,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { watch } from 'node:fs';
 
 import { createCoreClient } from './src/core-client.js';
 import { createService } from './src/service.js';
@@ -36,6 +37,63 @@ export function apply(ctx) {
   ctx.effect(() => registerTool(ctx, service));
   ctx.effect(() => registerRoutes(ctx, service));
   ctx.effect(() => registerCommand(ctx, service));
+
+  // Auto-management watcher: when a watched repo is on a long-lived branch and
+  // has uncommitted changes, ask the service to auto-create/switch a topic
+  // branch (changes carry over). Debounced; ignores .git/node_modules; disabled
+  // by setting DSH_GIT_BRANCH_SPEC_NO_WATCH=1.
+  ctx.effect(() => {
+    if (process.env.DSH_GIT_BRANCH_SPEC_NO_WATCH === '1') return;
+    const dirs = new Set();
+    if (defaultCwd) dirs.add(defaultCwd);
+    try {
+      const reg = ctx.get('workspaceRegistry');
+      if (reg && typeof reg.list === 'function') {
+        for (const w of reg.list() || []) {
+          const p = w && (w.path || w.directory);
+          if (p) dirs.add(p);
+        }
+      }
+    } catch {}
+    const watchers = [];
+    const timers = new Map();
+    const recentlyCreated = new Map();
+    for (const dir of dirs) {
+      let w;
+      try {
+        w = watch(dir, { persistent: false }, (_evt, filename) => {
+          const f = String(filename || '');
+          if (f && /(^|[\\/])(\.git|node_modules)([\\/]|$)/.test(f)) return;
+          const prev = timers.get(dir);
+          if (prev) clearTimeout(prev);
+          timers.set(
+            dir,
+            setTimeout(async () => {
+              timers.delete(dir);
+              const last = recentlyCreated.get(dir) || 0;
+              if (Date.now() - last < 8000) return; // avoid loops after a create
+              try {
+                const r = await service.autoManage(dir);
+                const act = r && r.data && r.data.action;
+                if (act === 'created') recentlyCreated.set(dir, Date.now());
+              } catch {}
+            }, 1500)
+          );
+        });
+      } catch {
+        continue;
+      }
+      watchers.push(w);
+    }
+    return () => {
+      for (const t of timers.values()) clearTimeout(t);
+      for (const w of watchers) {
+        try {
+          w.close();
+        } catch {}
+      }
+    };
+  });
 
   // Assistant context: generic skills + a static prompt pointer. All content is
   // generic (no personal config); optional services are read via ctx.get so the

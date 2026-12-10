@@ -53,6 +53,11 @@ export function registerTool(ctx, service) {
           type: 'boolean',
           description: 'Write a committable .gitflow file when selecting git-flow.',
         },
+        confirm: {
+          type: 'boolean',
+          description:
+            'Set true to actually perform a flagged high-risk action (model conversion via select, or a *.finish command via run) after the user confirmed the preview. Without it those actions return needConfirm and do not execute.',
+        },
         cwd: { type: 'string', description: 'Repository directory; defaults to the session directory.' },
       },
       required: ['action'],
@@ -71,9 +76,39 @@ export function registerTool(ctx, service) {
           return service.detect(cwd);
         case 'audit':
           return service.audit(cwd);
-        case 'select':
+        case 'select': {
+          const status = await service.modelStatus(cwd);
+          const cur = status && status.data && status.data.effectiveModel;
+          if (cur && args.model && cur !== args.model && !args.confirm) {
+            return {
+              ok: false,
+              needConfirm: true,
+              action: 'select',
+              from: cur,
+              to: args.model,
+              effects: '清除旧引擎配置、写入新模型配置、按新模型补建必需的长期分支',
+              risks: '不删除任何旧分支（如 develop 变为普通分支）；只改配置与分支引用，不提交工作区改动',
+              hint: '这是模型转换。请先用提问工具向用户确认；用户同意后带 confirm:true 重新调用。',
+            };
+          }
           return service.select(cwd, args.model, { shared: args.shared });
-        case 'run':
+        }
+        case 'run': {
+          const cmd = String(args.command || '');
+          // Destructive / merge-ending commands: git-flow *.finish; Git Town ship/kill/prune.
+          const HIGH_RISK = { finish: 1, ship: 1, kill: 1, prune: 1 };
+          const isHighRisk = /\.finish$/.test(cmd) || HIGH_RISK[cmd];
+          if (isHighRisk && !args.confirm) {
+            return {
+              ok: false,
+              needConfirm: true,
+              action: 'run',
+              command: cmd,
+              effects: '执行收尾/合并（可能合并到上级分支、删除或改写分支引用）',
+              risks: '会改变分支结构且不易撤销；建议确认后执行',
+              hint: '这是收尾/合并类高危命令。请先用提问工具向用户确认；同意后带 confirm:true 重新调用。',
+            };
+          }
           return service.run(
             cwd,
             args.engine,
@@ -82,6 +117,7 @@ export function registerTool(ctx, service) {
             exec.agent,
             args.type
           );
+        }
         case 'ensure-branch':
           return service.ensureBranch(cwd, { type: args.type, name: args.name, intent: args.intent });
         default:

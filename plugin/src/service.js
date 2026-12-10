@@ -273,7 +273,17 @@ export function createService({ client, ctx, defaultCwd }) {
       const t = ['feature', 'release', 'hotfix', 'support'].includes(type) ? type : 'feature';
       return client.call('run', { engine: 'gitflow', command: t + '.start', name: n, cwd });
     }
-    return client.call('run', { engine: 'gittown', command: 'hack', args: [n], cwd });
+    // Git-town models: apply the model's topic prefix only when the caller names a
+    // type (GitHub Flow: feature/; GitLab Flow: feature/ or hotfix/). Without a
+    // type the branch keeps its literal name (e.g. ensure-branch, trunk-based).
+    const rules = rulesFor(model);
+    const topics = (rules && rules.topicBranches) || [];
+    let prefix = '';
+    if (type) {
+      const b = topics.find((x) => x.type === type);
+      if (b && b.prefix) prefix = b.prefix;
+    }
+    return client.call('run', { engine: 'gittown', command: 'hack', args: [prefix + n], cwd });
   }
 
   // Decide which branch the pending changes should live on. Returns a keep /
@@ -420,6 +430,162 @@ export function createService({ client, ctx, defaultCwd }) {
     };
   }
 
+  // ---- branch preview / selector -------------------------------------------
+  // Local branches with a role (long-lived / topic / other) and a current flag,
+  // for the panel and popover branch lists.
+  async function listBranches(cwd) {
+    const st = await modelStatus(cwd);
+    const model = st.data && st.data.effectiveModel;
+    const rules = model ? rulesFor(model) : null;
+    const longLived = (rules && rules.longLived) || [];
+    const topics = (rules && rules.topicBranches) || [];
+    const prefixes = topics.map((b) => b.prefix).filter(Boolean);
+    const r = await git(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
+    const names = r.ok ? r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
+    const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const current = head.ok ? head.stdout.trim() : '';
+    const branches = names.map((name) => {
+      let role = 'other';
+      if (longLived.includes(name)) role = 'longlived';
+      else if (prefixes.some((p) => name.startsWith(p))) role = 'topic';
+      return { name, role, current: name === current };
+    });
+    return { ok: true, data: { model: model || null, currentBranch: current, branches } };
+  }
+
+  // Switch the working tree to an existing local branch.
+  async function switchBranch(cwd, name) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const n = (name || '').trim();
+    if (!n) return { ok: false, error: 'missing branch name' };
+    const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + n]);
+    if (!exists.ok) return { ok: false, error: 'branch not found: ' + n };
+    const dirty = await isDirty(cwd);
+    const r = await git(cwd, ['checkout', n]);
+    if (!r.ok) return { ok: false, error: r.stderr.trim() || 'checkout failed' };
+    return { ok: true, data: { branch: n, carriedChanges: dirty } };
+  }
+
+  // Create a git repository in the workspace (default branch main).
+  async function initRepo(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const inside = await git(cwd, ['rev-parse', '--is-inside-work-tree']);
+    if (inside.ok && inside.stdout.trim() === 'true') return { ok: false, error: 'already a git repository' };
+    const r = await git(cwd, ['init', '-b', 'main']);
+    if (!r.ok) return { ok: false, error: r.stderr.trim() || 'git init failed' };
+    return { ok: true, data: { initialized: true, branch: 'main' } };
+  }
+
+  async function commitAll(cwd, message) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const add = await git(cwd, ['add', '-A']);
+    if (!add.ok) return { ok: false, error: add.stderr.trim() || 'git add failed' };
+    const msg = (message || 'Initial commit').trim();
+    const c = await git(cwd, ['commit', '-m', msg]);
+    if (!c.ok) {
+      const err = (c.stderr || '').trim();
+      // Empty repo / nothing to commit is not a hard failure for the flow.
+      if (/nothing to commit|no changes added/i.test(err + c.stdout)) {
+        return { ok: true, data: { committed: false, reason: 'nothing to commit' } };
+      }
+      return { ok: false, error: err || 'git commit failed' };
+    }
+    return { ok: true, data: { committed: true } };
+  }
+
+  // ---- merge helpers --------------------------------------------------------
+  // Whether `branch` can be merged into its parent with no conflicts. Target is
+  // the start point recorded in the model rules (git-flow: develop/main by
+  // type; git-town: main), falling back to the main branch.
+  function mergeTargetFor(model, branch, rules) {
+    let base = (rules && rules.mainBranch) || 'main';
+    if (rules && Array.isArray(rules.topicBranches)) {
+      const hit = rules.topicBranches.find((b) => b.prefix && branch.startsWith(b.prefix));
+      if (hit && Array.isArray(hit.mergeTo) && hit.mergeTo.length) base = hit.mergeTo[0];
+    }
+    return base;
+  }
+
+  async function mergeStatus(cwd, branch) {
+    const st = await modelStatus(cwd);
+    const model = st.data && st.data.effectiveModel;
+    if (!model) return { ok: true, data: { mergeable: false, reason: 'no-model' } };
+    const rules = rulesFor(model);
+    const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const current = head.ok ? head.stdout.trim() : '';
+    const b = (branch || current || '').trim();
+    if (!b) return { ok: true, data: { mergeable: false, reason: 'no-branch' } };
+    const longLived = rules.longLived || [];
+    if (longLived.includes(b)) return { ok: true, data: { mergeable: false, reason: 'long-lived' } };
+    const target = mergeTargetFor(model, b, rules);
+    if (target === b) return { ok: true, data: { mergeable: false, reason: 'same-branch' } };
+    // A real merge check: merge-base + tree merge in a throwaway index is heavy;
+    // use `git merge-tree` style check via `git merge-base --is-ancestor` fallback.
+    const hasTarget = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + target]);
+    if (!hasTarget.ok) return { ok: true, data: { mergeable: false, reason: 'no-target', target } };
+    // Detect conflicts without touching the working tree: `git merge-tree` (new
+    // form) returns non-zero on conflicts in git >= 2.38; older prints markers.
+    const mt = await git(cwd, ['merge-tree', '--write-tree', target, b]);
+    let clean = mt.ok && !/CONFLICT|<<<<<<<|>>>>>>>/.test(mt.stdout);
+    return { ok: true, data: { mergeable: clean, target, branch: b, reason: clean ? 'clean' : 'conflict' } };
+  }
+
+  async function mergeBranch(cwd, branch) {
+    const st = await mergeStatus(cwd, branch);
+    if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown') };
+    const target = st.data.target;
+    const b = st.data.branch;
+    const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    const start = head.ok ? head.stdout.trim() : '';
+    const co = await git(cwd, ['checkout', target]);
+    if (!co.ok) return { ok: false, error: co.stderr.trim() || 'checkout target failed' };
+    const m = await git(cwd, ['merge', '--no-ff', b, '-m', 'Merge branch ' + b + ' into ' + target]);
+    if (!m.ok) {
+      await git(cwd, ['merge', '--abort']);
+      if (start && start !== target) await git(cwd, ['checkout', start]);
+      return { ok: false, error: m.stderr.trim() || 'merge failed' };
+    }
+    return { ok: true, data: { merged: b, into: target, backTo: start && start !== target ? start : null } };
+  }
+
+  // ---- auto management (watcher-driven) ------------------------------------
+  // Lightweight type guess from the changed paths (used when the watcher fires).
+  async function guessType(cwd) {
+    const r = await git(cwd, ['status', '--porcelain']);
+    const lines = r.ok ? r.stdout.split(/\r?\n/).filter(Boolean) : [];
+    const paths = lines.map((l) => l.slice(3).trim()).filter(Boolean);
+    if (!paths.length) return null;
+    const isDoc = paths.every((p) => /\.(md|txt|rst|adoc)$/i.test(p) || /(^|\/)docs?\//i.test(p));
+    if (isDoc) return 'docs';
+    const isCfg = paths.every((p) => /(^|\/)(package\.json|Cargo\.toml|[^/]*\.(ya?ml|toml|json|ini|conf|env))$/i.test(p));
+    if (isCfg) return 'chore';
+    return 'feature';
+  }
+
+  async function autoManage(cwd) {
+    const st = await modelStatus(cwd);
+    const model = st.data && st.data.effectiveModel;
+    if (!model || model === 'trunk-based') return { ok: true, data: { action: 'skip', reason: model ? 'trunk-based' : 'no-model' } };
+    const dd = await detect(cwd);
+    if (!dd || !dd.repo) return { ok: true, data: { action: 'skip', reason: 'not-repo' } };
+    const current = dd.currentBranch || '';
+    if (!current || current === 'HEAD') return { ok: true, data: { action: 'skip', reason: 'detached' } };
+    const rules = rulesFor(model);
+    const longLived = rules.longLived || [];
+    if (!longLived.includes(current)) return { ok: true, data: { action: 'skip', reason: 'already-topic' } };
+    if (!(await isDirty(cwd))) return { ok: true, data: { action: 'skip', reason: 'clean' } };
+    const type = (await guessType(cwd)) || 'feature';
+    let ctype;
+    if (model === 'git-flow') ctype = ['feature', 'release', 'hotfix', 'support'].includes(type) ? type : 'feature';
+    else ctype = type === 'feature' || type === 'hotfix' ? type : null;
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const name = type + '-' + stamp;
+    const created = await createBranch(cwd, model, ctype, name);
+    if (created && created.ok === false) return { ok: true, data: { action: 'need-input', reason: 'create-failed', type, error: created.error } };
+    const branch = (created && created.data && (created.data.created || created.data.branch)) || name;
+    return { ok: true, data: { action: 'created', branch, type, from: current } };
+  }
+
   async function run(cwd, engine, command, opts = {}, agent, type) {
     if (opts.worktree) {
       return startInWorktree(cwd, engine, command, opts, agent, type);
@@ -472,5 +638,12 @@ export function createService({ client, ctx, defaultCwd }) {
     reconcile,
     createBranch,
     ensureBranch,
+    listBranches,
+    switchBranch,
+    initRepo,
+    commitAll,
+    mergeStatus,
+    mergeBranch,
+    autoManage,
   };
 }
