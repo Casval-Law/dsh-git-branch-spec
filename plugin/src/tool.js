@@ -4,7 +4,7 @@ export function registerTool(ctx, service) {
   const definition = {
     name: 'git_branch_model',
     description:
-      'Select and manage a Git branch model for the current repository: detect the active model/config, select a model (git-flow / GitHub Flow / GitLab Flow / trunk-based), audit branch names against the model, and run branch commands. git-flow is handled by ported logic; GitHub/GitLab/trunk-based delegate to the external git-town CLI.',
+      'Select and manage a Git branch model for the current repository: detect the active model/config, select a model (git-flow / GitHub Flow / GitLab Flow / trunk-based), audit branch names against the model, run branch commands, and decide the branch for pending changes. All engines are ported locally (Rust); no external git-town/git-flow CLI is required.',
     parameters: {
       type: 'object',
       additionalProperties: false,

@@ -1,0 +1,161 @@
+# 发布前测试说明（首版）
+
+> 用途：在**新会话**中逐项验证本插件能力，重点是自动化管理流程。本文自包含，新会话里直接说「按 docs/TESTING.md 测试本插件」即可开始。
+> 当前状态：代码已实现且语法检查通过；以下均为**待人工验证项**，不是已验证结论。
+
+## 0. 先做准备
+
+1. **测试仓库必须放在 DSH 可写工作区内**（这是实测限制）：sidecar 以插件目录下的 exe 运行，对**工作区外**目录写 `.git/config` 会报 `Permission denied`（`git config --remove-section`/`--local` 失败）。因此请在**当前工作区内**建独立子目录测试，例如本仓库下的 `.scratch/gbs-test-001`（`.scratch/` 已被 git 忽略，测后删除即可）；不要用 `D:\tmp` 之类工作区外路径。**也绝不要用插件仓库根目录本身**（会污染插件仓库）。
+2. 在该目录启动 DSH 会话（确保会话 cwd 就是测试仓库）。
+3. 确认插件已重载：输入框左侧有「分支」chip；左侧栏有「Git 分支规范」图标；设置页有同名条目。
+4. 确认 sidecar 存在：`plugin/bin/dsh-git-branch-spec-core.exe`；可跑 `node plugin/scripts/setup.mjs` 自检。
+
+后文凡写「调用 `git_branch_model`」，指让助手调用该工具；凡写「看小窗」，指点输入框 chip 弹出的浮层。
+
+---
+
+## 1. 基础能力
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 1.1 | 调用 `git_branch_model` `action=detect` | 返回 `repo:true`、`currentBranch:"main"`、`gitflow:null`、`gittown.present:false`、`localBranches` 含 main |
+| 1.2 | 调用 `action=audit` | 返回 `violations:[]`、`branchCount` 为当前分支数 |
+| 1.3 | 打开完整面板 →「① 选择仓库」点「检测」 | 结果区显示仓库为是、当前分支 main |
+| 1.4 | 面板点「分支体检」 | 结果区显示体检分支数与违规数（未应用 git-flow 时通常 0 处违规） |
+
+---
+
+## 2. 模型应用与转换（小窗路径）
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 2.1 | 看小窗，未应用模型时 | 「当前模型：未应用」；四个模型按钮均非常规主按钮样式；底部「应用」**灰化不可点**；开分支区显示「先应用模型后可在小窗手动新建分支」 |
+| 2.2 | 点「Git Flow」→ 点「应用」 | 首次应用单击即生效；本地出现 `develop` 分支；提示「已应用 Git Flow」；小窗不关闭；Git Flow 按钮变**白底黑字**；当前模型显示「Git Flow（已应用）」 |
+| 2.3 | 查看记录文件 | `.dsh/config/dsh-git-branch-spec/branch-model.json` 存在，`model:"git-flow"`、`longLived:["main","develop"]`、含 `topicBranches`（feature/release/hotfix/support 的前缀、起点、合流目标） |
+| 2.4 | 查看 git 忽略 | `.git/info/exclude` 含 `.dsh/config/`；`git status` 看不到该记录文件 |
+| 2.5 | 再点「GitHub Flow」→ 点「应用」 | 出现**二次确认框**，列「预期：清除旧模型配置、写入新模型配置、补建必需的长期分支」与「风险：不删旧分支（develop 变普通分支）、不提交工作区改动」 |
+| 2.6 | 点「确认转换」 | 提示「已转换到 GitHub Flow」；`git config --local --get-regexp '^gitflow\.'` 为空；仓库根 `git-town.toml` 存在；**develop 分支仍在**；记录文件 `model:"github-flow"` |
+| 2.7 | 同模型再「应用」 | 幂等，不报错、不二次确认 |
+| 2.8 | 转换框点「取消」 | 配置与记录均不变 |
+| 2.9 | 选中某模型但未确认 → 关闭小窗 → 重开 | 选中状态**被清空**，只按已应用模型预选/或为空 |
+| 2.10 | 小窗顶部 | 「打开完整面板」在标题行、`[×]` 左侧；底部只剩右对齐「应用」 |
+
+---
+
+## 3. 自动管理流程（重点）
+
+先确认当前是 **git-flow**（若不是，按 2.2 应用一次）。
+
+### 3.1 `ensure-branch` 判断矩阵
+
+调用 `git_branch_model`，`action=ensure-branch`，按序验证：
+
+| 编号 | 仓库状态 | 参数 | 预期 `data` |
+|---|---|---|---|
+| 3.1.1 | 未应用任何模型的新仓库 | 无 | `needInput:true, reason:"no-model"` |
+| 3.1.2 | 已应用模型，在 main，工作区干净，无 intent | 无 | `action:"keep", branch:"main", reason:"clean"` |
+| 3.1.3 | 在 main，随便改一个未提交的文件 | 无 `name` | `needInput:true, reason:"need-branch-name", suggestedType:"feature"` |
+| 3.1.4 | 同上 | `name:"login"` | `action:"create", branch:"feature/login", model:"git-flow"`；当前分支变为 `feature/login`，且该分支从 **develop** 分出（用 `git log --oneline --decorate --graph --all` 看起点） |
+| 3.1.5 | 已在 `feature/login`（即使有改动） | `name:"other"` | `action:"keep", branch:"feature/login"`（topic 分支优先，不再新建） |
+| 3.1.6 | 切回 main，`git checkout <某commit> --detach` | 无 | `needInput:true, reason:"detached"` |
+| 3.1.7 | 应用 github-flow 后，在 main 有改动 | `name:"foo"` | `action:"create", branch:"foo"`；分支从 **main** 分出（gittown `hack`） |
+
+### 3.2 端到端：助手是否真的「先判断、拿不准先问」
+
+这是自动管理的核心，务必用自然语言让助手走一遍：
+
+1. 在 main 上改一个文件（不要提交）。
+2. 对助手说：「帮我准备提交这次改动」。
+3. **预期助手行为**：
+   - 先调用 `git_branch_model` `action=ensure-branch`；
+   - 拿到 `need-branch-name` 后，**用提问工具问你分支名**（而不是自己编一个）；
+   - 你回答一个名字后，助手再次调用 ensure-branch 带 `name`，创建并切到 topic 分支；
+   - 最后才谈提交。
+4. 反例（应记为失败）：助手没调 ensure-branch 就直接提交；或拿到 needInput 后自己决定分支名不问你。
+
+### 3.3 打开即自愈（reconcile）
+
+reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired / createdBranches / violations`。
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 3.3.1 | 新仓库只留引擎配置、无记录 → 打开面板 | `adopted:true`，记录文件被创建 |
+| 3.3.2 | 记录为 github-flow，手动删除仓库根 `git-town.toml` → 打开面板 | `repaired:true`，`git-town.toml` 被重建 |
+| 3.3.3 | 记录为 git-flow，手动删除 `develop` 分支 → 打开面板 | `develop` 被自动补建 |
+| 3.3.4 | 记录为 gitlab-flow → 打开面板 | `staging`、`production` 被自动补建 |
+| 3.3.5 | git-flow 模型下建一条不合前缀的分支（如 `random-branch`）→ 打开面板 | 状态行显示「体检 N 处违规」，`violations` 含该分支 |
+
+---
+
+## 4. 小窗与完整面板 UI
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 4.1 | 看输入框 chip | 与「已计划」**齐平**（28px），内容为图标 + 当前分支名；无 git/无分支时只剩图标 |
+| 4.2 | 未应用 / 已应用模型各看一次 chip | 未应用＝灰白药丸；已应用＝浅蓝底 + 蓝描边 + 蓝字 |
+| 4.3 | 鼠标悬停面板各按钮、下拉、输入框、小窗按钮、chip | 有底色提亮反馈；按下有更深反馈；禁用按钮无反馈 |
+| 4.4 | 用 Tab 键聚焦按钮/输入框 | 出现 2px 蓝色内描边环 |
+| 4.5 | 开分支下拉/输入框悬停与聚焦 | 同 4.3/4.4（这是此前「开分支区无高亮」的修复点） |
+| 4.6 | 面板「① 选择仓库」选目录 / 「跟随工作区」 | 手动指定生效，清除后回到当前工作区 |
+| 4.7 | 面板「③ 手动新建分支」 | git-flow 有类型+名称；其它模型只名称；成功提示「已创建 <分支>」 |
+| 4.8 | 面板头部「返回会话」 | 回到当前会话；左侧栏点会话也能回 |
+| 4.9 | 设置页入口 + 入口位置三档（两边/仅侧边栏/仅设置） | 侧边图标与设置页按档位显示，**chip 始终在** |
+| 4.10 | 小窗关闭方式 | 点 ×、Esc、点外部、点 chip 自身均可关闭 |
+
+---
+
+## 5. 文件落点与隔离
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 5.1 | 找插件产生的文件 | 只有 `.dsh/config/dsh-git-branch-spec/branch-model.json` 在仓库本地；`git-town.toml` / `.gitflow` 是引擎标准配置，仍在仓库根 |
+| 5.2 | `git status` | 记录文件不出现（被 `.git/info/exclude` 排除） |
+| 5.3 | 旧路径迁移：手工造一个 `.dsh/config/branch-model.json` → 打开面板 | 自动迁到新子目录并删除旧文件，内容不丢 |
+| 5.4 | `node plugin/scripts/branch-model.mjs status` | 打印记录与新/旧路径状态 |
+| 5.5 | `node plugin/scripts/branch-model.mjs set gitlab-flow` | 生成/更新记录文件，`model:"gitlab-flow"` |
+| 5.6 | `node plugin/scripts/setup.mjs` | 自检通过（node/git/sidecar/package） |
+
+---
+
+## 6. 助手上下文
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 6.1 | 在新会话问助手「有哪些 skill」或看技能列表 | 出现 `git-branch-spec` 与 `git-branch-spec-setup` 两个运行时 skill |
+| 6.2 | 观察助手系统提示/行为 | 有静态指引：改代码/提交前先读 `.dsh/config/dsh-git-branch-spec/branch-model.json`、先 `ensure-branch`、拿不准先问用户 |
+| 6.3 | 让助手在测试仓库开分支但不给名字 | 先问用户分支名，而不是自己定（同 3.2） |
+
+---
+
+## 7. 已知边界与观察点（测试时记录现象，不预设为通过）
+
+> 首轮测试后已修复下列 1、2、3；4、5、6 仍为现状。
+
+1. ~~工具 `select` 与 UI「应用」路径不同~~（**已修复**）：`select` 现统一委托 `applyModel`，会做转换清旧配置，不再产生双配置残留。
+2. ~~工具描述过时~~（**已修复**）：`git_branch_model` 的 description 已改为「所有引擎本地移植，无需外部 CLI」。
+3. **git-flow 转换残留**（**已修复**）：`git config --remove-section gitflow` 只删主段、留下 `[gitflow "branch.x"]` 子段的问题，改为逐键 `--unset-all`，Node 桥与 Rust `remove_section` 均已修。验证：转换后 `git config --local --get-regexp '^gitflow\.'` 应为 0 行。
+4. **trunk-based 与 github-flow 的引擎配置相同**（都是 `[branches] main="main"`）：只有本地记录能区分；换机器首次打开会把 trunk 暂识别为 github-flow，需显式应用一次以写入准确记录。
+5. **非 git-flow 模型的分支体检是占位**：`audit` 的违规检查只覆盖 git-flow 前缀；其它模型下通常 `violations:[]`。
+6. **chip 分支名刷新时机**：创建分支后 chip 的分支名可能要重开小窗或切换会话才更新（chip 按 cwd 变化刷新）。
+7. **无后台常驻监视**：自动维护只在打开面板/小窗时触发；不会在后台持续监听改动。
+8. **沙箱限制**：sidecar 只能对**工作区内**的仓库写 `.git/config`；工作区外仓库的模型应用/转换会失败（见 §0）。
+
+---
+
+## 8. 测试后清理
+
+- 删除临时测试仓库目录即可；记录文件随仓库一起删除。
+- 如果误在插件仓库测试产生了 `git-town.toml` 或 `.dsh/config/`，删除它们（`git status` 应恢复干净）。
+- 若提交了测试分支，切回 main 后删除测试分支：`git branch -D <测试分支>`。
+
+## 9. 问题记录格式
+
+发现问题时按此格式记录，便于快速定位：
+
+```
+编号：T2.6
+步骤：在已应用 git-flow 的仓库点 GitHub Flow → 应用 → 确认转换
+预期：gitflow.* 清空、git-town.toml 生成、develop 保留
+实际：？（贴具体现象 / 报错原文 / 截图）
+环境：测试仓库路径、会话 cwd、模型记录内容
+```

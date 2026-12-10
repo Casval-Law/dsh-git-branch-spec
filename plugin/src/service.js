@@ -161,7 +161,19 @@ async function ensureLongLived(cwd, model) {
 async function dropGitflowConfig(cwd) {
   const g = await git(cwd, ['config', '--local', '--get-regexp', '^gitflow\\.']);
   const hadSection = g.ok && g.stdout.trim().length > 0;
-  await git(cwd, ['config', '--remove-section', 'gitflow']);
+  // `--remove-section gitflow` only drops the bare [gitflow] section; the
+  // [gitflow "branch.<name>"] subsections survive it. Unset each key instead.
+  if (hadSection) {
+    const keys = g.stdout
+      .split(/\r?\n/)
+      .map((l) => l.trim().split(/\s+/)[0])
+      .filter(Boolean);
+    for (const key of keys) {
+      await git(cwd, ['config', '--local', '--unset-all', key]);
+    }
+  }
+  // Belt-and-braces: try the section removal too (harmless if already gone).
+  await git(cwd, ['config', '--local', '--remove-section', 'gitflow']);
   let hadFile = false;
   try {
     await fsp.access(join(cwd, '.gitflow'));
@@ -239,8 +251,16 @@ export function createService({ client, ctx, defaultCwd }) {
     return client.call('audit', { cwd });
   }
 
-  function select(cwd, model, opts = {}) {
-    return client.call('select', { model, shared: !!opts.shared, cwd });
+  // Apply a model through the same path as the UI: when a different model is
+  // already applied this becomes a conversion (clear the old engine config,
+  // write the new one, ensure required long-lived branches). `shared` still
+  // requests a committable .gitflow for git-flow.
+  async function select(cwd, model, opts = {}) {
+    const r = await applyModel(cwd, model, true, { shared: !!opts.shared });
+    if (r && r.ok) {
+      return { ok: true, message: null, data: { model, configFile: model === 'git-flow' ? '.gitflow' : 'git-town.toml' } };
+    }
+    return { ok: false, error: (r && r.error) || 'select failed' };
   }
 
   // Create a branch honoring the effective model: git-flow uses typed start
@@ -266,7 +286,8 @@ export function createService({ client, ctx, defaultCwd }) {
     const dd = await detect(cwd);
     if (!dd || !dd.repo) return { ok: true, data: { needInput: true, reason: 'not-repo' } };
     const current = dd.currentBranch || '';
-    if (!current) return { ok: true, data: { needInput: true, reason: 'detached', model } };
+    // `git rev-parse --abbrev-ref HEAD` returns "HEAD" (not empty) when detached.
+    if (!current || current === 'HEAD') return { ok: true, data: { needInput: true, reason: 'detached', model } };
     const rules = rulesFor(model);
     const longLived = rules.longLived || [];
     const onLong = longLived.includes(current);
@@ -328,7 +349,7 @@ export function createService({ client, ctx, defaultCwd }) {
 
   // Apply or convert to a model. Conversion (a different model already applied)
   // is refused unless `convert` is set — the UI gates that behind a confirm.
-  async function applyModel(cwd, model, convert) {
+  async function applyModel(cwd, model, convert, opts = {}) {
     if (!MODELS.includes(model)) return { ok: false, error: 'unknown model: ' + model };
     const dd = await detect(cwd);
     const rec = await readRecord(cwd);
@@ -344,7 +365,8 @@ export function createService({ client, ctx, defaultCwd }) {
     } else if (prev === 'git-flow' && (await dropGitflowConfig(cwd))) {
       removed.push('gitflow config');
     }
-    const sel = await select(cwd, model);
+    // Low-level write (never call `select` here — select delegates to applyModel).
+    const sel = await client.call('select', { model, shared: !!opts.shared, cwd });
     if (sel && sel.ok === false) return { ok: false, error: sel.message || sel.error || 'apply failed' };
     const created = await ensureLongLived(cwd, model);
     await writeRecord(cwd, rulesFor(model));

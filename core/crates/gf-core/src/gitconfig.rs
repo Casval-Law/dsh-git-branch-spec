@@ -74,11 +74,38 @@ pub fn get_regexp(cwd: &Path, regex: &str) -> Vec<ConfigEntry> {
     }
 }
 
+/// Remove every `gitflow.*` key. `git config --remove-section gitflow` only
+/// drops the bare `[gitflow]` section and leaves `[gitflow "branch.<n>"]`
+/// subsections behind, so unset each key individually first.
 pub fn remove_section(cwd: &Path, section: &str) {
+    let regex = format!("^{}\\.", regex_escape(section));
+    let keys: Vec<String> = get_regexp(cwd, &regex)
+        .into_iter()
+        .map(|e| e.key)
+        .collect();
+    for key in keys {
+        let _ = Command::new("git")
+            .args(["config", "--local", "--unset-all", key.as_str()])
+            .current_dir(cwd)
+            .status();
+    }
     let _ = Command::new("git")
         .args(["config", "--local", "--remove-section", section])
         .current_dir(cwd)
         .status();
+}
+
+/// Minimal regex escape for the section name (sections are plain identifiers).
+fn regex_escape(s: &str) -> String {
+    s.chars()
+        .flat_map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.' {
+                vec![c]
+            } else {
+                vec!['\\', c]
+            }
+        })
+        .collect()
 }
 
 pub fn set_file(file: &Path, key: &str, value: &str) -> Result<(), String> {
