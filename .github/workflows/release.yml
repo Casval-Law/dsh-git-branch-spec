@@ -47,7 +47,22 @@ jobs:
           $ver = node -p "require('./plugin/package.json').version"
           if ($tag -ne $ver) { Write-Error "tag v$tag != plugin version $ver"; exit 1 }
 
+      - name: Check whether this version is already on npm
+        id: npmversion
+        shell: pwsh
+        working-directory: plugin
+        run: |
+          $v = node -p "require('./package.json').version"
+          $existing = npm view "dsh-git-branch-spec@$v" version 2>$null
+          if ($LASTEXITCODE -eq 0 -and $existing) {
+            "exists=true"  >> $env:GITHUB_OUTPUT
+            Write-Host "dsh-git-branch-spec@$v already published; skipping npm publish."
+          } else {
+            "exists=false" >> $env:GITHUB_OUTPUT
+          }
+
       - name: Publish to npm (OIDC trusted publishing)
+        if: steps.npmversion.outputs.exists != 'true'
         working-directory: plugin
         run: npm publish --access public
 
@@ -56,4 +71,6 @@ jobs:
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create $env:GITHUB_REF_NAME --generate-notes
+        run: |
+          gh release view $env:GITHUB_REF_NAME 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create $env:GITHUB_REF_NAME --generate-notes }
