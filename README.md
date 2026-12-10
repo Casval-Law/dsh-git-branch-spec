@@ -96,6 +96,15 @@ node plugin/scripts/setup.mjs                 # 安装自检（node/git/sidecar�
 
 版本号记为 `0.0.<提交数>`。发布到 npm 的包是 `plugin/` 目录，包内含预编译 sidecar（`plugin/bin` 不随 git 提交，但会打进 npm 包）。
 
+## 致谢
+
+本插件的分支模型逻辑来自两个优秀开源项目的移植，特此致谢：
+
+- **[git-flow-next](https://github.com/gittower/git-flow-next)**（BSD-2-Clause）—— 提供了 git-flow 分支模型（feature / release / hotfix / support、init/config 等）的实现参考，本插件据此移植了对应命令语义。
+- **[Git Town](https://github.com/git-town/git-town)**（MIT）—— 提供了 GitHub Flow / GitLab Flow / trunk-based 以及栈式分支（hack / append / prepend / set-parent 等）的实现参考，本插件据此移植了对应命令语义。
+
+感谢两个项目作者与社区的长期维护，让分支规范化可以自包含地实现。移植件的来源、版本与改动详见 [`plugin/THIRD-PARTY-NOTICES.md`](./plugin/THIRD-PARTY-NOTICES.md) 与 [`docs/port/PROVENANCE.md`](./docs/port/PROVENANCE.md)。
+
 ## 许可
 
 本项目自身 [MIT](./LICENSE)。包含从 git-flow-next（BSD-2-Clause）与 Git Town（MIT）移植的代码，完整许可见 [`plugin/THIRD-PARTY-NOTICES.md`](./plugin/THIRD-PARTY-NOTICES.md) 与 [`docs/port/PROVENANCE.md`](./docs/port/PROVENANCE.md)。
