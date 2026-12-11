@@ -1,7 +1,7 @@
 {
   "name": "dsh-git-branch-spec-workspace",
   "private": true,
-  "version": "0.0.32",
+  "version": "0.0.33",
   "description": "Workspace for the dsh-git-branch-spec DSH plugin: Rust core (ported git-flow / Git Town) + web panel bundle.",
   "type": "module",
   "license": "MIT",

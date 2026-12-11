@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const API = '/api/dsh-git-branch-spec';
     const LS_LOC = 'dsh-git-branch-spec.entryLocation';
     const LS_PATH = 'dsh-git-branch-spec.repoPath';
-    const VERSION = '0.0.32';
+    const VERSION = '0.0.33';
     const REPO_URL = 'https://github.com/Casval-Law/dsh-git-branch-spec';
 
     // Hover / focus affordances for the plugin's own buttons (DSH conventions).
