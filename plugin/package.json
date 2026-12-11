@@ -1,6 +1,6 @@
 {
   "name": "dsh-git-branch-spec",
-  "version": "0.0.33",
+  "version": "0.0.34",
   "private": false,
   "type": "module",
   "description": "Select and standardize a Git branch model (git-flow / GitHub Flow / GitLab Flow / trunk-based) in DeepSeek Harness, backed by a Rust core ported from git-flow-next and Git Town.",
