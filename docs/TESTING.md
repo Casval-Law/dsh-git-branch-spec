@@ -92,6 +92,11 @@
 | 3.3.18 | 让基线前进使某 topic `behind>0` | `freshness.stale:true` |
 | 3.3.19 | 合并 `feature/x` 到 `develop` 后 | `git branch` 仍含 `feature/x`；分支列表该项标「已合并」；合并提示含「仍保留（已合并，可安全删除）」 |
 | 3.3.20 | 对已合并的 `feature/x` 点「删除已合并」 | 分支被删除（`git branch -d`），`develop` 内容不变 |
+| 3.3.21 | git-flow 下从 `feature/x` 分叉 `feature/x-polish` 后查合并目标 | `mergeStatus.target = feature/x`（父分支，非 develop） |
+| 3.3.22 | github-flow 下从 `feature/y` 分叉 `feature/y-polish` 后查合并目标 | `target = feature/y`（父分支，非 main） |
+| 3.3.23 | 工作区有未提交改动时点合并 | 被拒绝（`worktree-not-clean`），面板提示先提交；不切分支、不改历史 |
+| 3.3.24 | 刚创建、尚无提交的 topic 分支 | `merged=false`，不显示「已合并」 |
+| 3.3.25 | 子分支合回任务分支后删除该子分支 | 判定为已合并，无需 force |
 
 ### 3.4 打开即自愈（reconcile）
 

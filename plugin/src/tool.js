@@ -171,6 +171,7 @@ export function registerTool(ctx, service) {
         case 'merge': {
           const st = await service.mergeStatus(cwd, args.name, args.into);
           if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown'), data: st.data };
+          if (st.data.dirty) return { ok: false, error: 'worktree-not-clean', hint: '工作区有未提交改动，请先提交或暂存后再合并。', data: st.data };
           if (!args.confirm) {
             return {
               ok: false,

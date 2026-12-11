@@ -577,6 +577,14 @@ window.__ModuleLoader__.load({
       const [branchRenameVal, setBranchRenameVal] = React.useState('');
       const [branchDeleting, setBranchDeleting] = React.useState(0); // 0 none, 1 confirm, 2 unmerged confirm
       const [branchDelAhead, setBranchDelAhead] = React.useState(0);
+      // A newly selected branch must not inherit the previous branch's pending
+      // rename/delete confirmation state.
+      React.useEffect(() => {
+        setBranchRenaming(false);
+        setBranchRenameVal('');
+        setBranchDeleting(0);
+        setBranchDelAhead(0);
+      }, [branchSel]);
       const [mergeInfo, setMergeInfo] = React.useState(null);
       const [repoConfirm, setRepoConfirm] = React.useState(false);
 
@@ -619,7 +627,7 @@ window.__ModuleLoader__.load({
         try {
           const m = await getJson('/merge/status', q);
           const md = m && (m.data || m);
-          setMergeInfo(md && md.mergeable ? md : null);
+          setMergeInfo(md && (md.mergeable || md.dirty) ? md : null);
         } catch {
           setMergeInfo(null);
         }
@@ -749,7 +757,7 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setBranchMsgP('');
         try {
-          const r = await getJson('/merge/run', { ...base(), branch: mergeInfo.branch });
+          const r = await getJson('/merge/run', { ...base(), branch: mergeInfo.branch, into: mergeInfo.target });
           const rd = r && (r.data || r);
           if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '合并失败');
           else setBranchMsgP('已合并 ' + (rd && rd.merged) + ' 到 ' + (rd && rd.into) + '，当前在 ' + ((rd && rd.current) || (rd && rd.into)) + '；' + (rd && rd.merged) + ' 仍保留（已合并，可安全删除）');
@@ -1048,12 +1056,18 @@ window.__ModuleLoader__.load({
               )
             : null,
           mergeInfo
-            ? h(
-                'div',
-                { style: { marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
-                h('span', { style: { ...SUB } }, '可将 ' + mergeInfo.branch + ' 无冲突合并到 ' + mergeInfo.target + '。'),
-                h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: doMerge }, '合并到 ' + mergeInfo.target)
-              )
+            ? mergeInfo.dirty
+              ? h(
+                  'div',
+                  { style: { marginTop: 10, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
+                  '工作区有未提交改动，提交或暂存后才能合并到 ' + mergeInfo.target + '。'
+                )
+              : h(
+                  'div',
+                  { style: { marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                  h('span', { style: { ...SUB } }, '可将 ' + mergeInfo.branch + ' 无冲突合并到 ' + mergeInfo.target + '。'),
+                  h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: doMerge }, '合并到 ' + mergeInfo.target)
+                )
             : null
         ),
 
@@ -1428,6 +1442,12 @@ window.__ModuleLoader__.load({
       const [popRenameVal, setPopRenameVal] = React.useState('');
       const [popDeleting, setPopDeleting] = React.useState(0);
       const [popDelAhead, setPopDelAhead] = React.useState(0);
+      React.useEffect(() => {
+        setPopRenaming(false);
+        setPopRenameVal('');
+        setPopDeleting(0);
+        setPopDelAhead(0);
+      }, [popBranchSel]);
       const boxRef = React.useRef(null);
       const open = !!state.open;
       const appliedModel = appliedFrom(info, status);

@@ -213,7 +213,7 @@ async function isDirty(cwd) {
 async function branchMeta(cwd, name, base) {
   const b = base || (await mainRef(cwd));
   const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + name]);
-  if (!exists.ok) return { base: b, ahead: 0, lastCommit: null, unmerged: false };
+  if (!exists.ok) return { base: b, ahead: 0, behind: 0, atBase: false, lastCommit: null, unmerged: false };
   let ahead = 0;
   const r = await git(cwd, ['rev-list', '--count', b + '..' + name]);
   if (r.ok) ahead = parseInt(r.stdout.trim(), 10) || 0;
@@ -221,13 +221,32 @@ async function branchMeta(cwd, name, base) {
   let behind = 0;
   const rb = await git(cwd, ['rev-list', '--count', name + '..' + b]);
   if (rb.ok) behind = parseInt(rb.stdout.trim(), 10) || 0;
+  // A branch whose tip equals its base tip carries no work of its own (an
+  // unused branch); it must not be reported as "merged".
+  let atBase = false;
+  const tip = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + name]);
+  const baseTip = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + b]);
+  if (tip.ok && baseTip.ok) atBase = tip.stdout.trim() === baseTip.stdout.trim();
   let lastCommit = null;
   const lg = await git(cwd, ['log', '-1', '--format=%s%x1f%cI', name]);
   if (lg.ok && lg.stdout.trim()) {
     const parts = lg.stdout.trim().split('\x1f');
     lastCommit = { subject: parts[0] || '', date: parts[1] || '' };
   }
-  return { base: b, ahead, behind, lastCommit, unmerged: !anc.ok };
+  return { base: b, ahead, behind, atBase, lastCommit, unmerged: !anc.ok };
+}
+
+// The branch a topic branch was created from. The engines record this locally:
+// Git Town writes `git-town-branch.<name>.parent`, Git Flow writes
+// `gitflow.branch.<name>.base`. Falls back to '' when unknown.
+async function branchParent(cwd, branch) {
+  const n = (branch || '').trim();
+  if (!n) return '';
+  const gt = await git(cwd, ['config', '--get', 'git-town-branch.' + n + '.parent']);
+  if (gt.ok && gt.stdout.trim()) return gt.stdout.trim();
+  const gf = await git(cwd, ['config', '--get', 'gitflow.branch.' + n + '.base']);
+  if (gf.ok && gf.stdout.trim()) return gf.stdout.trim();
+  return '';
 }
 
 async function ensureLongLived(cwd, model) {
@@ -353,9 +372,9 @@ export function createService({ client, ctx, defaultCwd }) {
         const t = topics.find((x) => x.prefix && name.startsWith(x.prefix));
         if (t) { role = 'topic'; startPoint = t.startPoint || ''; mergeTo = t.mergeTo || []; }
       }
-      const base = mergeTo[0] || (rules && rules.mainBranch) || 'main';
+      const base = (await branchParent(root, name)) || mergeTo[0] || (rules && rules.mainBranch) || 'main';
       const meta = await branchMeta(root, name, base);
-      return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged };
+      return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged && !meta.atBase };
     }));
     return { ok: true, data: { repo: true, repoRoot: root, currentBranch: current, branches, unborn, effectiveModel: model, record: rec || null, detected: det, source: rec ? 'record' : det ? 'detected' : 'none' } };
   }
@@ -441,6 +460,9 @@ export function createService({ client, ctx, defaultCwd }) {
       if (!mk.ok) return { ok: false, error: mk.stderr.trim() || 'create failed' };
       const co = await git(cwd, ['checkout', full]);
       if (!co.ok) return { ok: false, error: co.stderr.trim() || 'checkout failed' };
+      // Record the parent so merge/delete know the sub-branch returns to the
+      // task branch rather than the model's default parent.
+      await git(cwd, ['config', 'git-town-branch.' + full + '.parent', b]);
       return { ok: true, data: { branch: full, base: b } };
     }
     return client.call('run', { engine: 'gittown', command: 'hack', args: [full], cwd });
@@ -639,9 +661,9 @@ export function createService({ client, ctx, defaultCwd }) {
           mergeTo = t.mergeTo || [];
         }
       }
-      const base = mergeTo[0] || (rules && rules.mainBranch) || 'main';
+      const base = (await branchParent(cwd, name)) || mergeTo[0] || (rules && rules.mainBranch) || 'main';
       const meta = await branchMeta(cwd, name, base);
-      return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged };
+      return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged && !meta.atBase };
     }));
     return { ok: true, data: { model: model || null, currentBranch: current, branches, unborn } };
   }
@@ -690,7 +712,11 @@ export function createService({ client, ctx, defaultCwd }) {
   // Whether `branch` can be merged into its parent with no conflicts. Target is
   // the start point recorded in the model rules (git-flow: develop/main by
   // type; git-town: main), falling back to the main branch.
-  function mergeTargetFor(model, branch, rules) {
+  // Where a topic branch merges to: its recorded parent first (so sub-branches
+  // merge back into their task branch), otherwise the model's rule.
+  async function resolveMergeTarget(cwd, model, branch, rules) {
+    const parent = await branchParent(cwd, branch);
+    if (parent && parent !== branch) return parent;
     let base = (rules && rules.mainBranch) || 'main';
     if (rules && Array.isArray(rules.topicBranches)) {
       const hit = rules.topicBranches.find((b) => b.prefix && branch.startsWith(b.prefix));
@@ -712,7 +738,7 @@ export function createService({ client, ctx, defaultCwd }) {
     const longLived = rules.longLived || [];
     if (longLived.includes(b)) return { ok: true, data: { mergeable: false, dirty, reason: 'long-lived' } };
     const explicit = (into || '').trim();
-    const target = explicit || mergeTargetFor(model, b, rules);
+    const target = explicit || (await resolveMergeTarget(cwd, model, b, rules));
     if (target === b) return { ok: true, data: { mergeable: false, dirty, reason: 'same-branch' } };
     const hasTarget = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + target]);
     if (!hasTarget.ok) return { ok: true, data: { mergeable: false, dirty, target, reason: 'no-target' } };
@@ -733,6 +759,9 @@ export function createService({ client, ctx, defaultCwd }) {
   }
 
   async function mergeBranch(cwd, branch, into) {
+    // Never merge with a dirty worktree: the checkout-and-merge would carry
+    // uncommitted changes onto the target branch and can fail halfway.
+    if (await isDirty(cwd)) return { ok: false, error: 'worktree-not-clean', dirty: true };
     const st = await mergeStatus(cwd, branch, into);
     if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown') };
     const target = st.data.target;
@@ -824,7 +853,7 @@ export function createService({ client, ctx, defaultCwd }) {
     const rules = rulesFor(model);
     const branches = d.branches || [];
     const candidates = branches.filter((b) => b.role !== 'longlived' && b.unmerged && b.ahead > 0);
-    const discardedMerged = branches.filter((b) => b.role === 'topic' && !b.unmerged).length;
+    const discardedMerged = branches.filter((b) => b.merged).length;
     const suggestion = suggestionFromIntent(opts.intent, model, rules);
     const cur = branches.find((b) => b.current) || null;
     const currentRole = cur ? cur.role : 'other';
@@ -890,7 +919,7 @@ export function createService({ client, ctx, defaultCwd }) {
         currentType,
         longLived: rules.longLived || [],
         policy,
-        strategy: { taskType: suggestion.type, requiredType, mustWorkOnTopic: !trunk, currentCompliant: trunk ? true : currentRole === 'topic' },
+        strategy: { taskType: suggestion.type, typeConfidence: suggestion.confidence, requiredType, mustWorkOnTopic: !trunk, currentCompliant: trunk ? true : currentRole === 'topic' },
         freshness: { behind, stale },
         recommendation: {
           action,
@@ -941,11 +970,12 @@ export function createService({ client, ctx, defaultCwd }) {
     const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + n]);
     if (!exists.ok) return { ok: false, error: 'branch not found: ' + n };
     const base0 = (rules && rules.mainBranch) || (await mainRef(cwd));
-    let base = base0;
-    if (rules && Array.isArray(rules.topicBranches)) {
+    let base = await branchParent(cwd, n);
+    if (!base && rules && Array.isArray(rules.topicBranches)) {
       const hit = rules.topicBranches.find((b) => b.prefix && n.startsWith(b.prefix));
       if (hit && Array.isArray(hit.mergeTo) && hit.mergeTo.length) base = hit.mergeTo[0];
     }
+    if (!base) base = base0;
     const meta = await branchMeta(cwd, n, base);
     if (meta.unmerged && !opts.force) {
       return { ok: false, needConfirm: true, reason: 'unmerged', branch: n, ahead: meta.ahead, base };
