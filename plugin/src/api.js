@@ -9,7 +9,7 @@ function jsonResponse(value, status = 200) {
   });
 }
 
-export function registerRoutes(ctx, service) {
+export function registerRoutes(adapter, service) {
   const resource = async (request) => {
     const url = new URL(request.url, 'http://localhost');
     const q = url.searchParams;
@@ -65,7 +65,7 @@ export function registerRoutes(ctx, service) {
     }
   };
 
-  return ctx.webServer.register({
+  return adapter.registerWebRoute({
     kind: 'prefix',
     path: '/api/dsh-git-branch-spec',
     resource,

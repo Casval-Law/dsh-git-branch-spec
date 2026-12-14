@@ -3,8 +3,8 @@
 // reads the session's durable cwd (agent.session.header.cwd), so it always
 // reflects the workspace the user is actually in (not a global guess).
 
-export function registerCommand(ctx, service) {
-  return ctx.commands.register({
+export function registerCommand(adapter, service) {
+  return adapter.registerCommand({
     name: 'git-branch-spec',
     description: 'Show the current workspace repository for Git branch conventions',
     recordInput: false,

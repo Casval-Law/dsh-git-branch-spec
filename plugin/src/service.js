@@ -306,13 +306,11 @@ async function dropGittownConfig(cwd) {
   return had;
 }
 
-export function createService({ client, ctx, defaultCwd }) {
+export function createService({ client, adapter, defaultCwd }) {
   async function cwdFor(agent) {
     try {
-      const wd = ctx.get('workingDirectory');
-      if (agent && wd && typeof wd.ensure === 'function') {
-        return await wd.ensure(agent);
-      }
+      const ensured = await adapter.ensureWorkingDirectory(agent);
+      if (ensured !== undefined) return ensured;
     } catch {
       /* ignore */
     }
@@ -388,13 +386,7 @@ export function createService({ client, ctx, defaultCwd }) {
   async function defaultRepo() {
     const candidates = [];
     try {
-      const reg = ctx.get('workspaceRegistry');
-      if (reg && typeof reg.list === 'function') {
-        for (const w of reg.list() || []) {
-          const p = w && (w.path || w.directory);
-          if (p) candidates.push(p);
-        }
-      }
+      for (const p of adapter.listWorkspacePaths()) candidates.push(p);
     } catch {}
     if (defaultCwd) candidates.push(defaultCwd);
     const seen = new Set();
@@ -1004,8 +996,7 @@ export function createService({ client, ctx, defaultCwd }) {
 
   // Worktree-capable start uses the DSH `worktrees` service (needs a session/agent).
   async function startInWorktree(cwd, engine, command, opts, agent, type) {
-    const wt = ctx.get('worktrees');
-    if (!wt) throw new Error('worktrees service is unavailable in this profile');
+    if (!adapter.worktreesAvailable()) throw new Error('worktrees service is unavailable in this profile');
     if (!agent) {
       throw new Error(
         'creating a worktree needs a chat session — use the git_branch_model tool, or start the branch without a worktree'
@@ -1018,13 +1009,13 @@ export function createService({ client, ctx, defaultCwd }) {
     if (!b) throw new Error('invalid branch type: ' + t);
     const full = (b.prefix || '') + (opts.name || '');
     const from = opts.base || b.startPoint || b.parent;
-    const created = await wt.create(agent, { name: full, from });
+    const created = await adapter.createWorktree(agent, { name: full, from });
     return { ok: true, message: null, data: { worktree: created } };
   }
 
   return {
     client,
-    ctx,
+    adapter,
     defaultCwd,
     cwdFor,
     detect,

@@ -11,3 +11,6 @@ published. Until then it is maintained manually.
 
 - Initial development: Rust core (ported git-flow; Git Town in progress), DSH web panel with entry-location choice, and newbie-friendly quick start.
 - Repository renamed to `dsh-git-branch-spec`; first public release **v0.0.27** on npm and GitHub.
+- DSH 0.3.0-rc.2 适配：新增 DSH 适配层（host `plugin/src/dsh-adapter.js`，client `plugin/client.js` 的 `createClientDshAdapter`）；`plugin/package.json` 声明 `engines.dsh` `>=0.3.0-rc.2 <0.4.0`，`engines.node` 升到 `>=24.22.3`；CI 与 release 增加 `scripts/check-dsh-compat.mjs` 版本检查。
+- 版本号改为单一来源：`plugin/package.json` 的 `version` 由 `scripts/sync-version.mjs` 同步到根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 状态行（当前 0.0.35）。
+- 新增 ADR 0012《DSH 版本适配层与兼容声明》与 GLOSSARY 词条「DSH 适配层」；`JSON-RPC 桥` 释义的「适配层」改为「桥接层」。

@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const API = '/api/dsh-git-branch-spec';
     const LS_LOC = 'dsh-git-branch-spec.entryLocation';
     const LS_PATH = 'dsh-git-branch-spec.repoPath';
-    const VERSION = '0.0.34';
+    const VERSION = '0.0.35';
     const REPO_URL = 'https://github.com/Casval-Law/dsh-git-branch-spec';
 
     // Hover / focus affordances for the plugin's own buttons (DSH conventions).
@@ -1967,15 +1967,39 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // DSH adapter layer (client half): the only place that talks to the DSH
+    // web runtime interfaces (slots, uiWorkspace, layout, effect).
+    function createClientDshAdapter(ctx) {
+      return {
+        effect(fn) {
+          return ctx.effect(fn);
+        },
+        pickDirectory() {
+          const ui = ctx.get('uiWorkspace');
+          return ui && typeof ui.pickDirectory === 'function' ? ui.pickDirectory() : Promise.resolve(null);
+        },
+        selectPanel(id) {
+          const layout = ctx.get('layout');
+          if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(id);
+        },
+        slots: {
+          inject(name, factory) {
+            return ctx.slots.inject(name, factory);
+          },
+          register(spec, component) {
+            return ctx.slots.register(spec, component);
+          },
+        },
+      };
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
-        pickDirectoryFn = () => {
-          const ui = ctx.get('uiWorkspace');
-          return ui && typeof ui.pickDirectory === 'function' ? ui.pickDirectory() : Promise.resolve(null);
-        };
+        const dsh = createClientDshAdapter(ctx);
+        pickDirectoryFn = () => dsh.pickDirectory();
         // Inject hover / focus styles for the plugin's own buttons.
-        ctx.effect(() => {
+        dsh.effect(() => {
           if (typeof document === 'undefined') return;
           const el = document.createElement('style');
           el.setAttribute('data-dsh-git-branch-spec', 'hover-focus');
@@ -1987,21 +2011,15 @@ window.__ModuleLoader__.load({
             } catch {}
           };
         });
-        // Navigation hooks (need ctx).
-        returnToConversationFn = () => {
-          const layout = ctx.get('layout');
-          if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(null);
-        };
-        openFullPanelFn = () => {
-          const layout = ctx.get('layout');
-          if (layout && typeof layout.selectPanel === 'function') layout.selectPanel('git-branch-spec');
-        };
+        // Navigation hooks (go through the adapter).
+        returnToConversationFn = () => dsh.selectPanel(null);
+        openFullPanelFn = () => dsh.selectPanel('git-branch-spec');
 
         // Always-on composer entries: the chip (small button) and its popover
         // (small window). These are NOT gated by the entry-location setting —
         // the chip is the in-composer quick entry.
-        ctx.slots.inject('conversation.input.left', () =>
-          ctx.slots.register(
+        dsh.slots.inject('conversation.input.left', () =>
+          dsh.slots.register(
             {
               name: 'conversation.input.left',
               id: 'git-branch-spec',
@@ -2011,14 +2029,14 @@ window.__ModuleLoader__.load({
             ComposerChip
           )
         );
-        ctx.slots.inject('shell.overlay', () =>
-          ctx.slots.register({ name: 'shell.overlay', id: 'git-branch-spec-popover', order: 60 }, QuickPopover)
+        dsh.slots.inject('shell.overlay', () =>
+          dsh.slots.register({ name: 'shell.overlay', id: 'git-branch-spec-popover', order: 60 }, QuickPopover)
         );
         // The full management panel is ALWAYS registered so the chip's
         // "打开完整面板" reaches it even when the sidebar icon is hidden
         // (entryLocation = settings).
-        ctx.slots.inject('main', () =>
-          ctx.slots.register({ name: 'main', key: 'git-branch-spec' }, PanelPage)
+        dsh.slots.inject('main', () =>
+          dsh.slots.register({ name: 'main', key: 'git-branch-spec' }, PanelPage)
         );
 
         const locDisposers = [];
@@ -2035,8 +2053,8 @@ window.__ModuleLoader__.load({
           // Native side entry: a left-rail icon whose id selects the main panel.
           if (loc === 'both' || loc === 'sidebar') {
             locDisposers.push(
-              ctx.slots.inject('sidebar.panellist', () =>
-                ctx.slots.register(
+              dsh.slots.inject('sidebar.panellist', () =>
+                dsh.slots.register(
                   { name: 'sidebar.panellist', id: 'git-branch-spec', order: 6, label: () => 'Git 分支规范' },
                   SidebarIcon
                 )
@@ -2046,8 +2064,8 @@ window.__ModuleLoader__.load({
           // Settings page entry.
           if (loc === 'both' || loc === 'settings') {
             locDisposers.push(
-              ctx.slots.inject('settings.section', () =>
-                ctx.slots.register({ name: 'settings.section', id: 'git-branch-spec', order: 50, label: () => 'Git 分支规范' }, PanelSection)
+              dsh.slots.inject('settings.section', () =>
+                dsh.slots.register({ name: 'settings.section', id: 'git-branch-spec', order: 50, label: () => 'Git 分支规范' }, PanelSection)
               )
             );
           }

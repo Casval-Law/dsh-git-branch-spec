@@ -16,7 +16,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24.22.3
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -31,6 +31,14 @@ jobs:
           node --check plugin/client.js
           node scripts/check-port-coverage.mjs
           node plugin/scripts/sync-detail.mjs --check
+
+      - name: DSH compat + version sync + adapter test
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/sync-version.mjs --check
+          node scripts/check-dsh-compat.mjs
+          node --test plugin/test/dsh-adapter.test.mjs
 
       - name: Inspect npm package contents (no publish)
         working-directory: plugin

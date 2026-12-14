@@ -19,6 +19,7 @@
 - **分支规范表**：模型介绍内含三线表（分支类型 / 来源 / 合并去向 / 允许的变更 / 生命周期）；分支表按「分支 / 类型 / 起点 / 合并目标 / 当前 / 操作」展示，空仓库也会显示 `main` 并提示「尚无提交」。
 - **可逆**：面板与小窗都提供「取消应用」，清除插件配置与模型记录，**不删分支、不提交改动**。
 - **助手协同**：内置 `git-branch-spec` 技能与 `git_branch_model` 工具；助手在改代码/提交前会先判断改动落点，拿不准先问你。
+- **DSH 适配层**：DSH 宿主接口（工具/命令/路由/插槽/工作目录/工作树等）都收口在 `plugin/src/dsh-adapter.js` 与 `plugin/client.js` 的 `createClientDshAdapter`，DSH 升级只改这一层。
 
 ## 安装
 
@@ -89,6 +90,9 @@ node scripts/build-core.mjs                   # 编译并复制 win-x64 sidecar 
 node scripts/check-port-coverage.mjs          # 移植冗余/溯源守卫
 pnpm --dir plugin pack --dry-run              # 查看 npm 包内容（不发布）
 node plugin/scripts/setup.mjs                 # 安装自检（node/git/sidecar）
+node scripts/sync-version.mjs --check        # 版本号单一来源一致
+node scripts/check-dsh-compat.mjs            # engines.dsh 是否覆盖最新 dsh-v* 标签（--latest 可注入）
+node --test plugin/test/dsh-adapter.test.mjs # DSH 适配层自测
 ```
 
 ## 结构
@@ -101,6 +105,10 @@ node plugin/scripts/setup.mjs                 # 安装自检（node/git/sidecar�
 ## 版本与发布
 
 版本号采用语义化版本 `0.0.x`，**以 npm 已发布最高版本 +1** 递增（与提交数无关）。发布前先核对基准：`npm view dsh-git-branch-spec dist-tags --json` 取 `latest`，下一版即其 PATCH + 1。发布到 npm 的包是 `plugin/` 目录，包内含预编译 sidecar（`plugin/bin` 不随 git 提交，但会打进 npm 包）。
+
+版本号的单一来源是 `plugin/package.json` 的 `version`：改完运行 `npm run sync:version`，会同步根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 的状态行；`npm run check:version` 校验不漂移。
+
+**DSH 版本兼容**：`plugin/package.json` 的 `engines.dsh` 声明 `>=0.3.0-rc.2 <0.4.0`（DSH 0.3.0-rc.2 及以上）。所有 DSH 宿主接口调用集中在 **DSH 适配层**（`plugin/src/dsh-adapter.js` + `plugin/client.js` 的 `createClientDshAdapter`）；DSH 升级时只改这一层。发布前 `node scripts/check-dsh-compat.mjs` 会用 GitHub Releases 最新 `dsh-v*` 标签比对 `engines.dsh`，不覆盖就阻断（CI 与 release 都会跑）。
 
 ## 致谢
 

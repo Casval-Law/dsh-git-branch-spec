@@ -33,8 +33,12 @@ _Avoid_: 服务端、引擎进程
 _Avoid_: 子进程插件、helper
 
 **JSON-RPC 桥**:
-Node 侧把面板与 agent 工具的请求转发给 sidecar、并回传结构化结果的适配层。
+Node 侧把面板与 agent 工具的请求转发给 sidecar、并回传结构化结果的桥接层。
 _Avoid_: 中间层、代理
+
+**DSH 适配层**:
+插件中唯一直接接触 DSH 宿主接口的一层：host 侧是 `plugin/src/dsh-adapter.js` 的 `createDshAdapter`，client 侧是 `plugin/client.js` 的 `createClientDshAdapter`；工具/命令/路由/插槽/工作目录/工作树等 DSH 调用都经它转发，业务代码不直接调 DSH API。
+_Avoid_: 兼容层、封装层、DSH 桥接层
 
 **分支体检**:
 按所选模型检查仓库现有分支的命名与结构，输出违规与建议。

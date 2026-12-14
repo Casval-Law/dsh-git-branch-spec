@@ -1,6 +1,6 @@
 // The `git_branch_model` agent tool. One operation set, shared with the panel.
 
-export function registerTool(ctx, service) {
+export function registerTool(adapter, service) {
   const definition = {
     name: 'git_branch_model',
     description:
@@ -191,5 +191,5 @@ export function registerTool(ctx, service) {
       }
     },
   };
-  return ctx.tools.register(definition);
+  return adapter.registerTool(definition);
 }

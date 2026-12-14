@@ -184,3 +184,20 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 实际：？（贴具体现象 / 报错原文 / 截图）
 环境：测试仓库路径、会话 cwd、模型记录内容
 ```
+
+---
+
+## 10. DSH 0.3.0-rc.2 适配验证
+
+前置：本机 Desktop 的 DSH 为 0.3.0-rc.2（`app.asar/dsh/package.json` → `@deepseek-ai/dsh-desktop-runtime 0.3.0-rc.2`）。
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 10.1 | 在 Desktop 0.3.0-rc.2 装载本插件 | 加载成功；输入框 chip、左侧栏图标、设置页入口都在 |
+| 10.2 | 调 `git_branch_model action=detect` | 正常返回，无报错 |
+| 10.3 | 调 `/api/dsh-git-branch-spec/capabilities` | 匿名可达（不 401）——`auth: 'anonymous'` 已生效 |
+| 10.4 | `node scripts/check-dsh-compat.mjs --latest dsh-v0.3.0-rc.2` | 打印 OK，exit 0 |
+| 10.5 | `node scripts/check-dsh-compat.mjs --latest dsh-v0.4.0` | 打印 FAIL「不在 engines.dsh 范围内」，exit 1 |
+| 10.6 | `node --test plugin/test/dsh-adapter.test.mjs` | 全部通过 |
+| 10.7 | 用 < 0.3.0-rc.2 的 DSH 装载插件 | DSH 按 `engines.dsh` 判不满足，拒绝加载 |
+| 10.8 | `node scripts/sync-version.mjs --check` | 输出「已同步（--check OK）」 |
