@@ -92,7 +92,7 @@ pnpm --dir plugin pack --dry-run              # 查看 npm 包内容（不发布
 node plugin/scripts/setup.mjs                 # 安装自检（node/git/sidecar）
 node scripts/sync-version.mjs --check        # 版本号单一来源一致
 node scripts/check-dsh-compat.mjs            # engines.dsh 是否覆盖最新 dsh-v* 标签（--latest 可注入）
-node --test plugin/test/dsh-adapter.test.mjs # DSH 适配层自测
+node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs # DSH 适配层 + 服务协议自测
 ```
 
 ## 结构

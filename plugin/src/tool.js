@@ -13,7 +13,7 @@ export function registerTool(adapter, service) {
           type: 'string',
           enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge', 'merge-status'],
           description:
-            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide where pending changes belong; task-plan: read-only plan after the user states a task (current branch, unmerged candidates, suggested type/name); switch/rename/delete/merge: branch operations (rename/delete/merge need confirmation).',
+            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide where pending changes belong; task-plan: read-only plan after the user states a task (current branch, unmerged candidates, suggested type/name); when it returns needInput reason "no-model", ask the user whether to select a branch model (see modelChoices) before other work; switch/rename/delete/merge: branch operations (rename/delete/merge need confirmation).',
         },
         model: {
           type: 'string',

@@ -13,6 +13,30 @@ import { execFile } from 'node:child_process';
 
 const MODELS = ['git-flow', 'github-flow', 'gitlab-flow', 'trunk-based'];
 
+// Human-readable choices for the no-model question (same labels / intros as
+// the panel's MODELS). A no-model response must be self-describing so the
+// assistant can ask the user in plain words instead of guessing a model id.
+const MODEL_CHOICES = [
+  { id: 'git-flow', label: 'Git Flow', recommended: true, intro: '经典 Git Flow：用长期分支与多类临时分支，支撑「定期版本发布」的中大型项目。' },
+  { id: 'github-flow', label: 'GitHub Flow', recommended: false, intro: 'GitHub Flow：只有一条长期 main 和短命的 feature 分支，合并即发布，适合持续部署。' },
+  { id: 'gitlab-flow', label: 'GitLab Flow', recommended: false, intro: 'GitLab Flow：以 main 为基线，叠加环境分支（staging/production）或发布分支，环境驱动交付。' },
+  { id: 'trunk-based', label: 'Trunk-Based', recommended: false, intro: 'Trunk-Based：只保留 main（唯一主干），用极短命分支或直接提交，高频集成。' },
+];
+
+function noModelNeedInput() {
+  return {
+    ok: true,
+    data: {
+      needInput: true,
+      reason: 'no-model',
+      models: MODELS,
+      modelChoices: MODEL_CHOICES,
+      next: { action: 'ask-user', afterSelect: 'action=task-plan' },
+      hint: '这个仓库还没有选过分支模型。请先用提问工具问用户要不要用「Git 分支规范」帮他选一个（按 modelChoices 的 label + intro 列出四种模型，并给「先不选」的选项）；用户同意后调用 git_branch_model action=select，成功后再调用 action=task-plan；用户拒绝或未选择则不要做任何分支操作。',
+    },
+  };
+}
+
 function git(cwd, args) {
   return new Promise((resolve) => {
     execFile('git', args, { cwd }, (err, stdout, stderr) => {
@@ -466,7 +490,7 @@ export function createService({ client, adapter, defaultCwd }) {
     if (!cwd) return { ok: false, error: 'no workspace' };
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    if (!model) return { ok: true, data: { needInput: true, reason: 'no-model', models: MODELS } };
+    if (!model) return noModelNeedInput();
     const dd = await detect(cwd);
     if (!dd || !dd.repo) return { ok: true, data: { needInput: true, reason: 'not-repo' } };
     const current = dd.currentBranch || '';
@@ -772,7 +796,7 @@ export function createService({ client, adapter, defaultCwd }) {
   }
 
   // ---- task-driven branch planning -----------------------------------------
-  const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'and', 'or', 'in', 'on', 'fix', 'add', 'update', 'change', 'the']);
+  const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'and', 'or', 'in', 'on', 'fix', 'add', 'update', 'change']);
   function slugFromIntent(intent) {
     const words = String(intent || '').toLowerCase().match(/[a-z0-9]+/g) || [];
     const picked = words.filter((w) => w.length > 1 && !STOPWORDS.has(w)).slice(0, 3);
@@ -788,20 +812,20 @@ export function createService({ client, adapter, defaultCwd }) {
     const hasHotfix = allowed.includes('hotfix');
     const hasRelease = allowed.includes('release');
     let type = 'feature';
-    if (/(文档|docs?|注释|readme|文案|样式|排版|typo|polish|chore)/.test(lower)) type = 'feature';
-    else if (/(发版|release|版本发布|发布版本)/.test(lower)) type = hasRelease ? 'release' : 'feature';
-    else if (/(修复|bug|bugfix|hotfix|缺陷|紧急|崩溃|crash)/.test(lower)) type = hasHotfix ? 'hotfix' : 'feature';
+    let typeMatched = false;
+    if (/(文档|docs?|注释|readme|文案|样式|排版|typo|polish|chore)/.test(lower)) { type = 'feature'; typeMatched = true; }
+    else if (/(发版|release|版本发布|发布版本)/.test(lower)) { type = hasRelease ? 'release' : 'feature'; typeMatched = true; }
+    else if (/(修复|bug|bugfix|hotfix|缺陷|紧急|崩溃|crash|\bfix\b)/.test(lower)) { type = hasHotfix ? 'hotfix' : 'feature'; typeMatched = true; }
     // Chores (docs/refactor/文案) are not a separate branch class in this model;
     // they map to the default topic type so they accumulate on the current branch.
     const typeAllowed = allowed.length ? allowed.includes(type) : false;
     const name = slugFromIntent(text);
-    const effectiveType = typeAllowed ? type : 'feature';
-    // Confidence means "the task type is clear enough to act on", not "a name
-    // was extracted". A clear type with no name still lets us continue on a
-    // matching branch; only a genuinely unclear task is `low`.
-    const clearType = typeAllowed || type === 'feature';
-    if (clearType) return { type: effectiveType, name: name || null, confidence: 'high', reason: name ? 'type-and-name' : 'type-only' };
-    return { type: effectiveType, name: null, confidence: 'low', reason: 'unclear-type' };
+    const effectiveType = typeAllowed ? type : null;
+    // High confidence needs both a recognised type and a usable kebab-case
+    // name; a vague intent ("改一下这里") must fall through to the ask branch.
+    const clearType = typeAllowed && typeMatched && !!name;
+    if (clearType) return { type: effectiveType, name, confidence: 'high', reason: 'type-and-name' };
+    return { type: effectiveType, name: name || null, confidence: 'low', reason: typeMatched ? 'no-name' : 'unclear-type' };
   }
 
   // Map a task type to the branch type the model requires (null = trunk-based,
@@ -837,7 +861,7 @@ export function createService({ client, adapter, defaultCwd }) {
   async function taskBranchPlan(cwd, opts = {}) {
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    if (!model) return { ok: true, data: { needInput: true, reason: 'no-model', models: MODELS } };
+    if (!model) return noModelNeedInput();
     const lb = await listBranches(cwd);
     const d = lb.data || {};
     if (d.unborn) return { ok: true, data: { needInput: true, reason: 'unborn', model } };
@@ -864,12 +888,12 @@ export function createService({ client, adapter, defaultCwd }) {
     if (trunk) {
       action = 'continue-on-main';
       reason = 'trunk-based';
-    } else if (currentRole !== 'topic') {
-      action = 'create';
-      reason = 'not-on-topic';
     } else if (!taskType) {
       action = 'ask';
       reason = 'unknown-task-type';
+    } else if (currentRole !== 'topic') {
+      action = 'create';
+      reason = 'not-on-topic';
     } else if (sameClass && !stale) {
       action = 'continue';
       reason = sameType ? 'same-class-fresh' : 'same-class-different-type';

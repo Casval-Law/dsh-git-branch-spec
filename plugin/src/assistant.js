@@ -26,6 +26,7 @@ export const BRANCH_MODEL_SKILL = {
     '2. 通过插件入口（面板「手动新建分支」或 `git_branch_model` 工具）开/收分支时，按上述模型的起点与合流目标执行。',
     '3. 记录文件只存本地（被 `.git/info/exclude` 排除），不入库；换机器首次打开会依现有配置采纳。`trunk-based` 与 `github-flow` 的引擎配置相同，需依赖本记录区分。',
     '4. 任务驱动（核心）：用户发出任务后，先调用 `git_branch_model` 的 `action=task-plan`（带上 `intent` 描述任务）。它会返回当前分支、未合并的候选分支、以及建议的类型/名称。随后：',
+    '   - 无模型（task-plan 返回 `needInput:true, reason:"no-model"`）时先询问：用提问工具按 `modelChoices` 的 `label` + `intro` 问用户要不要选一个分支模型（给「先不选」选项）。同意后 `action=select` 选型，成功后再 `action=task-plan`；拒绝就停手，不得 `action=create`。',
     '   - 有把握时直接执行并一句话告知，不打断用户：恰好一个候选明显对应任务 → `action=switch` 切过去；任务能明确映射到唯一类型且能提炼出合法名称 → `action=create`（带 type/name）新建并切到该分支。',
     '   - 拿不准时才用提问工具问用户：类型有多个合理可能、无法从任务提炼名称、有多个同等相关的候选、或没有候选且任务不明确。',
     '   - 破坏性操作（删除、合并、重命名）无论多确定都先确认；删除未合并分支需二次确认并提示不可逆。',
@@ -69,4 +70,4 @@ export const SETUP_SKILL = {
 };
 
 export const PROMPT_SECTION_TEXT =
-  '【Git 分支规范】用户发出任务后先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；按模型策略与优先级决定在工作分支：有把握直接建/切并告知，拿不准才用提问工具问用户。任务完成且工作区干净时用 action=merge-status 判断，可无冲突合并再询问是否合并。删除/合并/重命名一律先确认。详细流程见 `git-branch-spec` skill。';
+  '【Git 分支规范】用户发出任务后先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；若返回 needInput:true 且 reason:"no-model"，先用提问工具问用户要不要选分支模型（按 modelChoices 的 label + intro 列出，给「先不选」），同意后 action=select 选型并重新 task-plan，拒绝则停手、不得 action=create；按模型策略与优先级决定在工作分支：有把握直接建/切并告知，拿不准才用提问工具问用户。任务完成且工作区干净时用 action=merge-status 判断，可无冲突合并再询问是否合并。删除/合并/重命名一律先确认。详细流程见 `git-branch-spec` skill。';

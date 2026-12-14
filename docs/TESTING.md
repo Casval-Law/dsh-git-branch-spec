@@ -52,8 +52,8 @@
 
 | 编号 | 仓库状态 | intent | 预期 |
 |---|---|---|---|
-| 3.1.1 | 未应用模型 | 任意 | `needInput:true, reason:"no-model"` |
-| 3.1.2 | 已应用 git-flow，develop 上有一条 `feature/login` 未合并分支 | `修复登录超时` | `candidates` 含 `feature/login`（带 `ahead>0`、`lastCommit`）；`suggestion.type` 为 `hotfix` 或 `feature`、`suggestion.name` 非空、`confidence:"high"` |
+| 3.1.1 | 未应用模型 | 任意 | `needInput:true, reason:"no-model", next.action:"ask-user"`；`modelChoices` 含 4 个 label+intro；助手先用提问工具问是否选模型，不得直接 create |
+| 3.1.2 | 已应用 git-flow，develop 上有一条 `feature/login` 未合并分支 | `修复 login timeout` | `candidates` 含 `feature/login`（带 `ahead>0`、`lastCommit`）；`suggestion.type` 为 `hotfix` 或 `feature`、`suggestion.name` 非空、`confidence:"high"` |
 | 3.1.3 | 同上 | `改一下这里` | `suggestion.confidence:"low"`（无名称可提炼） |
 | 3.1.4 | detached HEAD | 任意 | `needInput:true, reason:"detached"` |
 | 3.1.5 | 空仓库（unborn） | 任意 | `needInput:true, reason:"unborn"` |
@@ -198,6 +198,6 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 | 10.3 | 调 `/api/dsh-git-branch-spec/capabilities` | 匿名可达（不 401）——`auth: 'anonymous'` 已生效 |
 | 10.4 | `node scripts/check-dsh-compat.mjs --latest dsh-v0.3.0-rc.2` | 打印 OK，exit 0 |
 | 10.5 | `node scripts/check-dsh-compat.mjs --latest dsh-v0.4.0` | 打印 FAIL「不在 engines.dsh 范围内」，exit 1 |
-| 10.6 | `node --test plugin/test/dsh-adapter.test.mjs` | 全部通过 |
+| 10.6 | `node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs` | 全部通过 |
 | 10.7 | 用 < 0.3.0-rc.2 的 DSH 装载插件 | DSH 按 `engines.dsh` 判不满足，拒绝加载 |
 | 10.8 | `node scripts/sync-version.mjs --check` | 输出「已同步（--check OK）」 |

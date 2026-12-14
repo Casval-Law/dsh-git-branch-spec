@@ -503,7 +503,7 @@ window.__ModuleLoader__.load({
           const v = d.violations || [];
           return [`体检：${d.branchCount ?? '?'} 个分支，${v.length} 处违规`, ...v.map((x) => `• ${x.branch}：${x.reason}`)].join('\n');
         }
-        if ('cleared' in d) return '已取消应用模型' + (d.cleared ? '（原模型：' + d.cleared + '）' : '') + '；保留分支不变。';
+        if ('cleared' in d) return '已停用分支模型' + (d.cleared ? '（原模型：' + d.cleared + '）' : '') + '；保留分支不变。';
         if ('converted' in d) {
           const cm = MODELS.find((x) => x.id === d.model);
           const clabel = (cm && cm.label) || d.model || '—';
@@ -1130,8 +1130,8 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
-                  appliedModel ? h('button', { style: BTN, disabled: busy, onClick: () => setClearConfirm(true) }, '取消应用') : null,
-                  h('button', { style: BTN, disabled: busy, onClick: () => setSelected(null) }, '取消选择'),
+                  appliedModel ? h('button', { style: BTN, disabled: busy, onClick: () => setClearConfirm(true) }, '停用分支模型') : null,
+                  h('button', { style: BTN, disabled: busy, onClick: () => setSelected(null) }, '不选了'),
                   h('button', {
                     className: 'gbs-primary',
                     style: BTN_PRIMARY,
@@ -1171,9 +1171,9 @@ window.__ModuleLoader__.load({
                   ? h(
                       'div',
                       { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
-                      h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '取消应用模型？'),
+                      h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '停用分支模型？'),
                       h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
-                        h('div', null, '将清除本插件写入的模型配置（gitflow.* / git-town.toml / .gitflow）与模型记录。'),
+                        h('div', null, '会清除本插件写入的分支规则设置与模型记录；以后想用可以重新选。'),
                         h('div', null, '不会删除任何分支，也不提交工作区改动。')),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setClearConfirm(false) }, '取消'),
@@ -1181,7 +1181,7 @@ window.__ModuleLoader__.load({
                           const out = await getJson('/model/clear', { ...base() });
                           if (out && out.ok !== false) { setAppliedModel(null); setClearConfirm(false); bumpModelRefresh(); }
                           return out;
-                        }) }, '确认清除'))
+                        }) }, '确认停用'))
                     )
                   : null
               )
@@ -1891,20 +1891,29 @@ window.__ModuleLoader__.load({
               'div',
               null,
               h('div', { style: grid }, MODELS.map(modelBtn)),
+              selectedModel
+                ? h(
+                    'div',
+                    { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '2px 0 6px', lineHeight: 1.5 } },
+                    (MODELS.find((m) => m.id === selectedModel) || {}).intro || '',
+                    ' ',
+                    h('button', { type: 'button', style: { ...BTN, padding: '0 4px', fontSize: 12 }, onClick: () => { setPopover(false); if (openFullPanelFn) openFullPanelFn(); } }, '看完整介绍')
+                  )
+                : null,
               h(
                 'div',
                 { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
-                appliedModel ? h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setPopClearConfirm(true) }, '取消应用') : null,
+                appliedModel ? h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setPopClearConfirm(true) }, '停用分支模型') : null,
                 h('button', { type: 'button', className: 'gbs-primary', style: applyStyle, disabled: applyDisabled, onClick: onApplyClick }, '应用')
               ),
               popClearConfirm
                 ? h(
                     'div',
                     { style: { marginTop: 8, padding: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)' } },
-                    h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } }, '将清除本插件的模型配置与记录，不删除任何分支。'),
+                    h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } }, '会清除本插件写入的分支规则设置与模型记录，不会删除任何分支。'),
                     h('div', { style: { display: 'flex', gap: 8, marginTop: 6, justifyContent: 'flex-end' } },
                       h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setPopClearConfirm(false) }, '取消'),
-                      h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: doClearModel }, '确认清除'))
+                      h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: doClearModel }, '确认停用'))
                   )
                 : null,
               h(
