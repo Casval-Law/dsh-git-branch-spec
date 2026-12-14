@@ -6,7 +6,7 @@
 
 **适用于 [DeepSeek Harness](https://www.deepseek.com/harness/) 的 Git 分支规范插件。** 选择 git-flow / GitHub Flow / GitLab Flow / trunk-based 之一，插件会按该模型**任务驱动地维护**仓库分支：打开时自愈配置；用户发出任务后规划分支（复用未合并分支或按任务新建，有把握自动执行、拿不准才问）；可合并时提示你确认。
 
-后端是 Rust sidecar（移植自 [git-flow-next](https://github.com/gittower/git-flow-next) 与 [Git Town](https://github.com/git-town/git-town)），前端是手写 JS 的 DSH 面板；**安装即含预编译核心，无需 Rust / git-town，只需系统 `git`**。
+后端是 Rust sidecar（移植自 [git-flow-next](https://github.com/gittower/git-flow-next) 与 [Git Town](https://github.com/git-town/git-town)），前端是手写 JS 的 DSH 面板；**安装即含预编译核心，无需 Rust / git-town，只需系统 `git`**。没有 git 仓库或未安装 git 时，面板会给出对应引导与提示，不会让流程卡在「选模型」这一步。
 
 ## 特性
 

@@ -201,3 +201,11 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 | 10.6 | `node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs` | 全部通过 |
 | 10.7 | 用 < 0.3.0-rc.2 的 DSH 装载插件 | DSH 按 `engines.dsh` 判不满足，拒绝加载 |
 | 10.8 | `node scripts/sync-version.mjs --check` | 输出「已同步（--check OK）」 |
+
+## 11. 极端开场（无仓库 / 无 git）
+
+| 用例 | 操作 | 预期 |
+|---|---|---|
+| 11.1 | 在未初始化 git 的目录打开面板 | 显示「当前目录还不是 Git 仓库」引导与创建仓库按钮，不出现模型选择 / 确认应用；`task-plan` / `ensure-branch` 返回 `needInput` 且 `reason=not-repo`（不是 `no-model`）；`applyModel` 拒绝 |
+| 11.2 | PATH 中没有 git（未安装 / 卸载后） | 显示「没有找到系统 Git」提示；`task-plan` / `ensure-branch` 返回 `needInput` 且 `reason=no-git`；`initRepo` 返回安装 Git 的中文提示 |
+| 11.3 | 正常 git 仓库回归 | `overview.gitAvailable=true`、`repo=true`，既有 1-10 流程不变 |

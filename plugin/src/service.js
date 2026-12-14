@@ -23,6 +23,20 @@ const MODEL_CHOICES = [
   { id: 'trunk-based', label: 'Trunk-Based', recommended: false, intro: 'Trunk-Based：只保留 main（唯一主干），用极短命分支或直接提交，高频集成。' },
 ];
 
+function notRepoNeedInput() {
+  return {
+    ok: true,
+    data: { needInput: true, reason: 'not-repo', hint: '当前目录还不是 Git 仓库。请先在面板点「创建 git 仓库」，或换到 Git 仓库目录后再试。' },
+  };
+}
+
+function noGitNeedInput() {
+  return {
+    ok: true,
+    data: { needInput: true, reason: 'no-git', hint: '没有找到系统 Git。请先安装 Git（git --version 能运行）后重试。' },
+  };
+}
+
 function noModelNeedInput() {
   return {
     ok: true,
@@ -40,8 +54,16 @@ function noModelNeedInput() {
 function git(cwd, args) {
   return new Promise((resolve) => {
     execFile('git', args, { cwd }, (err, stdout, stderr) => {
-      resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') });
+      resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || ''), error: err ? String(err.message || err) : '' });
     });
+  });
+}
+
+// Probe the system git binary without depending on a repository: a missing
+// binary must be surfaced as its own state, not folded into "no repo".
+function hasGit() {
+  return new Promise((resolve) => {
+    execFile('git', ['--version'], (err) => resolve(!err));
   });
 }
 
@@ -343,6 +365,7 @@ export function createService({ client, adapter, defaultCwd }) {
 
   async function detect(cwd) {
     const d = await client.call('detect', { cwd });
+    const gitAvailable = await hasGit();
     let root = '';
     if (d && d.repo) {
       root = await gitRoot(cwd);
@@ -352,7 +375,7 @@ export function createService({ client, adapter, defaultCwd }) {
       if (hb) d.currentBranch = hb;
       else if (d.currentBranch === 'HEAD' || !d.currentBranch) d.currentBranch = '';
     }
-    return { ...(d || {}), repoRoot: root };
+    return { ...(d || {}), repo: !!(d && d.repo) && gitAvailable, repoRoot: root, gitAvailable };
   }
 
   // Fast summary for the settings UI: derive repo / current branch / branches
@@ -361,9 +384,13 @@ export function createService({ client, adapter, defaultCwd }) {
   // The Rust detector is still used once for heuristic model detection when no
   // record exists.
   async function overview(cwd) {
+    const gitAvailable = await hasGit();
+    if (!gitAvailable) {
+      return { ok: true, data: { repo: false, gitAvailable: false, repoRoot: '', currentBranch: '', branches: [], unborn: false, effectiveModel: null, detected: null, source: 'none', record: null } };
+    }
     const rr = await resolveRepo(cwd);
     if (!rr) {
-      return { ok: true, data: { repo: false, repoRoot: '', currentBranch: '', branches: [], unborn: false, effectiveModel: null, detected: null, source: 'none', record: null } };
+      return { ok: true, data: { repo: false, gitAvailable: true, repoRoot: '', currentBranch: '', branches: [], unborn: false, effectiveModel: null, detected: null, source: 'none', record: null } };
     }
     const root = rr.root;
     const rec = await readRecord(cwd, root);
@@ -398,7 +425,7 @@ export function createService({ client, adapter, defaultCwd }) {
       const meta = await branchMeta(root, name, base);
       return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged && !meta.atBase };
     }));
-    return { ok: true, data: { repo: true, repoRoot: root, currentBranch: current, branches, unborn, effectiveModel: model, record: rec || null, detected: det, source: rec ? 'record' : det ? 'detected' : 'none' } };
+    return { ok: true, data: { repo: true, gitAvailable: true, repoRoot: root, currentBranch: current, branches, unborn, effectiveModel: model, record: rec || null, detected: det, source: rec ? 'record' : det ? 'detected' : 'none' } };
   }
 
   function capabilities() {
@@ -488,11 +515,12 @@ export function createService({ client, adapter, defaultCwd }) {
   // create decision, or needInput so the agent can ask the user before acting.
   async function ensureBranch(cwd, opts = {}) {
     if (!cwd) return { ok: false, error: 'no workspace' };
+    const dd = await detect(cwd);
+    if (dd && dd.gitAvailable === false) return noGitNeedInput();
+    if (!dd || !dd.repo) return notRepoNeedInput();
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
     if (!model) return noModelNeedInput();
-    const dd = await detect(cwd);
-    if (!dd || !dd.repo) return { ok: true, data: { needInput: true, reason: 'not-repo' } };
     const current = dd.currentBranch || '';
     // `git rev-parse --abbrev-ref HEAD` returns "HEAD" (not empty) when detached.
     if (!current || current === 'HEAD') return { ok: true, data: { needInput: true, reason: 'detached', model } };
@@ -550,6 +578,7 @@ export function createService({ client, adapter, defaultCwd }) {
         effectiveModel,
         source: rec ? 'record' : detected ? 'detected' : 'none',
         repo: !!(dd && dd.repo),
+        gitAvailable: !!(dd && dd.gitAvailable),
         repoRoot: dd && dd.repoRoot,
         currentBranch: dd && dd.currentBranch,
       },
@@ -561,6 +590,8 @@ export function createService({ client, adapter, defaultCwd }) {
   async function applyModel(cwd, model, convert, opts = {}) {
     if (!MODELS.includes(model)) return { ok: false, error: 'unknown model: ' + model };
     const dd = await detect(cwd);
+    if (dd && dd.gitAvailable === false) return { ok: false, error: '未找到系统 Git：请先安装 Git 后重试' };
+    if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
     const rec = await readRecord(cwd);
     const prev = (rec && rec.model) || heuristicModel(dd);
     if (prev && prev !== model && !convert) {
@@ -700,17 +731,18 @@ export function createService({ client, adapter, defaultCwd }) {
   // Create a git repository in the workspace (default branch main).
   async function initRepo(cwd) {
     if (!cwd) return { ok: false, error: 'no workspace' };
+    if (!(await hasGit())) return { ok: false, error: '未找到系统 Git：请先安装 Git 后重试' };
     const inside = await git(cwd, ['rev-parse', '--is-inside-work-tree']);
     if (inside.ok && inside.stdout.trim() === 'true') return { ok: false, error: 'already a git repository' };
     const r = await git(cwd, ['init', '-b', 'main']);
-    if (!r.ok) return { ok: false, error: r.stderr.trim() || 'git init failed' };
+    if (!r.ok) return { ok: false, error: r.stderr.trim() || r.error || 'git init failed' };
     return { ok: true, data: { initialized: true, branch: 'main' } };
   }
 
   async function commitAll(cwd, message) {
     if (!cwd) return { ok: false, error: 'no workspace' };
     const add = await git(cwd, ['add', '-A']);
-    if (!add.ok) return { ok: false, error: add.stderr.trim() || 'git add failed' };
+    if (!add.ok) return { ok: false, error: add.stderr.trim() || add.error || 'git add failed' };
     const msg = (message || 'Initial commit').trim();
     const c = await git(cwd, ['commit', '-m', msg]);
     if (!c.ok) {
@@ -719,7 +751,7 @@ export function createService({ client, adapter, defaultCwd }) {
       if (/nothing to commit|no changes added/i.test(err + c.stdout)) {
         return { ok: true, data: { committed: false, reason: 'nothing to commit' } };
       }
-      return { ok: false, error: err || 'git commit failed' };
+      return { ok: false, error: err || c.error || 'git commit failed' };
     }
     return { ok: true, data: { committed: true } };
   }
@@ -859,6 +891,9 @@ export function createService({ client, adapter, defaultCwd }) {
   // Read-only plan the assistant uses right after the user states a task: the
   // current branch, unmerged candidate branches, and a heuristic suggestion.
   async function taskBranchPlan(cwd, opts = {}) {
+    const dd = await detect(cwd);
+    if (dd && dd.gitAvailable === false) return noGitNeedInput();
+    if (!dd || !dd.repo) return notRepoNeedInput();
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
     if (!model) return noModelNeedInput();

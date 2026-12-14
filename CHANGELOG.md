@@ -13,5 +13,6 @@ published. Until then it is maintained manually.
 - Repository renamed to `dsh-git-branch-spec`; first public release **v0.0.27** on npm and GitHub.
 - DSH 0.3.0-rc.2 适配：新增 DSH 适配层（host `plugin/src/dsh-adapter.js`，client `plugin/client.js` 的 `createClientDshAdapter`）；`plugin/package.json` 声明 `engines.dsh` `>=0.3.0-rc.2 <0.4.0`，`engines.node` 升到 `>=24.22.3`；CI 与 release 增加 `scripts/check-dsh-compat.mjs` 版本检查。
 - 版本号改为单一来源：`plugin/package.json` 的 `version` 由 `scripts/sync-version.mjs` 同步到根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 状态行（当前 0.0.35）。
+- 极端开场（issue 17）：无 Git 仓库或无系统 git 时，service 在 no-model 之前先返回 `needInput` 的 `not-repo` / `no-git`，面板给出对应阻塞卡；`applyModel` / `initRepo` 加守卫；新增 service 测试。
 - 用户友好型分支管理双视角评审首批落地：无模型 `task-plan` 的 `needInput` 增加 `modelChoices` / `next` / `hint` 的主动询问协议并写入 skill 与提示词；`suggestionFromIntent` 置信度按「类型 + 名称」判 high（模糊任务改回 ask）；「取消应用」改名「停用分支模型」；小窗补选中模型的 intro。
 - 新增 ADR 0012《DSH 版本适配层与兼容声明》与 GLOSSARY 词条「DSH 适配层」；`JSON-RPC 桥` 释义的「适配层」改为「桥接层」。

@@ -559,6 +559,7 @@ window.__ModuleLoader__.load({
       const [result, setResult] = React.useState(null);
       const [showRaw, setShowRaw] = React.useState(false);
       const [repoDetected, setRepoDetected] = React.useState(false);
+      const [gitAvailable, setGitAvailable] = React.useState(true);
       const [busy, setBusy] = React.useState(false);
       const [type, setType] = React.useState('feature');
       const [name, setName] = React.useState('');
@@ -613,6 +614,7 @@ window.__ModuleLoader__.load({
         setResult(merged);
         setAppliedModel(dd.effectiveModel || null);
         setRepoDetected(!!dd.repo);
+        setGitAvailable(dd.gitAvailable !== false);
         setBranchList(dd.branches || []);
         setBranchUnborn(!!dd.unborn);
         // Merge availability only drives the optional "merge" button; load it in
@@ -849,6 +851,48 @@ window.__ModuleLoader__.load({
           h('path', { d: p, fill: 'currentColor' })
         );
       };
+
+      if (gitAvailable === false) {
+        return h(
+          'div',
+          { className: 'gbs-root', style: { maxWidth: 860, width: '100%', margin: '0 auto', padding: '16px 24px 48px', fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
+          h(
+            'div',
+            { style: { ...CARD, padding: '22px 20px' } },
+            h('div', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
+            h('p', { style: { ...SUB, fontSize: 14, marginTop: 8 } }, '没有找到系统 Git。本插件通过系统 Git 管理分支，请先安装 Git（命令行能运行 git --version），然后点「重新检测」。'),
+            h('p', { style: { ...SUB, fontSize: 12 } }, '当前目录：' + (cwd || '（未选择）')),
+            h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => guarded(() => detectAt(cwd)) }, '重新检测')
+          )
+        );
+      }
+
+      if (result && !repoDetected) {
+        return h(
+          'div',
+          { className: 'gbs-root', style: { maxWidth: 860, width: '100%', margin: '0 auto', padding: '16px 24px 48px', fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
+          h(
+            'div',
+            { style: { ...CARD, padding: '22px 20px' } },
+            h('div', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
+            h('p', { style: { ...SUB, fontSize: 14, marginTop: 8 } }, '当前目录还不是 Git 仓库。先创建一个 Git 仓库，再回来选择分支模型。'),
+            h(
+              'div',
+              { style: ROW },
+              h('input', { style: { ...INPUT, flex: 1, minWidth: 220 }, placeholder: '仓库路径', value: cwd, onChange: (e) => setCwd(e.target.value) }),
+              h('button', { style: BTN, disabled: busy, onClick: chooseDirectory }, '选择目录'),
+              h('button', { style: BTN, disabled: busy || !cwd, onClick: () => guarded(() => detectAt(cwd)) }, '检测')
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' } },
+              h('button', { style: BTN, disabled: busy, onClick: () => doInitRepo(false) }, '仅初始化'),
+              h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, onClick: () => doInitRepo(true) }, '初始化并提交')
+            ),
+            branchMsgP ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, branchMsgP) : null
+          )
+        );
+      }
 
       return h(
         'div',
@@ -1135,9 +1179,9 @@ window.__ModuleLoader__.load({
                   h('button', {
                     className: 'gbs-primary',
                     style: BTN_PRIMARY,
-                    disabled: busy,
+                    disabled: busy || !repoDetected,
                     onClick: () => {
-                      if (busy || !sel) return;
+                      if (busy || !sel || !repoDetected) return;
                       // First apply (or same model) writes immediately; switching to a
                       // different model is a conversion and needs a second confirm.
                       if (appliedModel && sel.id !== appliedModel) { setConfirming(true); return; }
@@ -1598,11 +1642,14 @@ window.__ModuleLoader__.load({
 
       const repo = info && info.repo;
       const branch = info && info.currentBranch;
+      const gitOk = !(info && info.gitAvailable === false);
       const statusText = !cwd
         ? '无可用工作区'
-        : repo
-          ? '当前分支：' + (branch || '（无）')
-          : '非 git 仓库';
+        : !gitOk
+          ? '没有找到系统 Git'
+          : repo
+            ? '当前分支：' + (branch || '（无）')
+            : '非 git 仓库';
       const modelText = appliedModel ? labelOf(appliedModel) + '（已应用）' : '未应用';
 
       const anchor = state.anchor;
@@ -1817,7 +1864,10 @@ window.__ModuleLoader__.load({
         h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 8, wordBreak: 'break-all' } }, cwd ? cwd + (info && info.repoRoot && info.repoRoot !== cwd ? ' · 仓库 ' + info.repoRoot : '') : '（无工作区）'),
         h('div', { style: row }, h('span', { style: lab }, '状态'), h('span', { style: val }, busy && !confirming ? '处理中…' : statusText)),
         h('div', { style: row }, h('span', { style: lab }, '当前模型'), h('span', { style: val }, modelText)),
-        !repo
+        !gitOk
+          ? h('div', { style: { margin: '4px 0', fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, '没有找到系统 Git：请先安装 Git（git --version 能运行）后重试。')
+          : null,
+        !repo && gitOk
           ? h(
               'div',
               { style: { display: 'flex', justifyContent: 'flex-end', margin: '4px 0' } },

@@ -18,9 +18,9 @@ function makeRepo() {
   return dir;
 }
 
-function makeService() {
+function makeService(detectResult = { repo: true }) {
   return createService({
-    client: { call: async () => ({ repo: true }) },
+    client: { call: async (method) => (method === 'detect' ? detectResult : {}) },
     adapter: { ensureWorkingDirectory: async () => undefined, listWorkspacePaths: () => [] },
     defaultCwd: '',
   });
@@ -71,4 +71,42 @@ test('confidence is low for a vague intent and high only with a type and name', 
     assert.equal(clear.data.suggestion.confidence, 'high');
     assert.equal(clear.data.suggestion.name, 'login-timeout');
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test('a non-repo workspace reports not-repo before no-model', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gbs-norepo-test-'));
+  try {
+    const svc = makeService({ repo: false, currentBranch: null, gitflow: null, gittown: { present: false }, localBranches: [] });
+    const ov = await svc.overview(dir);
+    assert.equal(ov.data.repo, false);
+    assert.equal(ov.data.gitAvailable, true);
+    const r = await svc.taskBranchPlan(dir, { intent: '改一下这里' });
+    assert.equal(r.data.needInput, true);
+    assert.equal(r.data.reason, 'not-repo');
+    assert.notEqual(r.data.reason, 'no-model');
+    const e = await svc.ensureBranch(dir, { intent: '改一下这里' });
+    assert.equal(e.data.reason, 'not-repo');
+    const a = await svc.applyModel(dir, 'git-flow', false);
+    assert.equal(a.ok, false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('missing system git is its own state, not no-model or not-repo', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gbs-nogit-test-'));
+  const oldPath = process.env.PATH;
+  try {
+    process.env.PATH = join(dir, '__no_git_here__');
+    const svc = makeService();
+    const ov = await svc.overview(dir);
+    assert.equal(ov.data.gitAvailable, false);
+    assert.equal(ov.data.repo, false);
+    const r = await svc.taskBranchPlan(dir, { intent: '改一下这里' });
+    assert.equal(r.data.needInput, true);
+    assert.equal(r.data.reason, 'no-git');
+    const ir = await svc.initRepo(dir);
+    assert.equal(ir.ok, false);
+    assert.match(ir.error, /Git/);
+  } finally {
+    if (oldPath === undefined) delete process.env.PATH; else process.env.PATH = oldPath;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
