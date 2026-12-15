@@ -32,3 +32,11 @@ test('branch card shares one six-column grid so action buttons right-align', () 
   assert.match(src, /gridColumn: 6, justifySelf: 'end'/);
   assert.match(src, /justifySelf: 'end'/);
 });
+
+test('dirty worktree keeps a disabled 合并到 button', () => {
+  assert.match(src, /mergeInfo\.dirty\s*\? '工作区有未提交改动/);
+  assert.match(src, /disabled: busy \|\| mergeInfo\.dirty/);
+  assert.match(src, /title: mergeInfo\.dirty \? '工作区有未提交改动/);
+  assert.match(src, /'合并到 ' \+ mergeInfo\.target/);
+  assert.doesNotMatch(src, /mergeInfo\s*\n\s*\? mergeInfo\.dirty\s*\n\s*\? h\(/);
+});

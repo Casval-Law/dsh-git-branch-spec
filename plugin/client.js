@@ -1186,18 +1186,27 @@ window.__ModuleLoader__.load({
               )
             : null,
           mergeInfo
-            ? mergeInfo.dirty
-              ? h(
-                  'div',
-                  { style: { marginTop: 10, padding: '0 10px', fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
-                  '工作区有未提交改动，提交或暂存后才能合并到 ' + mergeInfo.target + '。'
+            ? h(
+                'div',
+                { style: { marginTop: 10, display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, alignItems: 'center', padding: '0 10px' } },
+                h(
+                  'span',
+                  { style: { ...SUB, gridColumn: '1 / span 5' } },
+                  mergeInfo.dirty
+                    ? '工作区有未提交改动，提交或暂存后才能合并到 ' + mergeInfo.target + '。'
+                    : '可将 ' + mergeInfo.branch + ' 无冲突合并到 ' + mergeInfo.target + '。'
+                ),
+                h(
+                  'button',
+                  {
+                    style: { ...BTN, className: 'gbs-primary', gridColumn: 6, justifySelf: 'end' },
+                    disabled: busy || mergeInfo.dirty,
+                    title: mergeInfo.dirty ? '工作区有未提交改动，提交或暂存后才能合并' : undefined,
+                    onClick: doMerge,
+                  },
+                  '合并到 ' + mergeInfo.target
                 )
-              : h(
-                  'div',
-                  { style: { marginTop: 10, display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, alignItems: 'center', padding: '0 10px' } },
-                  h('span', { style: { ...SUB, gridColumn: '1 / span 5' } }, '可将 ' + mergeInfo.branch + ' 无冲突合并到 ' + mergeInfo.target + '。'),
-                  h('button', { style: { ...BTN, className: 'gbs-primary', gridColumn: 6, justifySelf: 'end' }, disabled: busy, onClick: doMerge }, '合并到 ' + mergeInfo.target)
-                )
+              )
             : null
         ),
 

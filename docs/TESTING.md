@@ -233,3 +233,11 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 | 13.5 | 应用 / 转换 / 停用模型之后 | 选择状态与 appliedModel 同步：成功后默认展开新模型；停用后 selected 清空、分支角色/健康摘要经 detectAt 刷新；切换仓库后不沿用旧候选项 |
 | 13.6 | 对照小窗 | 小窗能显示的已启用模型反馈（预选、白底按钮、隐藏推荐、已启用文字）完整页面都能显示（完整页面是超集） |
 | 13.7 | `node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs plugin/test/client-contract.test.mjs` | 全过 |
+
+## 14. Round 3.1 回归：dirty 时合并按钮
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 14.1 | 工作区有未提交改动（如 `?? git-town.toml`）且可无冲突合并 | 「工作区有未提交改动，提交或暂存后才能合并到 main。」仍在；同一行右侧「合并到 main」按钮仍显示但置灰禁用（title 提示） |
+| 14.2 | 工作区干净 | 维持 13.4：「可将 … 无冲突合并到 main。」＋可点「合并到 main」的 6 列 grid 行 |
+| 14.3 | 本来就 mergeable=false 且不 dirty | 不出现 mergeInfo 行（维持原行为） |

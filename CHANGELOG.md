@@ -9,6 +9,7 @@ published. Until then it is maintained manually.
 
 ## [Unreleased]
 
+- Round 3.1 回归修复：工作区有未提交改动（dirty）时「合并到 main」按钮仍保留并置灰（busy || dirty），dirty 原因提示不变。
 - Round 3 用户截图复审：完整面板识别已启用分支模型（常驻「当前已启用分支模型」、已启用按钮白底＋徽标、默认展开介绍，与小窗对齐）；分支卡操作按钮（切换 / 合并到 main / 重命名 / 删除 / 清理）统一对齐「操作」列右沿；停用模型后刷新分支角色。
 - 用户/开发者双视角评审 Round 2：未选模型首屏按选择仓库→选择分支模型→分支（折叠）重排；模型行话白话化并折叠详细规则；统一「分支模型 / 还没选分支模型 / 任务分支」称法；应用后刷新分支表、显示本次新建分支与「回到对话」下一步；新增分支健康摘要与一键清理已合并 topic 分支、分支名下方「领先/落后/最近提交」。
 - Initial development: Rust core (ported git-flow; Git Town in progress), DSH web panel with entry-location choice, and newbie-friendly quick start.
