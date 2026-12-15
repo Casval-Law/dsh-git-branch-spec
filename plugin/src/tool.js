@@ -89,9 +89,9 @@ export function registerTool(adapter, service) {
               action: 'select',
               from: cur,
               to: args.model,
-              effects: '清除旧引擎配置、写入新模型配置、按新模型补建必需的长期分支',
-              risks: '不删除任何旧分支（如 develop 变为普通分支）；只改配置与分支引用，不提交工作区改动',
-              hint: '这是模型转换。请先用提问工具向用户确认；用户同意后带 confirm:true 重新调用。',
+              effects: '功能：清除旧引擎配置，写入新模型配置，按新模型补建必需的长期分支。',
+              risks: '边界：不删除任何旧分支（如 develop 变为普通分支）。\n影响：只改配置与分支引用，不提交工作区改动。',
+              hint: '功能：这是模型转换。\n下一步：先用提问工具向用户确认。\n下一步：用户同意后带 confirm:true 重新调用。',
             };
           }
           return service.select(cwd, args.model, { shared: args.shared });
@@ -107,9 +107,9 @@ export function registerTool(adapter, service) {
               needConfirm: true,
               action: 'run',
               command: cmd,
-              effects: '执行收尾/合并（可能合并到上级分支、删除或改写分支引用）',
-              risks: '会改变分支结构且不易撤销；建议确认后执行',
-              hint: '这是收尾/合并类高危命令。请先用提问工具向用户确认；同意后带 confirm:true 重新调用。',
+              effects: '功能：执行收尾/合并。\n影响：可能合并到上级分支、删除或改写分支引用。',
+              risks: '风险：会改变分支结构且不易撤销。\n下一步：确认后执行。',
+              hint: '功能：这是收尾/合并类高危命令。\n下一步：先用提问工具向用户确认。\n下一步：同意后带 confirm:true 重新调用。',
             };
           }
           return service.run(
@@ -142,7 +142,7 @@ export function registerTool(adapter, service) {
               from: args.name,
               to: args.to,
               effects: '重命名本地分支',
-              risks: '改名会改变分支引用名；不改变提交历史',
+              risks: '风险：改名会改变分支引用名。\n边界：不改变提交历史。',
               hint: '确认后带 confirm:true 重新调用。',
             };
           }
@@ -156,8 +156,8 @@ export function registerTool(adapter, service) {
               action: 'delete',
               branch: args.name,
               effects: '删除本地分支',
-              risks: '不可逆；未合并分支会丢失其提交',
-              hint: '确认后带 confirm:true 重新调用；若服务返回未合并提示，再带 force:true。',
+              risks: '风险：不可逆。\n影响：未合并分支会丢失其提交。',
+              hint: '下一步：确认后带 confirm:true 重新调用。\n下一步：若服务返回未合并提示，再带 force:true。',
             };
           }
           const r = await service.deleteBranch(cwd, args.name, { force: !!args.force });
@@ -171,7 +171,10 @@ export function registerTool(adapter, service) {
         case 'merge': {
           const st = await service.mergeStatus(cwd, args.name, args.into);
           if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown'), data: st.data };
-          if (st.data.dirty) return { ok: false, error: 'worktree-not-clean', hint: '工作区有未提交改动，请先提交或暂存后再合并。', data: st.data };
+          if (st.data.blockedByUncommitted) {
+            const list = (st.data.uncommittedItems || []).filter((x) => x.category === 'uncommitted').map((x) => x.path).join('、');
+            return { ok: false, error: 'worktree-not-clean', hint: '影响：有未提交项' + (list ? '：' + list : '') + '，合并被拦住。\n下一步：在面板的未提交表格里「纳入暂不提交」，或先提交后再合并。', data: st.data };
+          }
           if (!args.confirm) {
             return {
               ok: false,
@@ -180,7 +183,7 @@ export function registerTool(adapter, service) {
               branch: st.data.branch,
               into: st.data.target,
               effects: '把该分支本地合并到 ' + st.data.target,
-              risks: '会改变目标分支历史；不推送、不删除分支',
+              risks: '风险：会改变目标分支历史。\n边界：不推送，不删除分支。' + (st.data.deferredCount ? '\n影响：有 ' + st.data.deferredCount + ' 项用户决议暂不提交，不会进入合并。' : ''),
               hint: '确认后带 confirm:true 重新调用。',
             };
           }

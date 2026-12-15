@@ -33,12 +33,48 @@ test('branch card shares one six-column grid so action buttons right-align', () 
   assert.match(src, /justifySelf: 'end'/);
 });
 
-test('dirty worktree keeps a disabled 合并到 button', () => {
-  assert.match(src, /mergeInfo\.dirty\s*\? '工作区有未提交改动/);
-  assert.match(src, /disabled: busy \|\| mergeInfo\.dirty/);
-  assert.match(src, /title: mergeInfo\.dirty \? '工作区有未提交改动/);
+test('Round 5: merge opens a confirmation and reports 仓库中的提交情况', () => {
+  assert.match(src, /'仓库中的提交情况：未提交 ' \+ \(mergeInfo\.uncommittedCount \|\| 0\)/);
+  assert.match(src, /disabled: busy \|\| !!mergeInfo\.blockedByUncommitted/);
+  assert.match(src, /onClick: \(\) => setMergeConfirm\(true\)/);
+  assert.match(src, /'确认合并到 ' \+ mergeInfo\.target/);
+  assert.match(src, /setMergeConfirm\(false\)/);
   assert.match(src, /'合并到 ' \+ mergeInfo\.target/);
-  assert.doesNotMatch(src, /mergeInfo\s*\n\s*\? mergeInfo\.dirty\s*\n\s*\? h\(/);
+  assert.match(src, /本分支领先 ' \+ mergeInfo\.target \+ ' ' \+ \(mergeInfo\.ahead \|\| 0\) \+ ' 个提交/);
+  assert.match(src, /工作区干净，可以合并。/);
+  assert.doesNotMatch(src, /'合并到 main'/);
+  assert.doesNotMatch(src, /disabled: busy \|\| mergeInfo\.dirty/);
+  assert.doesNotMatch(src, /工作区有未提交改动，提交或暂存后才能合并/);
+});
+
+test('Round 5: uncommitted table has five columns, 用户决议暂不提交 and keep toggle routes', () => {
+  assert.match(src, /未提交表格/);
+  assert.match(src, /'类型'/);
+  assert.match(src, /'路径'/);
+  assert.match(src, /'未提交原因'/);
+  assert.match(src, /'归类'/);
+  assert.match(src, /'用户决议暂不提交'/);
+  assert.match(src, /'纳入暂不提交'/);
+  assert.match(src, /'移出暂不提交'/);
+  assert.match(src, /'\/worktree\/keep'/);
+  assert.match(src, /it\.type === 'directory' \? '目录' : '文件'/);
+  assert.match(src, /影响：未提交项不会计入合并提交。/);
+  assert.match(src, /风险：切换分支时，改动可能随工作区带到/);
+  assert.match(src, /blockedByUncommitted/);
+});
+
+test('Round 5.1: 未提交表格 uses the shared three-line table style and a blank line above its title', () => {
+  const i = src.indexOf('function UncommittedTable(props)');
+  const j = src.indexOf('function Seg(props)', i);
+  assert.ok(i >= 0 && j > i);
+  const block = src.slice(i, j);
+  assert.match(block, /borderTop: '2px solid var\(--dsw-alias-label-secondary\)'/);
+  assert.match(block, /borderBottom: '2px solid var\(--dsw-alias-label-secondary\)'/);
+  assert.match(block, /borderBottom: '1px solid var\(--dsw-alias-label-secondary\)'/);
+  assert.doesNotMatch(block, /--dsw-alias-border-l1/);
+  const blank = block.indexOf("'aria-hidden': true, style: { height: 16 }");
+  const title = block.indexOf("'未提交表格'");
+  assert.ok(blank >= 0 && title > blank);
 });
 
 test('Round 4: 取消选择 is disabled while the selected model is the applied model', () => {
@@ -49,20 +85,113 @@ test('Round 4: 取消选择 is disabled while the selected model is the applied 
 });
 
 test('Round 4: model-card three-button help copy is visible', () => {
-  assert.match(src, /停用分支模型：清除本插件写入的分支规则和模型记录/);
-  assert.match(src, /取消选择：不改任何设置，只收起这个模型的介绍/);
-  assert.match(src, /确认应用：把选中的模型设为分支规则并写入配置/);
+  assert.match(src, /h\(TipGroup, \{ label: '停用分支模型', tip: BTN_TIPS\.clear, first: true \}\)/);
+  assert.match(src, /h\(TipGroup, \{ label: '取消选择', tip: BTN_TIPS\.cancel, first: !appliedModel \}\)/);
+  assert.match(src, /h\(TipGroup, \{ label: '确认应用', tip: BTN_TIPS\.apply \}\)/);
   assert.match(src, /style: BTN_HELP/);
 });
 
 test('Round 4: tiered button tips and danger confirm styles exist', () => {
   assert.match(src, /const BTN_DANGER_PRIMARY = \{/);
   assert.match(src, /const BTN_TIPS = \{/);
-  assert.match(src, /title: BTN_TIPS\.audit/);
-  assert.match(src, /style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS\.deleteConfirm/);
-  assert.match(src, /style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS\.clear/);
+  assert.match(src, /title: tipText\(BTN_TIPS\.audit\)/);
+  assert.match(src, /style: BTN_DANGER_PRIMARY, disabled: busy, title: tipText\(BTN_TIPS\.deleteConfirm\)/);
+  assert.match(src, /style: BTN_DANGER_PRIMARY, disabled: busy, title: tipText\(BTN_TIPS\.clear\)/);
 });
 
 test('Round 4: colloquial 短命 wording is gone from the client', () => {
   assert.doesNotMatch(src, /短命|超短|极短/);
+});
+
+test('Round 5: 界面说明文案 is classified into 功能/影响/边界/风险 lines', () => {
+  assert.match(src, /const TIP_LABELS = \['功能', '影响', '边界', '风险'\];/);
+  assert.match(src, /function tipText\(tip\)/);
+  assert.match(src, /function TipBlock\(props\)/);
+  const i = src.indexOf('const BTN_TIPS = {');
+  const j = src.indexOf('const ROW =', i);
+  assert.ok(i >= 0 && j > i);
+  const block = src.slice(i, j);
+  assert.match(block, /audit: \{ 功能: /);
+  assert.doesNotMatch(block, /；/);
+  assert.match(src, /title: tipText\(BTN_TIPS\.audit\)/);
+});
+
+test('Round 5: help blocks use 「 」 button headings, blank-line gaps, and no repeated category labels', () => {
+  assert.match(src, /function TipGroup\(props\)/);
+  assert.match(src, /'「 ' \+ props\.label \+ ' 」'/);
+  assert.match(src, /marginTop: props\.first \? 0 : 10/);
+  assert.match(src, /h\(TipGroup, \{ label: '切换', tip: BTN_TIPS\.switch, first: true \}\)/);
+  assert.match(src, /h\(TipGroup, \{ label: '纳入暂不提交', tip: BTN_TIPS\.keepUncommitted, first: true \}\)/);
+  assert.match(src, /const CONVERT_TIPS = \{/);
+  assert.ok(src.includes("影响: '按新模型补建长期分支。\\n仅修改配置与分支引用。'"));
+  assert.ok(src.includes("功能: '插件将自动建立相关分支。\\n如需自行创建，请依次选择分支类型、填写分支名称并点击开始。'"));
+  assert.doesNotMatch(src, /h\('div', null, '影响：按新模型补建长期分支。'\)/);
+  assert.doesNotMatch(src, /h\('div', null, '功能：需自建时/);
+  assert.doesNotMatch(src, /h\('div', null, '边界：点击不会立即生效。'\)\)/);
+  assert.equal((src.match(/tip: CONVERT_TIPS/g) || []).length, 2);
+});
+
+test('Round 5: 说明文案分类词统一 600 字重（TipText）', () => {
+  assert.match(src, /function TipText\(props\)/);
+  assert.match(src, /TIP_LABELS\.indexOf\(text\.slice\(0, i\)\) < 0\) return text/);
+  assert.match(src, /h\('span', \{ style: \{ fontWeight: 600 \} \}, text\.slice\(0, i \+ 1\)\)/);
+  assert.equal((src.match(/h\(TipText, \{ text: /g) || []).length, 19);
+  assert.doesNotMatch(src, /h\('div', null, '(功能|影响|边界|风险)：/);
+  assert.match(src, /h\('div', null, h\(TipText, \{ text: '影响：未检测到系统 Git，插件无法管理分支。' \}\)\)/);
+  assert.match(src, /h\(TipText, \{ text: '风险：切换分支时，改动可能随工作区带到 ' \+ mergeInfo\.target \+ '。' \}\)/);
+  assert.match(src, /h\('span', \{ style: \{ flex: '0 0 auto', fontWeight: 600 \} \}, k \+ '：'\)/);
+});
+
+test('Round 5: 字段标签（当前路径/分支模型/分支健康等）统一 600 字重（LeadLabel）', () => {
+  assert.match(src, /function LeadLabel\(props\)/);
+  assert.match(src, /h\('span', \{ style: \{ fontWeight: 600 \} \}, line\.slice\(0, i \+ 1\)\)/);
+  assert.equal((src.match(/h\(LeadLabel, \{ text: /g) || []).length, 19);
+  assert.ok(src.includes("h(LeadLabel, { text: '当前路径：' + (cwd || '（未选择）')"));
+  assert.match(src, /h\(LeadLabel, \{ text: modelNote \}\)/);
+  assert.match(src, /h\(LeadLabel, \{ text: healthSummary \}\)/);
+  assert.match(src, /h\(LeadLabel, \{ text: '当前已启用分支模型：' \+ appliedLabel \}\)/);
+  assert.match(src, /h\(LeadLabel, \{ text: '仓库中的提交情况：未提交 ' \+ /);
+  assert.match(src, /fontWeight: 600 \} \}, '最近：'\)/);
+  assert.match(src, /fontSize: 11, color: 'var\(--dsw-alias-label-secondary\)', fontWeight: 600 \} \}, label\)/);
+  assert.match(src, /const lab = \{ color: 'var\(--dsw-alias-label-secondary\)', fontWeight: 600 \};/);
+});
+
+test('Round 5: 运行结果 与说明文案同一字排（ResultLines）', () => {
+  assert.match(src, /function ResultLines\(props\)/);
+  assert.match(src, /gridTemplateColumns: 'max-content minmax\(0, 1fr\)'/);
+  assert.match(src, /columnGap: 6, alignItems: 'baseline'/);
+  assert.match(src, /h\('span', \{ key: 'k' \+ n, style: \{ fontWeight: 600 \} \}, line\.slice\(0, i \+ 1\)\)/);
+  assert.match(src, /style: \{ whiteSpace: 'pre-line', minWidth: 0 \}/);
+  assert.match(src, /h\(ResultLines, \{ text: fmt\(result\) \|\| '尚无操作结果。' \}\)/);
+  assert.match(src, /fontSize: 12,\s+lineHeight: 1\.7,\s+whiteSpace: 'pre-wrap',/);
+  assert.match(src, /'var\(--dsw-alias-state-error-primary\)' : 'var\(--dsw-alias-label-secondary\)'/);
+  assert.match(src, /line\.trimStart\(\)\.startsWith\('•'\)/);
+  assert.doesNotMatch(src, /h\(LeadLabel, \{ text: fmt\(result\)/);
+});
+
+test('Round 6: 详细规则 分段卡片与版式令牌', () => {
+  assert.match(src, /const SECTION = \{ border: '1px solid var\(--dsw-alias-border-l1\)', borderRadius: 8, padding: '12px 14px'/);
+  assert.match(src, /const SECTION_TITLE = \{ fontSize: 13, fontWeight: 600, margin: '0 0 8px'/);
+  assert.match(src, /const SECTION_GAP = 12;/);
+  assert.match(src, /padding: '20px 22px',\n      marginBottom: 16,/);
+  assert.match(src, /const cols = '13% 13% 18% 40% 16%';/);
+  assert.match(src, /lineHeight: 1\.6, verticalAlign: 'top'/);
+  assert.match(src, /h\('div', \{ style: SECTION_TITLE \}, '模型概览'\)/);
+  assert.match(src, /h\('div', \{ style: SECTION_TITLE \}, '分支规则'\)/);
+  assert.match(src, /h\('div', \{ style: SECTION_TITLE \}, '场景选择'\)/);
+  assert.match(src, /h\('div', \{ style: SECTION_TITLE \}, '涉及分支'\)/);
+  assert.match(src, /marginTop: SECTION_GAP/);
+  assert.match(src, /'查看详细规则（' \+ sel\.label \+ '）'/);
+});
+
+test('Round 6: UI 文案书面化', () => {
+  assert.doesNotMatch(src, /一句话看懂|按场景怎么选|会用到 \/ 新建的分支|它们是干什么的|适合什么场景|临时用的分支|一直保留的分支/);
+  assert.doesNotMatch(src, /展开看详细规则|当「/);
+  assert.doesNotMatch(src, /换模型会先让你确认转换|以后想用可以重新选|只删本地分支，不丢提交|未合并的删除不可逆|先应用模型后才可在此手动新建|点选其它模型可查看介绍/);
+  assert.match(src, /'适用场景'/);
+  assert.match(src, /'场景：' \+ s\.when/);
+  assert.match(src, /适用于需要正式发版的团队/);
+  assert.match(src, /长期分支承担生产与集成职责/);
+  assert.match(src, /更换模型前会先请求确认转换/);
+  assert.match(src, /如需再次使用，可重新选择模型/);
 });

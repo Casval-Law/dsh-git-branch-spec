@@ -40,6 +40,7 @@ export function registerRoutes(adapter, service) {
         return jsonResponse(await service.commitAll(cwd, q.get('message')));
       if (sub === '/merge/status') return jsonResponse(await service.mergeStatus(cwd, q.get('branch'), q.get('into')));
       if (sub === '/merge/readiness') return jsonResponse(await service.mergeReadiness(cwd, q.get('branch'), q.get('into')));
+      if (sub === '/worktree/keep') return jsonResponse(await service.setKeepUncommitted(cwd, q.get('path'), q.get('on') === '1'));
       if (sub === '/merge/run') return jsonResponse(await service.mergeBranch(cwd, q.get('branch'), q.get('into')));
       if (sub === '/audit') return jsonResponse(await service.audit(cwd));
       if (sub === '/select')

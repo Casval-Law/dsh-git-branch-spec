@@ -157,3 +157,64 @@ test('cleanupMerged deletes merged topic branches only and reports cleaned/faile
     assert.ok(after.data.branches.some((b) => b.name === 'main'));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('mergeStatus: 未提交 blocks, 用户决议暂不提交 releases the merge gate', async () => {
+  const dir = makeRepo();
+  try {
+    writeModelRecord(dir, 'github-flow');
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'record'], { cwd: dir });
+    execFileSync('git', ['checkout', '-q', '-b', 'feature/topic'], { cwd: dir });
+    writeFileSync(join(dir, 'topic.txt'), 'topic\n');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'topic work'], { cwd: dir });
+    writeFileSync(join(dir, 'git-town.toml'), '[branches]\nmain = "main"\n');
+    const svc = makeService();
+    let st = await svc.mergeStatus(dir);
+    assert.equal(st.data.blockedByUncommitted, true);
+    assert.equal(st.data.uncommittedCount, 1);
+    assert.equal(st.data.deferredCount, 0);
+    const item = st.data.uncommittedItems.find((x) => x.path === 'git-town.toml');
+    assert.ok(item);
+    assert.equal(item.type, 'file');
+    assert.equal(item.reason, '未跟踪');
+    assert.equal(item.category, 'uncommitted');
+    assert.equal(st.data.ahead, 1);
+    const blocked = await svc.mergeBranch(dir);
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.error, 'worktree-not-clean');
+    const set = await svc.setKeepUncommitted(dir, 'git-town.toml', true);
+    assert.equal(set.ok, true);
+    st = await svc.mergeStatus(dir);
+    assert.equal(st.data.blockedByUncommitted, false);
+    assert.equal(st.data.uncommittedCount, 0);
+    assert.equal(st.data.deferredCount, 1);
+    assert.equal(st.data.uncommittedItems[0].category, 'userDeferred');
+    const rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.ready, true);
+    assert.equal(rd.data.reason, 'clean');
+    const merged = await svc.mergeBranch(dir);
+    assert.equal(merged.ok, true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('worktreeState shows a whole directory as directory and a directory keep entry covers it', async () => {
+  const dir = makeRepo();
+  try {
+    mkdirSync(join(dir, 'scratchdir'));
+    writeFileSync(join(dir, 'scratchdir', 'note.txt'), 'n\n');
+    const svc = makeService();
+    let w = await svc.worktreeState(dir);
+    assert.equal(w.items.length, 1);
+    assert.equal(w.items[0].path, 'scratchdir/');
+    assert.equal(w.items[0].type, 'directory');
+    assert.equal(w.items[0].reason, '未跟踪');
+    assert.equal(w.blockedByUncommitted, true);
+    await svc.setKeepUncommitted(dir, 'scratchdir/', true);
+    w = await svc.worktreeState(dir);
+    assert.equal(w.blockedByUncommitted, false);
+    assert.equal(w.items[0].category, 'userDeferred');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

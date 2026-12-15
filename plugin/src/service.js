@@ -26,14 +26,14 @@ const MODEL_CHOICES = [
 function notRepoNeedInput() {
   return {
     ok: true,
-    data: { needInput: true, reason: 'not-repo', hint: '当前目录还不是 Git 仓库。请先在面板点「创建 git 仓库」，或换到 Git 仓库目录后再试。' },
+    data: { needInput: true, reason: 'not-repo', hint: '影响：当前目录还不是 Git 仓库，插件无法管理分支。\n下一步：在面板点「创建 git 仓库」，或换到 Git 仓库目录后再试。' },
   };
 }
 
 function noGitNeedInput() {
   return {
     ok: true,
-    data: { needInput: true, reason: 'no-git', hint: '没有找到系统 Git。请先安装 Git（git --version 能运行）后重试。' },
+    data: { needInput: true, reason: 'no-git', hint: '影响：没有找到系统 Git，插件无法管理分支。\n下一步：安装 Git（git --version 能运行）后重试。' },
   };
 }
 
@@ -46,7 +46,7 @@ function noModelNeedInput() {
       models: MODELS,
       modelChoices: MODEL_CHOICES,
       next: { action: 'ask-user', afterSelect: 'action=task-plan' },
-      hint: '这个仓库还没有选过分支模型。请先用提问工具问用户要不要用「Git 分支规范」帮他选一个（按 modelChoices 的 label + intro 列出四种模型，并给「先不选」的选项）；用户同意后调用 git_branch_model action=select，成功后再调用 action=task-plan；用户拒绝或未选择则不要做任何分支操作。',
+      hint: '功能：这个仓库还没有选过分支模型。\n下一步：用提问工具问用户要不要用「Git 分支规范」帮他选一个。\n下一步：按 modelChoices 的 label + intro 列出四种模型，并给「先不选」选项。\n下一步：用户同意后调用 git_branch_model action=select，成功后再调用 action=task-plan。\n边界：用户拒绝或未选择则不做任何分支操作。',
     },
   };
 }
@@ -253,6 +253,82 @@ async function mainRef(cwd) {
 async function isDirty(cwd) {
   const r = await git(cwd, ['status', '--porcelain']);
   return r.ok && r.stdout.trim().length > 0;
+}
+
+function keepUncommittedPath(root) {
+  return join(root, '.dsh', 'config', 'dsh-git-branch-spec', 'keep-uncommitted.json');
+}
+function normalizeStatusPath(p) {
+  return String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+}
+function worktreeReason(code) {
+  if (code === '??') return '未跟踪';
+  if (code === '!!') return '已忽略';
+  if (code.indexOf('U') >= 0) return '冲突未解决';
+  if (code[0] === 'R') return '已重命名';
+  if (code[0] === 'C') return '已复制';
+  if (code.indexOf('D') >= 0) return '已删除';
+  if (code[0] !== ' ' && code[1] !== ' ') return '已暂存待提交（又有修改）';
+  if (code[0] !== ' ') return '已暂存待提交';
+  if (code[1] === 'M') return '已修改未暂存';
+  return '未提交';
+}
+function isKeptPath(paths, p) {
+  for (const k of paths || []) {
+    if (k.endsWith('/') ? (p === k.slice(0, -1) || p.startsWith(k)) : p === k) return true;
+  }
+  return false;
+}
+async function readKeepUncommitted(root) {
+  try {
+    const j = JSON.parse(await fsp.readFile(keepUncommittedPath(root), 'utf8'));
+    const list = Array.isArray(j) ? j : Array.isArray(j && j.paths) ? j.paths : [];
+    return list.map(normalizeStatusPath).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+async function writeKeepUncommitted(root, paths) {
+  const p = keepUncommittedPath(root);
+  await fsp.mkdir(dirname(p), { recursive: true });
+  await fsp.writeFile(p, JSON.stringify({ schema: 1, paths }, null, 2) + '\n', 'utf8');
+}
+async function worktreeState(cwd) {
+  const root = await gitRoot(cwd);
+  const r = await git(cwd, ['status', '--porcelain']);
+  if (!r.ok) return { items: [], uncommittedCount: 0, deferredCount: 0, blockedByUncommitted: false };
+  const keep = await readKeepUncommitted(root);
+  const items = [];
+  for (const line of r.stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const code = line.slice(0, 2);
+    let p = line.slice(3).trim();
+    const arrow = p.lastIndexOf(' -> ');
+    if (arrow >= 0) p = p.slice(arrow + 4);
+    if (p.startsWith('"') && p.endsWith('"')) p = p.slice(1, -1);
+    p = normalizeStatusPath(p);
+    let isDir = p.endsWith('/');
+    if (!isDir) { try { isDir = (await fsp.stat(join(root, p))).isDirectory(); } catch {} }
+    items.push({ path: p, type: isDir ? 'directory' : 'file', reason: worktreeReason(code), category: isKeptPath(keep, p) ? 'userDeferred' : 'uncommitted' });
+  }
+  items.sort((a, b) => a.category === b.category ? a.path.localeCompare(b.path) : a.category === 'uncommitted' ? -1 : 1);
+  const uncommittedCount = items.filter((x) => x.category === 'uncommitted').length;
+  const deferredCount = items.length - uncommittedCount;
+  return { items, uncommittedCount, deferredCount, blockedByUncommitted: uncommittedCount > 0 };
+}
+async function setKeepUncommitted(cwd, p, on) {
+  const root = await gitRoot(cwd);
+  await ensureExclude(cwd);
+  const target = normalizeStatusPath(p);
+  if (!target) return { ok: false, error: '缺少 path' };
+  const w = await worktreeState(cwd);
+  if (!w.items.some((x) => x.path === target)) return { ok: false, error: '未找到这个未提交项：' + target };
+  let paths = await readKeepUncommitted(root);
+  if (on) { if (!paths.includes(target)) paths.push(target); }
+  else paths = paths.filter((x) => x !== target);
+  paths = Array.from(new Set(paths)).sort();
+  await writeKeepUncommitted(root, paths);
+  return { ok: true, data: { paths } };
 }
 
 // Per-branch facts used by the task planner and the branch lists.
@@ -787,40 +863,42 @@ export function createService({ client, adapter, defaultCwd }) {
   async function mergeStatus(cwd, branch, into) {
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    const dirty = await isDirty(cwd);
-    if (!model) return { ok: true, data: { mergeable: false, dirty, reason: 'no-model' } };
+    const wt = await worktreeState(cwd);
+    const dirty = wt.items.length > 0;
+    const base = { dirty, uncommittedItems: wt.items, uncommittedCount: wt.uncommittedCount, deferredCount: wt.deferredCount, blockedByUncommitted: wt.blockedByUncommitted };
+    if (!model) return { ok: true, data: { ...base, mergeable: false, reason: 'no-model' } };
     const rules = rulesFor(model);
     const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const current = head.ok ? head.stdout.trim() : '';
     const b = (branch || current || '').trim();
-    if (!b) return { ok: true, data: { mergeable: false, dirty, reason: 'no-branch' } };
+    if (!b) return { ok: true, data: { ...base, mergeable: false, reason: 'no-branch' } };
     const longLived = rules.longLived || [];
-    if (longLived.includes(b)) return { ok: true, data: { mergeable: false, dirty, reason: 'long-lived' } };
+    if (longLived.includes(b)) return { ok: true, data: { ...base, mergeable: false, reason: 'long-lived' } };
     const explicit = (into || '').trim();
     const target = explicit || (await resolveMergeTarget(cwd, model, b, rules));
-    if (target === b) return { ok: true, data: { mergeable: false, dirty, reason: 'same-branch' } };
+    if (target === b) return { ok: true, data: { ...base, mergeable: false, reason: 'same-branch' } };
     const hasTarget = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + target]);
-    if (!hasTarget.ok) return { ok: true, data: { mergeable: false, dirty, target, reason: 'no-target' } };
+    if (!hasTarget.ok) return { ok: true, data: { ...base, mergeable: false, target, reason: 'no-target' } };
+    const aheadR = await git(cwd, ['rev-list', '--count', target + '..' + b]);
+    const ahead = aheadR.ok ? parseInt(aheadR.stdout.trim(), 10) || 0 : 0;
     const mt = await git(cwd, ['merge-tree', '--write-tree', target, b]);
     const clean = mt.ok && !/CONFLICT|<<<<<<<|>>>>>>>/.test(mt.stdout);
-    return { ok: true, data: { mergeable: clean, dirty, target, branch: b, reason: clean ? 'clean' : 'conflict' } };
+    return { ok: true, data: { ...base, mergeable: clean, target, branch: b, ahead, reason: clean ? 'clean' : 'conflict' } };
   }
 
-  // Objective signals for the "task complete -> offer merge" rule: no pending
-  // changes and the topic branch merges into its parent without conflicts.
   async function mergeReadiness(cwd, branch, into) {
     const st = await mergeStatus(cwd, branch, into);
     const d = (st && st.data) || {};
-    const ready = !!d.mergeable && !d.dirty;
+    const ready = !!d.mergeable && !d.blockedByUncommitted;
     let reason = d.reason;
-    if (d.mergeable && d.dirty) reason = 'dirty';
-    return { ok: true, data: { ready, clean: !d.dirty, mergeable: !!d.mergeable, target: d.target, branch: d.branch, ahead: d.ahead, reason } };
+    if (d.mergeable && d.blockedByUncommitted) reason = 'uncommitted';
+    return { ok: true, data: { ready, clean: !d.dirty, dirty: !!d.dirty, mergeable: !!d.mergeable, target: d.target, branch: d.branch, ahead: d.ahead, blockedByUncommitted: !!d.blockedByUncommitted, uncommittedCount: d.uncommittedCount || 0, deferredCount: d.deferredCount || 0, uncommittedItems: d.uncommittedItems || [], reason } };
   }
 
   async function mergeBranch(cwd, branch, into) {
-    // Never merge with a dirty worktree: the checkout-and-merge would carry
-    // uncommitted changes onto the target branch and can fail halfway.
-    if (await isDirty(cwd)) return { ok: false, error: 'worktree-not-clean', dirty: true };
+    // 未提交项默认拦住合并；用户决议暂不提交的项不影响判定。
+    const wt = await worktreeState(cwd);
+    if (wt.blockedByUncommitted) return { ok: false, error: 'worktree-not-clean', dirty: true, blockedByUncommitted: true, uncommittedItems: wt.items.filter((x) => x.category === 'uncommitted'), uncommittedCount: wt.uncommittedCount, deferredCount: wt.deferredCount };
     const st = await mergeStatus(cwd, branch, into);
     if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown') };
     const target = st.data.target;
@@ -1128,6 +1206,8 @@ export function createService({ client, adapter, defaultCwd }) {
     mergeStatus,
     mergeBranch,
     mergeReadiness,
+    worktreeState,
+    setKeepUncommitted,
     taskBranchPlan,
     renameBranch,
     deleteBranch,

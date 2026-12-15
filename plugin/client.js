@@ -36,7 +36,7 @@ window.__ModuleLoader__.load({
         id: 'git-flow',
         label: 'Git Flow',
         recommended: true,
-        intro: 'Git Flow：适合要正式发版的项目。平时在 develop 上改，发版时再合到 main。',
+        intro: 'Git Flow：适用于需要正式发版的团队。日常开发在 develop 分支进行，发版时合并至 main。',
         longTerm: 'main（生产）、develop（集成）',
         temp: 'feature/*、release/*、hotfix/*、support/*',
         topicTypes: ['feature', 'release', 'hotfix', 'support'],
@@ -49,7 +49,7 @@ window.__ModuleLoader__.load({
         ],
         flow: 'feature 从 develop 出 → 合回 develop；release/hotfix 从 develop/main 出 → 合回 main → 再合回 develop',
         purpose: '隔离并行开发、支撑版本冻结与线上紧急修复',
-        role: '一直保留的分支负责生产和集成，临时分支用来隔离开发、发版与紧急修复',
+        role: '长期分支承担生产与集成职责，临时分支用于隔离开发、发版与紧急修复。',
         scenarios: [
           { when: '日常新功能', use: 'feature/* 从 develop 出，完成合回 develop' },
           { when: '准备发版', use: 'release/* 从 develop 出，稳定后合回 main 并合回 develop' },
@@ -64,7 +64,7 @@ window.__ModuleLoader__.load({
         id: 'github-flow',
         label: 'GitHub Flow',
         recommended: false,
-        intro: 'GitHub Flow：适合经常上线的网站或服务。只有 main 一条主分支，改动走短期 feature 分支，合并后马上发布。',
+        intro: 'GitHub Flow：适用于持续上线的网站或服务。仅保留 main 一条主分支，改动在短期 feature 分支完成，合并后立即发布。',
         longTerm: 'main',
         temp: 'feature/*（目标存续时间 ≤ 2 天）',
         topicTypes: ['feature'],
@@ -87,7 +87,7 @@ window.__ModuleLoader__.load({
         id: 'gitlab-flow',
         label: 'GitLab Flow',
         recommended: false,
-        intro: 'GitLab Flow：适合要分环境上线的项目。main 之外加预发、生产等环境分支，一步步上线。',
+        intro: 'GitLab Flow：适用于按环境分阶段上线的项目。在 main 之外增设预发、生产等环境分支，逐级发布。',
         longTerm: 'main + staging / production（或 release/*）',
         temp: 'feature/*、hotfix/*',
         topicTypes: ['feature', 'hotfix'],
@@ -114,7 +114,7 @@ window.__ModuleLoader__.load({
         id: 'trunk-based',
         label: 'Trunk-Based',
         recommended: false,
-        intro: 'Trunk-Based：适合工程成熟、每天都能上线的团队。只有 main 一条主干，改动尽快合回。',
+        intro: 'Trunk-Based：适用于工程成熟、可每日上线的团队。仅保留 main 一条主干，改动尽快合回主干。',
         longTerm: 'main（唯一主干）',
         temp: '保留数小时的短期分支；也可无分支直接提交',
         topicTypes: [],
@@ -177,7 +177,7 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', gap: 4, ...(style || {}) } },
-        h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, label),
+        h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', fontWeight: 600 } }, label),
         control
       );
     }
@@ -327,11 +327,16 @@ window.__ModuleLoader__.load({
     const CARD = {
       border: '1px solid var(--dsw-alias-border-l1)',
       borderRadius: 10,
-      padding: '18px 20px',
-      marginBottom: 0,
+      padding: '20px 22px',
+      marginBottom: 16,
       background: 'var(--dsw-alias-bg-layer-1)',
       fontFamily: 'inherit',
     };
+    // Section rhythm for long explanatory blocks: one small card per section,
+    // a 13/600 section title, and a fixed 12px gap between sections.
+    const SECTION = { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: '12px 14px', background: 'var(--dsw-alias-bg-layer-2)' };
+    const SECTION_TITLE = { fontSize: 13, fontWeight: 600, margin: '0 0 8px', color: 'var(--dsw-alias-label-primary)' };
+    const SECTION_GAP = 12;
     const H_TITLE = { fontSize: 15, fontWeight: 700, margin: '0 0 12px', color: 'var(--dsw-alias-label-primary)' };
     const SUBTITLE = { fontSize: 15, fontWeight: 700, color: 'var(--dsw-alias-label-primary)', margin: '24px 0 10px' };
     const SUB = { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '0 0 0' };
@@ -377,20 +382,91 @@ window.__ModuleLoader__.load({
       background: 'var(--dsw-alias-state-error-primary)',
     };
     const BTN_HELP = { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.7, marginTop: 8 };
+    const TIP_LABELS = ['功能', '影响', '边界', '风险'];
+    function tipText(tip) {
+      if (!tip) return '';
+      if (typeof tip === 'string') return tip;
+      return TIP_LABELS.filter((k) => tip[k]).map((k) => k + '：' + tip[k]).join('\n');
+    }
+    function TipText(props) {
+      const text = String(props.text || '');
+      const i = text.indexOf('：');
+      if (i < 0 || TIP_LABELS.indexOf(text.slice(0, i)) < 0) return text;
+      return h('span', null,
+        h('span', { style: { fontWeight: 600 } }, text.slice(0, i + 1)),
+        text.slice(i + 1)
+      );
+    }
+    function LeadLabel(props) {
+      const text = String(props.text == null ? '' : props.text);
+      const out = [];
+      text.split('\n').forEach((line, n) => {
+        if (n) out.push('\n');
+        const i = line.indexOf('：');
+        if (i <= 0 || line.slice(0, i).length > 20) { out.push(line); return; }
+        out.push(h('span', { key: 'l' + n },
+          h('span', { style: { fontWeight: 600 } }, line.slice(0, i + 1)),
+          line.slice(i + 1)
+        ));
+      });
+      return h('span', { style: { whiteSpace: 'pre-line' } }, out);
+    }
+    function ResultLines(props) {
+      const text = String(props.text == null ? '' : props.text);
+      const rows = [];
+      text.split('\n').forEach((line, n) => {
+        const i = line.indexOf('：');
+        const label = i > 0 ? line.slice(0, i) : '';
+        if (i <= 0 || label.length > 20 || line.trimStart().startsWith('•')) {
+          rows.push(h('div', { key: 'r' + n, style: { gridColumn: '1 / -1', whiteSpace: 'pre-line' } }, line));
+          return;
+        }
+        rows.push(
+          h('span', { key: 'k' + n, style: { fontWeight: 600 } }, line.slice(0, i + 1)),
+          h('span', { key: 'v' + n, style: { whiteSpace: 'pre-line', minWidth: 0 } }, line.slice(i + 1))
+        );
+      });
+      return h('div', { style: { display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', columnGap: 6, alignItems: 'baseline' } }, rows);
+    }
+    function TipBlock(props) {
+      const tip = props.tip || {};
+      return h('div', { style: { ...BTN_HELP, ...(props.style || {}) } },
+        TIP_LABELS.filter((k) => tip[k]).map((k) =>
+          h('div', { key: k, style: { display: 'flex', gap: 6, alignItems: 'baseline' } },
+            h('span', { style: { flex: '0 0 auto', fontWeight: 600 } }, k + '：'),
+            h('span', { style: { whiteSpace: 'pre-line' } }, tip[k])
+          )
+        )
+      );
+    }
+    function TipGroup(props) {
+      return h('div', { style: { marginTop: props.first ? 0 : 10 } },
+        h('div', { style: { fontWeight: 600 } }, '「 ' + props.label + ' 」'),
+        h(TipBlock, { tip: props.tip, style: { marginTop: 0 } })
+      );
+    }
     const BTN_TIPS = {
-      audit: '只读检查当前分支的命名是否符合已启用模型，不修改任何分支。',
-      cleanup: '先列名单确认；只删除已合并的本地任务分支，不丢提交。',
-      switch: '先确认，再把工作区切到该分支；未提交改动会随切换带到该分支。',
-      rename: '只改本地分支名，不改变提交。',
-      delete: '只删本地分支；未合并的分支会再确认，并显示未合并提交数。',
-      merge: '会切换到目标分支并合入，原分支保留。',
-      start: '先预览将新建的分支和起点，确认后才创建并切换。',
-      init: '仅初始化只执行 git init；初始化并提交会 add 全部文件并做首次提交。',
-      convert: '会清除旧模型配置、写入新模型配置；不删除任何旧分支，也不提交工作区改动。',
-      clear: '会清除本插件写入的分支规则设置与模型记录；不删除分支，也不提交工作区改动。',
-      deleteConfirm: '删除本地分支；未合并的删除不可逆。',
-      cancel: '不改任何设置，只收起这个模型的介绍，回到当前已启用的模型。',
-      apply: '把选中的模型设为分支规则并写入配置；若换模型，会先让你确认转换。',
+      audit: { 功能: '只读检查当前分支命名是否符合已启用模型。', 边界: '不修改任何分支。' },
+      cleanup: { 功能: '删除已合并的本地任务分支。', 影响: '先展示待删名单，确认后再执行删除。', 边界: '仅删除本地分支，不丢失提交。' },
+      switch: { 功能: '切换到该分支。', 风险: '未提交的改动将随切换带到该分支。' },
+      rename: { 功能: '仅修改本地分支名称。', 边界: '不改变提交内容。' },
+      delete: { 功能: '仅删除本地分支。', 影响: '未合并分支将再次确认，并显示未合并提交数。', 风险: '删除未合并分支不可恢复。' },
+      merge: { 功能: '切换到目标分支并合入改动。', 边界: '原分支保留。' },
+      start: { 功能: '先预览将新建的分支及其起点。', 影响: '确认后再创建并切换。' },
+      init: { 功能: '仅初始化时只执行 git init。', 影响: '选择初始化并提交时，将暂存全部文件并完成首次提交。' },
+      convert: { 功能: '清除旧模型配置并写入新模型配置。', 边界: '不删除旧分支，不提交工作区改动。' },
+      clear: { 功能: '清除本插件写入的分支规则设置与模型记录。', 影响: '如需再次使用，可重新选择模型。', 边界: '不删除分支，不提交工作区改动。' },
+      deleteConfirm: { 功能: '删除本地分支。', 风险: '删除未合并分支不可恢复。' },
+      cancel: { 功能: '收起该模型的介绍。', 边界: '不修改任何设置，返回当前已启用的模型。' },
+      apply: { 功能: '将选中的模型设为分支规则并写入配置。', 影响: '更换模型前会先请求确认转换。' },
+      keepUncommitted: { 功能: '将该项记入「用户决议暂不提交」清单。', 影响: '不影响合并判定。', 边界: '不提交、不删除文件。', 风险: '可随时移出。\n移出后重新计为未提交。' },
+      moveOutUncommitted: { 功能: '从「用户决议暂不提交」清单中移除。', 影响: '该项重新计为未提交，将再次阻止合并。' },
+    };
+    const CONVERT_TIPS = {
+      功能: '清除旧模型配置并写入新模型配置。',
+      影响: '按新模型补建长期分支。\n仅修改配置与分支引用。',
+      边界: '不删除旧分支，不提交工作区改动。',
+      风险: '旧分支（如 develop）将变为普通分支。',
     };
     const ROW = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 8px' };
     const BRANCH_GRID = '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr';
@@ -439,12 +515,12 @@ window.__ModuleLoader__.load({
     // Columns size proportionally so the whole table fits without sideways
     // scrolling.
     function BranchSpec(rules) {
-      const cols = '14% 14% 20% 34% 18%';
-      const head = { padding: '8px 10px', fontSize: 12, fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' };
-      const cell = { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, verticalAlign: 'top', color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' };
+      const cols = '13% 13% 18% 40% 16%';
+      const head = { padding: '10px 10px', fontSize: 12, fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' };
+      const cell = { padding: '10px 10px', fontSize: 12, lineHeight: 1.6, verticalAlign: 'top', color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' };
       return h(
         'div',
-        { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)', margin: '0 0 16px' } },
+        { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)', margin: 0 } },
         (rules || []).length
           ? h(
               'div',
@@ -476,7 +552,7 @@ window.__ModuleLoader__.load({
     function InfoTable(rows) {
       return h(
         'div',
-        { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)', margin: '0 0 16px' } },
+        { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)', margin: 0 } },
         rows.map(([label, value], i) =>
           h(
             'div',
@@ -489,12 +565,43 @@ window.__ModuleLoader__.load({
                 alignItems: 'start',
                 padding: '10px 2px',
                 fontSize: 13,
-                lineHeight: 1.55,
+                lineHeight: 1.6,
               },
             },
             h('span', { style: { color: 'var(--dsw-alias-label-primary)', fontWeight: 600, whiteSpace: 'nowrap' } }, label),
             h('span', { style: { color: 'var(--dsw-alias-label-primary)' } }, value)
           )
+        )
+      );
+    }
+
+    function UncommittedTable(props) {
+      const items = (props.items || []).slice().sort((a, b) => a.category === b.category ? 0 : a.category === 'uncommitted' ? -1 : 1);
+      if (!items.length) return null;
+      const cols = '56px 1.35fr 1.15fr 1.25fr 104px';
+      const head = { padding: '8px 10px', fontSize: 12, fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' };
+      const cell = { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, verticalAlign: 'top', color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' };
+      return h('div', { style: { marginTop: 8 } },
+        h('div', { 'aria-hidden': true, style: { height: 16 } }),
+        h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 3 } }, '未提交表格'),
+        h('div', { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)' } },
+          h('div', { style: { display: 'grid', gridTemplateColumns: cols, borderBottom: '1px solid var(--dsw-alias-label-secondary)' } },
+            h('div', { style: head }, '类型'),
+            h('div', { style: head }, '路径'),
+            h('div', { style: head }, '未提交原因'),
+            h('div', { style: head }, '归类'),
+            h('div', { style: head }, '操作')),
+          items.map((it) => h('div', { key: it.path, style: { display: 'grid', gridTemplateColumns: cols } },
+            h('div', { style: cell }, it.type === 'directory' ? '目录' : '文件'),
+            h('div', { style: cell }, it.path),
+            h('div', { style: cell }, it.reason),
+            h('div', { style: cell }, it.category === 'userDeferred' ? '用户决议暂不提交' : '未提交'),
+            h('button', { style: { ...BTN, padding: '3px 8px', fontSize: 12 }, disabled: !!props.busy, title: tipText(it.category === 'userDeferred' ? BTN_TIPS.moveOutUncommitted : BTN_TIPS.keepUncommitted), onClick: () => props.onToggle(it) }, it.category === 'userDeferred' ? '移出暂不提交' : '纳入暂不提交')
+          ))
+        ),
+        h('div', { style: { ...BTN_HELP, marginTop: 4 } },
+          h(TipGroup, { label: '纳入暂不提交', tip: BTN_TIPS.keepUncommitted, first: true }),
+          h(TipGroup, { label: '移出暂不提交', tip: BTN_TIPS.moveOutUncommitted })
         )
       );
     }
@@ -565,7 +672,8 @@ window.__ModuleLoader__.load({
           const lines2 = ['已启用分支模型：' + clabel + (d.converted ? '（从旧模型转换）' : '')];
           if (d.converted && Array.isArray(d.removedConfigs) && d.removedConfigs.length) lines2.push('已清理旧设置：' + d.removedConfigs.length + ' 项');
           lines2.push('本次新建：' + (ccreated.length ? ccreated.join('、') : '没有新建分支'));
-          lines2.push('下一步：回到对话，直接告诉助手你要做什么，它会替你规划分支。');
+          lines2.push('下一步：回到对话，直接告诉助手你要做什么。');
+          lines2.push('助手会替你规划分支。');
           return lines2.join('\n');
         }
         if (d.action === 'keep') return '保持当前分支：' + (d.branch || '—');
@@ -637,8 +745,10 @@ window.__ModuleLoader__.load({
         setBranchDeleting(0);
         setBranchDelAhead(0);
         setCleanupConfirm(false);
+        setMergeConfirm(false);
       }, [branchSel]);
       const [mergeInfo, setMergeInfo] = React.useState(null);
+      const [mergeConfirm, setMergeConfirm] = React.useState(false);
       const [repoConfirm, setRepoConfirm] = React.useState(false);
 
       async function guarded(fn) {
@@ -682,7 +792,9 @@ window.__ModuleLoader__.load({
         try {
           const m = await getJson('/merge/status', q);
           const md = m && (m.data || m);
-          setMergeInfo(md && (md.mergeable || md.dirty) ? md : null);
+          const next = md && (md.mergeable || md.dirty || md.blockedByUncommitted) ? md : null;
+          setMergeInfo(next);
+          if (!next) setMergeConfirm(false);
         } catch {
           setMergeInfo(null);
         }
@@ -809,6 +921,7 @@ window.__ModuleLoader__.load({
 
       async function doMerge() {
         if (!mergeInfo) return;
+        setMergeConfirm(false);
         setBusy(true);
         setBranchMsgP('');
         try {
@@ -817,6 +930,20 @@ window.__ModuleLoader__.load({
           if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '合并失败');
           else setBranchMsgP('已合并 ' + (rd && rd.merged) + ' 到 ' + (rd && rd.into) + '，当前在 ' + ((rd && rd.current) || (rd && rd.into)) + '；' + (rd && rd.merged) + ' 仍保留（已合并，可安全删除）');
           await detectAt(cwd);
+        } catch (e) {
+          setBranchMsgP(String((e && e.message) || e));
+        } finally {
+          setBusy(false);
+        }
+      }
+
+      async function toggleKeepUncommitted(it) {
+        setBusy(true);
+        try {
+          const on = it.category === 'userDeferred' ? '0' : '1';
+          const out = await getJson('/worktree/keep', { ...base(), path: it.path, on });
+          if (out && out.ok === false) setBranchMsgP((out && (out.error || out.message)) || '设置未提交项失败');
+          await loadMerge(cwd);
         } catch (e) {
           setBranchMsgP(String((e && e.message) || e));
         } finally {
@@ -939,8 +1066,11 @@ window.__ModuleLoader__.load({
             'div',
             { style: { ...CARD, padding: '22px 20px' } },
             h('div', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
-            h('p', { style: { ...SUB, fontSize: 14, marginTop: 8 } }, '没有找到系统 Git。本插件通过系统 Git 管理分支，请先安装 Git（命令行能运行 git --version），然后点「重新检测」。'),
-            h('p', { style: { ...SUB, fontSize: 12 } }, '当前目录：' + (cwd || '（未选择）')),
+            h('p', { style: { ...SUB, fontSize: 14, marginTop: 8 } },
+              h('div', null, h(TipText, { text: '影响：未检测到系统 Git，插件无法管理分支。' })),
+              h('div', null, h(LeadLabel, { text: '下一步：安装 Git（命令行可运行 git --version）后点击「重新检测」。' }))
+            ),
+            h('p', { style: { ...SUB, fontSize: 12 } }, h(LeadLabel, { text: '当前目录：' + (cwd || '（未选择）') })),
             h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => guarded(() => detectAt(cwd)) }, '重新检测')
           )
         );
@@ -954,7 +1084,10 @@ window.__ModuleLoader__.load({
             'div',
             { style: { ...CARD, padding: '22px 20px' } },
             h('div', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
-            h('p', { style: { ...SUB, fontSize: 14, marginTop: 8 } }, '当前目录还不是 Git 仓库。先创建一个 Git 仓库，再回来选择分支模型。'),
+            h('p', { style: { ...SUB, fontSize: 14, marginTop: 8 } },
+              h('div', null, '当前目录还不是 Git 仓库。'),
+              h('div', null, h(LeadLabel, { text: '下一步：请先创建一个 Git 仓库，再返回选择分支模型。' }))
+            ),
             h(
               'div',
               { style: ROW },
@@ -965,10 +1098,10 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' } },
-              h('button', { style: BTN, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepo(false) }, '仅初始化'),
+              h('button', { style: BTN, disabled: busy, title: tipText(BTN_TIPS.init), onClick: () => doInitRepo(false) }, '仅初始化'),
               h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, onClick: () => doInitRepo(true) }, '初始化并提交')
             ),
-            branchMsgP ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, branchMsgP) : null
+            branchMsgP ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, h(LeadLabel, { text: branchMsgP })) : null
           )
         );
       }
@@ -1072,7 +1205,7 @@ window.__ModuleLoader__.load({
             h('button', { style: BTN, disabled: busy, onClick: chooseDirectory }, '选择目录'),
             h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => { rememberCwd(cwd); return detectAt(cwd); }) }, '检测'),
             repoDetected
-              ? h('button', { style: BTN, disabled: busy, title: BTN_TIPS.audit, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
+              ? h('button', { style: BTN, disabled: busy, title: tipText(BTN_TIPS.audit), onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
               : h('button', { style: BTN, disabled: busy || !cwd, onClick: () => setRepoConfirm(true) }, '创建 git 仓库'),
             overridePath
               ? h('button', { style: BTN, disabled: busy, onClick: followWorkspace, title: '清除手动指定，跟随当前工作区' }, '跟随工作区')
@@ -1081,25 +1214,27 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { style: { ...SUB, marginTop: 4, wordBreak: 'break-all' } },
-            '当前路径：' + (cwd || '（未选择）') + (workspaceCwd ? (followingWorkspace ? ' · 已跟随当前工作区' : ' · 手动指定（当前工作区）') : '')
+            h(LeadLabel, { text: '当前路径：' + (cwd || '（未选择）') + (workspaceCwd ? (followingWorkspace ? ' · 已跟随当前工作区' : ' · 手动指定（当前工作区）') : '') })
           ),
-          repoDetected ? h('div', { style: { ...SUB, marginTop: 4 } }, '分支体检：' + BTN_TIPS.audit) : null,
+          repoDetected ? h(TipBlock, { tip: BTN_TIPS.audit, style: { marginTop: 4 } }) : null,
           repoConfirm
             ? h(
                 'div',
                 { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
-                h('div', { style: { fontSize: 13, marginBottom: 8 } }, '在当前路径执行 git init（默认分支 main）。若目录已有文件，是否一并 add 全部并做首次提交？' + ' ' + BTN_TIPS.init),
+                h('div', { style: { fontSize: 13, marginBottom: 4 } }, '将在当前路径执行 git init（默认分支为 main）。'),
+                h('div', { style: { ...SUB, marginBottom: 4 } }, h(TipText, { text: '影响：若目录中已有文件，可选择是否一并暂存全部文件并完成首次提交。' })),
+                h(TipBlock, { tip: BTN_TIPS.init, style: { marginBottom: 8 } }),
                 h(
                   'div',
                   { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
                   h('button', { style: BTN, disabled: busy, onClick: () => setRepoConfirm(false) }, '取消'),
-                  h('button', { style: BTN, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepo(false) }, '仅初始化'),
-                  h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepo(true) }, '初始化并提交')
+                  h('button', { style: BTN, disabled: busy, title: tipText(BTN_TIPS.init), onClick: () => doInitRepo(false) }, '仅初始化'),
+                  h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, title: tipText(BTN_TIPS.init), onClick: () => doInitRepo(true) }, '初始化并提交')
                 )
               )
             : null,
-          modelNote ? h('div', { style: { ...SUB, marginTop: 4 } }, modelNote) : null,
-          branchMsgP ? h('div', { style: { ...SUB, marginTop: 4 } }, branchMsgP) : null
+          modelNote ? h('div', { style: { ...SUB, marginTop: 4 } }, h(LeadLabel, { text: modelNote })) : null,
+          branchMsgP ? h('div', { style: { ...SUB, marginTop: 4 } }, h(LeadLabel, { text: branchMsgP })) : null
         ),
 
         // ---- branch preview / selector ----
@@ -1107,20 +1242,21 @@ window.__ModuleLoader__.load({
           'div',
           { style: { ...CARD, ...(firstScreen ? { order: 30 } : {}) } },
           h('div', { style: H_TITLE }, '分支'),
-          healthSummary ? h('div', { style: { ...SUB, marginTop: 4, marginBottom: 6 } }, healthSummary) : null,
+          healthSummary ? h('div', { style: { ...SUB, marginTop: 4, marginBottom: 6 } }, h(LeadLabel, { text: healthSummary })) : null,
           cleanupCandidates.length && !cleanupConfirm
             ? h(
                 'div',
                 { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '0 10px', marginBottom: 4 } },
-                h('span', { style: { ...SUB, marginRight: 8, textAlign: 'right' } }, '清理已合并分支：' + BTN_TIPS.cleanup),
-                h('button', { type: 'button', style: BTN, disabled: busy, title: BTN_TIPS.cleanup, onClick: () => setCleanupConfirm(true) }, '清理已合并分支（' + cleanupCandidates.length + '）')
+                h(TipBlock, { tip: BTN_TIPS.cleanup, style: { marginRight: 8, textAlign: 'right', marginTop: 0 } }),
+                h('button', { type: 'button', style: BTN, disabled: busy, title: tipText(BTN_TIPS.cleanup), onClick: () => setCleanupConfirm(true) }, '清理已合并分支（' + cleanupCandidates.length + '）')
               )
             : null,
           cleanupConfirm
             ? h(
                 'div',
                 { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
-                h('div', { style: { fontSize: 13, marginBottom: 8 } }, '将删除这些已合并分支：' + cleanupCandidates.join('、') + '。只删本地分支，不会丢提交。'),
+                h('div', { style: { fontSize: 13, marginBottom: 4 } }, h(LeadLabel, { text: '将删除以下已合并分支：' + cleanupCandidates.join('、') + '。' })),
+                h(TipBlock, { tip: BTN_TIPS.cleanup, style: { marginBottom: 8 } }),
                 h(
                   'div',
                   { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
@@ -1149,7 +1285,7 @@ window.__ModuleLoader__.load({
                       'div',
                       null,
                       h('div', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: b.current ? 'var(--dsw-alias-state-business-primary)' : 'inherit', fontWeight: b.current ? 600 : 400 } }, b.name),
-                      h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '领先 ' + (b.ahead || 0) + ' · 落后 ' + (b.behind || 0) + (b.lastCommit ? ' · 最近：' + b.lastCommit.subject : ''))
+                      h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '领先 ' + (b.ahead || 0) + ' · 落后 ' + (b.behind || 0) + (b.lastCommit ? h('span', null, ' · ', h('span', { style: { fontWeight: 600 } }, '最近：'), b.lastCommit.subject) : ''))
                     ),
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.role === 'longlived' ? '长期' : b.role === 'topic' ? '任务分支' : '其他分支') + (b.merged ? ' · 已合并' : '')),
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, b.startPoint || '—'),
@@ -1157,7 +1293,7 @@ window.__ModuleLoader__.load({
                     h('span', { style: { color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
                     b.current
                       ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, '—')
-                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px', justifySelf: 'end' }, disabled: busy, title: BTN_TIPS.switch, onClick: () => { setBranchSel(b.name); setBranchConfirm(true); } }, '切换')
+                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px', justifySelf: 'end' }, disabled: busy, title: tipText(BTN_TIPS.switch), onClick: () => { setBranchSel(b.name); setBranchConfirm(true); } }, '切换')
                   )
                 )
               : h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')
@@ -1170,7 +1306,8 @@ window.__ModuleLoader__.load({
               ? h(
                   'div',
                   { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
-                  h('div', { style: { fontSize: 13, marginBottom: 8 } }, '切换工作区到 ' + branchSel + '？若当前有未提交改动，会随切换带到该分支。'),
+                  h('div', { style: { fontSize: 13, marginBottom: 4 } }, '切换到分支 ' + branchSel + '？'),
+                  h('div', { style: { ...SUB, marginBottom: 8 } }, h(TipText, { text: '风险：当前存在未提交改动时，改动将随切换带到该分支。' })),
                   h(
                     'div',
                     { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
@@ -1181,7 +1318,7 @@ window.__ModuleLoader__.load({
               : h(
                   'div',
                   { style: { marginTop: 8, display: 'flex', justifyContent: 'flex-end', padding: '0 10px' } },
-                  h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, title: BTN_TIPS.switch, onClick: () => setBranchConfirm(true) }, '切换到 ' + branchSel)
+                  h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, title: tipText(BTN_TIPS.switch), onClick: () => setBranchConfirm(true) }, '切换到 ' + branchSel)
                 )
             : null,
           branchSel
@@ -1201,40 +1338,84 @@ window.__ModuleLoader__.load({
                       h('button', { className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy || !branchRenameVal.trim(), onClick: doRenameBranch }, '确认重命名'),
                       h('button', { style: BTN, disabled: busy, onClick: () => { setBranchRenaming(false); setBranchRenameVal(''); } }, '取消')
                     )
-                  : h('button', { style: BTN, disabled: busy, title: BTN_TIPS.rename, onClick: () => { setBranchRenaming(true); setBranchRenameVal(branchSel); } }, '重命名'),
+                  : h('button', { style: BTN, disabled: busy, title: tipText(BTN_TIPS.rename), onClick: () => { setBranchRenaming(true); setBranchRenameVal(branchSel); } }, '重命名'),
                 branchDeleting
                   ? h(
                       'div',
                       { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-                      h('span', { style: SUB }, '删除 ' + branchSel + (branchDeleting === 2 ? '（未合并 ' + branchDelAhead + ' 个提交，不可逆）' : '') + '？'),
+                      h('span', { style: SUB }, '删除分支 ' + branchSel + (branchDeleting === 2 ? '（含 ' + branchDelAhead + ' 个未合并提交，不可恢复）' : '') + '？'),
                       h('button', { style: BTN, disabled: busy, onClick: () => { setBranchDeleting(0); setBranchMsgP(''); } }, '取消'),
-                      h('button', { className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS.deleteConfirm, onClick: () => doDeleteBranch(branchDeleting === 2) }, branchDeleting === 2 ? '确认删除（不可逆）' : '确认删除')
+                      h('button', { className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: tipText(BTN_TIPS.deleteConfirm), onClick: () => doDeleteBranch(branchDeleting === 2) }, branchDeleting === 2 ? '确认删除（不可恢复）' : '确认删除')
                     )
-                  : h('button', { style: BTN, disabled: busy || branchSel === (result && result.currentBranch), title: branchSel === (result && result.currentBranch) ? '不能删除当前分支' : BTN_TIPS.delete, onClick: () => setBranchDeleting(1) }, '删除')
+                  : h('button', { style: BTN, disabled: busy || branchSel === (result && result.currentBranch), title: branchSel === (result && result.currentBranch) ? '不能删除当前分支' : tipText(BTN_TIPS.delete), onClick: () => setBranchDeleting(1) }, '删除')
               )
             : null,
-          branchSel ? h('div', { style: { ...SUB, marginTop: 4, padding: '0 10px', textAlign: 'right' } }, '操作说明 — 切换：' + BTN_TIPS.switch + ' 重命名：' + BTN_TIPS.rename + ' 删除：' + BTN_TIPS.delete) : null,
+          branchSel ? h('div', { style: { ...SUB, marginTop: 4, padding: '0 10px', textAlign: 'right' } },
+            h('div', { style: { fontWeight: 600 } }, '操作说明'),
+            h(TipGroup, { label: '切换', tip: BTN_TIPS.switch, first: true }),
+            h(TipGroup, { label: '重命名', tip: BTN_TIPS.rename }),
+            h(TipGroup, { label: '删除', tip: BTN_TIPS.delete })
+          ) : null,
           mergeInfo
             ? h(
                 'div',
-                { style: { marginTop: 10, display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, alignItems: 'center', padding: '0 10px' } },
+                { style: { marginTop: 10, padding: '0 10px' } },
                 h(
-                  'span',
-                  { style: { ...SUB, gridColumn: '1 / span 5' } },
-                  mergeInfo.dirty
-                    ? '工作区有未提交改动，提交或暂存后才能合并到 ' + mergeInfo.target + '。'
-                    : '可将 ' + mergeInfo.branch + ' 无冲突合并到 ' + mergeInfo.target + '。' + ' ' + BTN_TIPS.merge
+                  'div',
+                  { style: { display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, alignItems: 'center' } },
+                  h(
+                    'div',
+                    { style: { ...SUB, gridColumn: '1 / span 5' } },
+                    h(LeadLabel, { text: '仓库中的提交情况：未提交 ' + (mergeInfo.uncommittedCount || 0) + ' 项 · 用户决议暂不提交 ' + (mergeInfo.deferredCount || 0) + ' 项 · 本分支领先 ' + mergeInfo.target + ' ' + (mergeInfo.ahead || 0) + ' 个提交。' }),
+                    mergeInfo.blockedByUncommitted
+                      ? h('div', { style: { marginTop: 2 } },
+                          h('div', null, h(TipText, { text: '影响：存在未提交项，合并已被阻止。' })),
+                          h('div', null, h(LeadLabel, { text: '下一步：在下方未提交表格中「纳入暂不提交」，或提交后再合并。' })))
+                      : mergeInfo.deferredCount
+                        ? h('div', { style: { marginTop: 2 } }, h(TipText, { text: '影响：用户决议暂不提交项不影响合并判定。' }))
+                        : h('div', { style: { marginTop: 2 } }, '工作区干净，可以合并。')
+                  ),
+                  h(
+                    'button',
+                    {
+                      style: { ...BTN, className: 'gbs-primary', gridColumn: 6, justifySelf: 'end' },
+                      disabled: busy || !!mergeInfo.blockedByUncommitted,
+                      title: mergeInfo.blockedByUncommitted ? '影响：有未提交项，合并被拦住。\n下一步：在下方未提交表格里「纳入暂不提交」，或提交后再合并。' : tipText(BTN_TIPS.merge),
+                      onClick: () => setMergeConfirm(true),
+                    },
+                    '合并到 ' + mergeInfo.target
+                  )
                 ),
-                h(
-                  'button',
-                  {
-                    style: { ...BTN, className: 'gbs-primary', gridColumn: 6, justifySelf: 'end' },
-                    disabled: busy || mergeInfo.dirty,
-                    title: mergeInfo.dirty ? '工作区有未提交改动，提交或暂存后才能合并' : BTN_TIPS.merge,
-                    onClick: doMerge,
-                  },
-                  '合并到 ' + mergeInfo.target
-                )
+                mergeInfo.dirty
+                  ? h('div', { style: { ...SUB, marginTop: 4 } },
+                        h('div', null, h(TipText, { text: '影响：未提交项不会计入合并提交。' })),
+                        h('div', null, h(TipText, { text: '风险：切换分支时，改动可能随工作区带到 ' + mergeInfo.target + '。' }))
+                      )
+                  : null,
+                h(UncommittedTable, { items: mergeInfo.uncommittedItems, busy, onToggle: toggleKeepUncommitted }),
+                mergeConfirm
+                  ? h(
+                      'div',
+                      { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
+                      h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '确认合并到 ' + mergeInfo.target),
+                      h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
+                        h('div', null, '将把 ' + mergeInfo.branch + ' 的 ' + (mergeInfo.ahead || 0) + ' 个提交合并到 ' + mergeInfo.target + '。'),
+                        h('div', null, '并切换到 ' + mergeInfo.target + '（原分支保留）。'),
+                        h(TipBlock, { tip: BTN_TIPS.merge, style: { marginTop: 2 } })
+                      ),
+                      mergeInfo.dirty
+                        ? h('div', { style: { ...SUB, marginTop: 4 } },
+                        h('div', null, h(TipText, { text: '影响：未提交项不会计入合并提交。' })),
+                        h('div', null, h(TipText, { text: '风险：切换分支时，改动可能随工作区带到 ' + mergeInfo.target + '。' }))
+                      )
+                        : null,
+                      h(UncommittedTable, { items: mergeInfo.uncommittedItems, busy, onToggle: toggleKeepUncommitted }),
+                      h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
+                        h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setMergeConfirm(false) }, '取消'),
+                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy || !!mergeInfo.blockedByUncommitted, onClick: doMerge }, '确认合并到 ' + mergeInfo.target)
+                      )
+                    )
+                  : null
               )
             : null
         ),
@@ -1245,7 +1426,7 @@ window.__ModuleLoader__.load({
           { style: { ...CARD, ...(firstScreen ? { order: 20 } : {}) } },
           h('div', { style: H_TITLE }, (firstScreen ? '第 1 步 · ' : '') + '选择分支模型'),
           appliedModel
-            ? h('div', { style: { ...SUB, marginTop: -6, marginBottom: 10 } }, '当前已启用分支模型：' + appliedLabel)
+            ? h('div', { style: { ...SUB, marginTop: -6, marginBottom: 10 } }, h(LeadLabel, { text: '当前已启用分支模型：' + appliedLabel }))
             : null,
           h(
             'div',
@@ -1273,49 +1454,53 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)', padding: 12 } },
                 h('div', { style: { fontSize: 15, fontWeight: 700, margin: '2px 0 18px' } }, sel.label, sel.id === appliedModel ? h(Badge, { tone: 'brand' }, '当前已启用') : sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
-                h('p', { style: { fontSize: 13, margin: '0 0 16px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
+                h('p', { style: { fontSize: 13, margin: '0 0 16px', color: 'var(--dsw-alias-label-primary)' } }, h(LeadLabel, { text: sel.intro })),
                 h(
                   'details',
-                  { style: { marginTop: 8 } },
-                  h('summary', { style: { cursor: 'pointer', fontSize: 13, color: 'var(--dsw-alias-brand-primary)' } }, '展开看详细规则（' + sel.label + '）'),
+                  { style: { marginTop: 12 } },
+                  h('summary', { style: { cursor: 'pointer', fontSize: 13, color: 'var(--dsw-alias-brand-primary)' } }, '查看详细规则（' + sel.label + '）'),
                   h(
                     'div',
                     { style: { marginTop: 10 } },
-                    h('div', { style: SUBTITLE }, '一句话看懂'),
-                    InfoTable([
-                      ['适合什么场景', sel.purpose],
-                      ['一直保留的分支', sel.longTerm],
-                      ['临时用的分支', sel.temp],
-                      ['从哪来 / 合到哪', sel.flow],
-                      ['它们是干什么的', sel.role || '—'],
-                    ]),
-                    h('div', { style: SUBTITLE }, '分支规则表'),
-                    BranchSpec(sel.branchRules || []),
-                    h('div', { style: SUBTITLE }, '按场景怎么选'),
-                    InfoTable(sel.scenarios.map((s) => ['当「' + s.when + '」', s.use])),
-                    h(
-                      'div',
-                      { style: { marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
-                      h('div', { style: { ...SUBTITLE, margin: '0 0 8px' } }, '会用到 / 新建的分支'),
+                    h('div', { style: SECTION },
+                      h('div', { style: SECTION_TITLE }, '模型概览'),
+                      InfoTable([
+                        ['适用场景', sel.purpose],
+                        ['长期分支', sel.longTerm],
+                        ['临时分支', sel.temp],
+                        ['分支流向', sel.flow],
+                        ['职责说明', sel.role || '—'],
+                      ])
+                    ),
+                    h('div', { style: { ...SECTION, marginTop: SECTION_GAP } },
+                      h('div', { style: SECTION_TITLE }, '分支规则'),
+                      BranchSpec(sel.branchRules || [])
+                    ),
+                    h('div', { style: { ...SECTION, marginTop: SECTION_GAP } },
+                      h('div', { style: SECTION_TITLE }, '场景选择'),
+                      InfoTable(sel.scenarios.map((s) => ['场景：' + s.when, s.use]))
+                    ),
+                    h('div', { style: { ...SECTION, marginTop: SECTION_GAP } },
+                      h('div', { style: SECTION_TITLE }, '涉及分支'),
                       h(
                         'div',
                         { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 } },
                         sel.preview.branches.map((b) => h('span', { key: b, style: CODE }, b))
                       ),
                       h('div', { style: SUB }, sel.preview.note)
-                  )
+                    )
                 ),
                 ),
                 h(
                   'div',
                   { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
-                  appliedModel ? h('button', { style: BTN, disabled: busy, title: BTN_TIPS.clear, onClick: () => setClearConfirm(true) }, '停用分支模型') : null,
-                  h('button', { style: BTN, disabled: busy || sel.id === appliedModel, title: sel.id === appliedModel ? '当前已启用此模型，无需取消选择' : BTN_TIPS.cancel, onClick: () => setSelected(null) }, '取消选择'),
+                  appliedModel ? h('button', { style: BTN, disabled: busy, title: tipText(BTN_TIPS.clear), onClick: () => setClearConfirm(true) }, '停用分支模型') : null,
+                  h('button', { style: BTN, disabled: busy || sel.id === appliedModel, title: sel.id === appliedModel ? '当前已启用此模型，无需取消选择' : tipText(BTN_TIPS.cancel), onClick: () => setSelected(null) }, '取消选择'),
                   h('button', {
                     className: 'gbs-primary',
                     style: BTN_PRIMARY,
                     disabled: busy || !repoDetected,
-                    title: BTN_TIPS.apply,
+                    title: tipText(BTN_TIPS.apply),
                     onClick: () => {
                       if (busy || !sel || !repoDetected) return;
                       // First apply (or same model) writes immediately; switching to a
@@ -1332,9 +1517,9 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { style: BTN_HELP },
-                  appliedModel ? h('div', null, '停用分支模型：清除本插件写入的分支规则和模型记录，不删分支，也不提交改动。') : null,
-                  h('div', null, '取消选择：不改任何设置，只收起这个模型的介绍，回到当前已启用的模型。'),
-                  h('div', null, '确认应用：把选中的模型设为分支规则并写入配置；若换模型，会先让你确认转换。')
+                  appliedModel ? h(TipGroup, { label: '停用分支模型', tip: BTN_TIPS.clear, first: true }) : null,
+                  h(TipGroup, { label: '取消选择', tip: BTN_TIPS.cancel, first: !appliedModel }),
+                  h(TipGroup, { label: '确认应用', tip: BTN_TIPS.apply })
                 ),
                 confirming
                   ? h(
@@ -1342,12 +1527,10 @@ window.__ModuleLoader__.load({
                       { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
                       h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } },
                         '确认转换：' + ((MODELS.find((x) => x.id === appliedModel) || {}).label || appliedModel) + ' → ' + ((MODELS.find((x) => x.id === sel.id) || {}).label || sel.id)),
-                      h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
-                        h('div', null, '预期：清除旧模型配置、写入新模型配置、按新模型补建一直保留的分支。'),
-                        h('div', null, '风险：不删除任何旧分支（如 develop 会变为普通分支）；只改配置与分支引用，不提交工作区改动。')),
+                      h(TipBlock, { tip: CONVERT_TIPS, style: { lineHeight: 1.5, marginTop: 0 } }),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setConfirming(false) }, '取消'),
-                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, title: BTN_TIPS.convert, onClick: () => guarded(async () => {
+                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, title: tipText(BTN_TIPS.convert), onClick: () => guarded(async () => {
                           const out = await getJson('/model/apply', { ...base(), model: sel.id, convert: '1' });
                           if (out && out.ok !== false) { setAppliedModel(sel.id); setConfirming(false); bumpModelRefresh(); await detectAt(cwd); }
                           return out;
@@ -1359,12 +1542,10 @@ window.__ModuleLoader__.load({
                       'div',
                       { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
                       h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '停用分支模型？'),
-                      h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
-                        h('div', null, '会清除本插件写入的分支规则设置与模型记录；以后想用可以重新选。'),
-                        h('div', null, '不会删除任何分支，也不提交工作区改动。')),
+                      h(TipBlock, { tip: BTN_TIPS.clear }),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setClearConfirm(false) }, '取消'),
-                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS.clear, onClick: () => guarded(async () => {
+                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: tipText(BTN_TIPS.clear), onClick: () => guarded(async () => {
                           const out = await getJson('/model/clear', { ...base() });
                           if (out && out.ok !== false) { setAppliedModel(null); setSelected(null); setClearConfirm(false); bumpModelRefresh(); await detectAt(cwd); }
                           return out;
@@ -1372,8 +1553,9 @@ window.__ModuleLoader__.load({
                     )
                   : null
               )
-            : h('p', { style: { ...SUB, marginTop: 4 } }, appliedModel ? '点选其它模型可查看介绍与分支预览；点击不会立即生效。' : '请选择一个分支模型以查看介绍与分支预览；点击不会立即生效。'),
-          h('p', { style: { ...SUB, marginTop: 10 } }, '只在本地管理分支，不会联网或推送。')
+            : h('p', { style: { ...SUB, marginTop: 4 } },
+              appliedModel ? h('div', null, h(TipText, { text: '功能：选择其它模型可查看介绍与分支预览。' })) : h('div', null, h(TipText, { text: '功能：请先选择一个分支模型，以查看介绍与分支预览。' }))),
+          h(TipBlock, { tip: { 边界: '点击后不会立即生效。\n仅在本地管理分支，不联网、不推送。' }, style: { marginTop: 10 } })
         ),
 
         // ---- ③ branch ----
@@ -1382,7 +1564,7 @@ window.__ModuleLoader__.load({
           { style: { ...CARD, ...(firstScreen ? { order: 40 } : {}) } },
           h('div', { style: H_TITLE }, '手动新建分支'),
           !appliedModel
-            ? h('p', { style: { ...SUB, marginTop: 4 } }, '请先应用分支模型，再手动新建分支。')
+            ? h('p', { style: { ...SUB, marginTop: 4 } }, h(TipText, { text: '边界：请先应用分支模型，再手动新建分支。' }))
             : h(
                 'div',
                 null,
@@ -1391,7 +1573,7 @@ window.__ModuleLoader__.load({
                   { style: { display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' } },
                   fieldCol('分支类型', panelTypeControl, { flex: '0 0 auto' }),
                   fieldCol('分支名', h('input', { style: { ...INPUT, minWidth: 200 }, placeholder: panelPlaceholder, value: name, onChange: (e) => { setName(e.target.value); setBranchConfirm(false); } }), { flex: '1 1 auto', minWidth: 0 }),
-                  fieldCol('操作', h('button', { style: BTN, disabled: busy || !name, title: BTN_TIPS.start, onClick: () => setBranchConfirm(true) }, busy ? '处理中…' : '开始'), { flex: '0 0 auto' })
+                  fieldCol('操作', h('button', { style: BTN, disabled: busy || !name, title: tipText(BTN_TIPS.start), onClick: () => setBranchConfirm(true) }, busy ? '处理中…' : '开始'), { flex: '0 0 auto' })
                 ),
                 branchConfirm
                   ? h(
@@ -1399,7 +1581,9 @@ window.__ModuleLoader__.load({
                       { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
                       h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '确认新建分支'),
                       h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
-                        '将创建并切换到 ' + branchPlan(appliedModel, panelType, name).full + '，从 ' + branchPlan(appliedModel, panelType, name).start + ' 分出。'),
+                        h('div', null, h(TipText, { text: '功能：创建并切换到分支 ' + branchPlan(appliedModel, panelType, name).full + '。' })),
+                        h('div', null, h(TipText, { text: '影响：自 ' + branchPlan(appliedModel, panelType, name).start + ' 分支分出。' }))
+                      ),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setBranchConfirm(false) }, '取消'),
                         h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => guarded(async () => {
@@ -1409,7 +1593,7 @@ window.__ModuleLoader__.load({
                         }) }, '确认创建'))
                     )
                   : null,
-                h('p', { style: { ...SUB, marginTop: 4 } }, '插件会自动建立相关分支；若需自建，可用此功能：选择分支类型 → 填写分支名称 → 开始新建。')
+                h(TipBlock, { tip: { 功能: '插件将自动建立相关分支。\n如需自行创建，请依次选择分支类型、填写分支名称并点击开始。' }, style: { marginTop: 4 } })
               )
         ),
 
@@ -1429,21 +1613,21 @@ window.__ModuleLoader__.load({
                 padding: 10,
                 borderRadius: 6,
                 background: 'var(--dsw-alias-bg-layer-2)',
-                color: result && result.ok === false ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-primary)',
+                color: result && result.ok === false ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-secondary)',
                 fontFamily: 'inherit',
-                fontSize: 13,
-                lineHeight: 1.6,
+                fontSize: 12,
+                lineHeight: 1.7,
                 whiteSpace: 'pre-wrap',
                 wordBreak: 'break-word',
               },
             },
-            busy ? '处理中…' : (fmt(result) || '尚无操作结果。')
+            busy ? '处理中…' : h(ResultLines, { text: fmt(result) || '尚无操作结果。' })
           ),
           showNextStep
             ? h(
                 'div',
                 { style: { marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
-                h('span', { style: SUB }, '接下来：回到对话，直接说你要做什么。'),
+                h('span', { style: SUB }, h(LeadLabel, { text: '接下来：返回对话，直接说明你的需求。' })),
                 returnToConversationFn
                   ? h('button', { type: 'button', style: BTN, onClick: () => returnToConversationFn() }, '回到对话')
                   : null
@@ -1828,7 +2012,7 @@ window.__ModuleLoader__.load({
         fontFamily: 'inherit',
       };
       const row = { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, margin: '4px 0' };
-      const lab = { color: 'var(--dsw-alias-label-secondary)' };
+      const lab = { color: 'var(--dsw-alias-label-secondary)', fontWeight: 600 };
       const val = { color: 'var(--dsw-alias-label-primary)', textAlign: 'right', wordBreak: 'break-all' };
       const grid = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, margin: '8px 0' };
       const modelBtn = (m) => {
@@ -1856,17 +2040,12 @@ window.__ModuleLoader__.load({
             'div',
             { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
             h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '确认转换：' + labelOf(appliedModel) + ' → ' + labelOf(selectedModel)),
-            h(
-              'div',
-              { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
-              h('div', null, '预期：清除旧模型配置、写入新模型配置、按新模型补建一直保留的分支。'),
-              h('div', null, '风险：不删除任何旧分支（如 develop 会变为普通分支）；只改配置与分支引用，不提交工作区改动。')
-            ),
+            h(TipBlock, { tip: CONVERT_TIPS, style: { lineHeight: 1.5, marginTop: 0 } }),
             h(
               'div',
               { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
               h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setConfirming(false) }, '取消'),
-              h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, title: BTN_TIPS.convert, onClick: () => doApply(true) }, '确认转换')
+              h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, title: tipText(BTN_TIPS.convert), onClick: () => doApply(true) }, '确认转换')
             )
           )
         : null;
@@ -2002,10 +2181,13 @@ window.__ModuleLoader__.load({
           )
         ),
         h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 8, wordBreak: 'break-all' } }, cwd ? cwd + (info && info.repoRoot && info.repoRoot !== cwd ? ' · 仓库 ' + info.repoRoot : '') : '（无工作区）'),
-        h('div', { style: row }, h('span', { style: lab }, '状态'), h('span', { style: val }, busy && !confirming ? '处理中…' : statusText)),
+        h('div', { style: row }, h('span', { style: lab }, '状态'), h('span', { style: val }, busy && !confirming ? '处理中…' : h(LeadLabel, { text: statusText }))),
         h('div', { style: row }, h('span', { style: lab }, '分支模型'), h('span', { style: val }, modelText)),
         !gitOk
-          ? h('div', { style: { margin: '4px 0', fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, '没有找到系统 Git：请先安装 Git（git --version 能运行）后重试。')
+          ? h('div', { style: { margin: '4px 0', fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } },
+              h('div', null, h(TipText, { text: '影响：未检测到系统 Git，插件无法管理分支。' })),
+              h('div', null, h(LeadLabel, { text: '下一步：安装 Git（git --version 可运行）后重试。' }))
+            )
           : null,
         !repo && gitOk
           ? h(
@@ -2023,8 +2205,8 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { display: 'flex', gap: 6, justifyContent: 'flex-end' } },
                 h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => setPopRepoConfirm(false) }, '取消'),
-                h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepoPop(false) }, '仅初始化'),
-                h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepoPop(true) }, '初始化并提交')
+                h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, title: tipText(BTN_TIPS.init), onClick: () => doInitRepoPop(false) }, '仅初始化'),
+                h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: busy, title: tipText(BTN_TIPS.init), onClick: () => doInitRepoPop(true) }, '初始化并提交')
               )
             )
           : null,
@@ -2062,16 +2244,16 @@ window.__ModuleLoader__.load({
                     h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy || !popRenameVal.trim(), onClick: doPopRename }, '确认'),
                     h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopRenaming(false); setPopRenameVal(''); } }, '取消')
                   )
-                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, title: BTN_TIPS.rename, onClick: () => { setPopRenaming(true); setPopRenameVal(popBranchSel); } }, '重命名'),
+                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, title: tipText(BTN_TIPS.rename), onClick: () => { setPopRenaming(true); setPopRenameVal(popBranchSel); } }, '重命名'),
               popDeleting
                 ? h(
                     'div',
                     { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
                     h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '删除' + (popDeleting === 2 ? '（未合并 ' + popDelAhead + '，不可逆）' : '') + '？'),
                     h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopDeleting(0); setPopBranchMsg(''); } }, '取消'),
-                    h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_DANGER_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy, title: BTN_TIPS.deleteConfirm, onClick: () => doPopDelete(popDeleting === 2) }, popDeleting === 2 ? '确认删除' : '删除')
+                    h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_DANGER_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy, title: tipText(BTN_TIPS.deleteConfirm), onClick: () => doPopDelete(popDeleting === 2) }, popDeleting === 2 ? '确认删除' : '删除')
                   )
-                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy || popBranchSel === ((info && info.currentBranch) || ''), title: popBranchSel === ((info && info.currentBranch) || '') ? '不能删除当前分支' : BTN_TIPS.delete, onClick: () => setPopDeleting(1) }, '删除')
+                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy || popBranchSel === ((info && info.currentBranch) || ''), title: popBranchSel === ((info && info.currentBranch) || '') ? '不能删除当前分支' : tipText(BTN_TIPS.delete), onClick: () => setPopDeleting(1) }, '删除')
             )
           : null,
         popBranchMsg ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', textAlign: 'right' } }, popBranchMsg) : null,
@@ -2085,7 +2267,7 @@ window.__ModuleLoader__.load({
                 ? h(
                     'div',
                     { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', margin: '2px 0 6px', lineHeight: 1.5 } },
-                    (MODELS.find((m) => m.id === selectedModel) || {}).intro || '',
+                    h(LeadLabel, { text: (MODELS.find((m) => m.id === selectedModel) || {}).intro || '' }),
                     ' ',
                     h('button', { type: 'button', style: { ...BTN, padding: '0 4px', fontSize: 12 }, onClick: () => { setPopover(false); if (openFullPanelFn) openFullPanelFn(); } }, '看完整介绍')
                   )
@@ -2093,17 +2275,17 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
-                appliedModel ? h('button', { type: 'button', style: BTN, disabled: busy, title: BTN_TIPS.clear, onClick: () => setPopClearConfirm(true) }, '停用分支模型') : null,
-                h('button', { type: 'button', className: 'gbs-primary', style: applyStyle, disabled: applyDisabled, title: BTN_TIPS.apply, onClick: onApplyClick }, '应用')
+                appliedModel ? h('button', { type: 'button', style: BTN, disabled: busy, title: tipText(BTN_TIPS.clear), onClick: () => setPopClearConfirm(true) }, '停用分支模型') : null,
+                h('button', { type: 'button', className: 'gbs-primary', style: applyStyle, disabled: applyDisabled, title: tipText(BTN_TIPS.apply), onClick: onApplyClick }, '应用')
               ),
               popClearConfirm
                 ? h(
                     'div',
                     { style: { marginTop: 8, padding: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)' } },
-                    h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } }, '会清除本插件写入的分支规则设置与模型记录，不会删除任何分支。'),
+                    h(TipBlock, { tip: BTN_TIPS.clear }),
                     h('div', { style: { display: 'flex', gap: 8, marginTop: 6, justifyContent: 'flex-end' } },
                       h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setPopClearConfirm(false) }, '取消'),
-                      h('button', { type: 'button', className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS.clear, onClick: doClearModel }, '确认停用'))
+                      h('button', { type: 'button', className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: tipText(BTN_TIPS.clear), onClick: doClearModel }, '确认停用'))
                   )
                 : null,
               h(
@@ -2119,27 +2301,31 @@ window.__ModuleLoader__.load({
                         { style: { display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' } },
                         fieldCol('分支类型', popTypeControl, { flex: '0 0 auto' }),
                         fieldCol('分支名', h('input', { style: { ...INPUT, flex: '1 1 auto', minWidth: 0 }, placeholder: popPlaceholder, value: branchName, disabled: branchBusy, onChange: (e) => { setBranchName(e.target.value); setBranchConfirm(false); } }), { flex: '1 1 auto', minWidth: 0 }),
-                        fieldCol('操作', h('button', { type: 'button', style: BTN, disabled: branchBusy || !repo || !branchName || !appliedModel, title: BTN_TIPS.start, onClick: () => setBranchConfirm(true) }, branchBusy ? '处理中…' : '开始'), { flex: '0 0 auto' })
+                        fieldCol('操作', h('button', { type: 'button', style: BTN, disabled: branchBusy || !repo || !branchName || !appliedModel, title: tipText(BTN_TIPS.start), onClick: () => setBranchConfirm(true) }, branchBusy ? '处理中…' : '开始'), { flex: '0 0 auto' })
                       ),
                       branchConfirm
                         ? h(
                             'div',
                             { style: { marginTop: 6, padding: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)' } },
                             h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
-                              '将创建并切换到 ' + branchPlan(appliedModel, popType, branchName).full + '，从 ' + branchPlan(appliedModel, popType, branchName).start + ' 分出。'),
+                              h('div', null, h(TipText, { text: '功能：创建并切换到分支 ' + branchPlan(appliedModel, popType, branchName).full + '。' })),
+                              h('div', null, h(TipText, { text: '影响：自 ' + branchPlan(appliedModel, popType, branchName).start + ' 分支分出。' }))),
                             h('div', { style: { display: 'flex', gap: 8, marginTop: 6, justifyContent: 'flex-end' } },
                               h('button', { type: 'button', style: BTN, disabled: branchBusy, onClick: () => setBranchConfirm(false) }, '取消'),
-                              h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: branchBusy, title: BTN_TIPS.start, onClick: doCreateBranch }, '确认创建'))
+                              h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: branchBusy, title: tipText(BTN_TIPS.start), onClick: doCreateBranch }, '确认创建'))
                           )
                         : null
                     )
-                  : h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, '插件会自动建立相关分支；先应用模型后可在此手动新建。'),
+                  : h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
+                      h('div', null, h(TipText, { text: '功能：插件将自动建立相关分支。' })),
+                      h('div', null, h(TipText, { text: '边界：需先应用分支模型，方可在此手动新建。' }))
+                    ),
                 branchMsg
-                  ? h('div', { style: { marginTop: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, branchMsg)
+                  ? h('div', { style: { marginTop: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, h(LeadLabel, { text: branchMsg }))
                   : null
               )
             ),
-        msg ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, msg) : null
+        msg ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, h(LeadLabel, { text: msg })) : null
       );
     }
 
