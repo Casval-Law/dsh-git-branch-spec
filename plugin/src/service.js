@@ -463,7 +463,18 @@ export function createService({ client, adapter, defaultCwd }) {
   async function select(cwd, model, opts = {}) {
     const r = await applyModel(cwd, model, true, { shared: !!opts.shared });
     if (r && r.ok) {
-      return { ok: true, message: null, data: { model, configFile: model === 'git-flow' ? '.gitflow' : 'git-town.toml' } };
+      const d = r.data || {};
+      return {
+        ok: true,
+        message: null,
+        data: {
+          model,
+          configFile: model === 'git-flow' ? '.gitflow' : 'git-town.toml',
+          createdBranches: d.createdBranches || [],
+          removedConfigs: d.removedConfigs || [],
+          converted: !!d.converted,
+        },
+      };
     }
     return { ok: false, error: (r && r.error) || 'select failed' };
   }
@@ -1037,6 +1048,26 @@ export function createService({ client, adapter, defaultCwd }) {
     return { ok: true, data: { deleted: n, forced: meta.unmerged, ahead: meta.ahead } };
   }
 
+  // Clean up already-merged topic branches (the one-click version of the
+  // per-row delete). Never touches long-lived branches or the current branch.
+  async function cleanupMerged(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const ov = await overview(cwd);
+    if (!ov || ov.ok === false) return { ok: false, error: (ov && ov.error) || 'overview failed' };
+    if (!ov.data || !ov.data.repo) return { ok: false, error: 'not a git repository' };
+    const names = (ov.data.branches || [])
+      .filter((b) => b.role === 'topic' && b.merged && !b.current)
+      .map((b) => b.name);
+    const cleaned = [];
+    const failed = [];
+    for (const name of names) {
+      const r = await deleteBranch(cwd, name);
+      if (r && r.ok) cleaned.push(name);
+      else failed.push({ name, error: (r && (r.error || r.message)) || 'delete failed' });
+    }
+    return { ok: true, data: { cleaned, failed } };
+  }
+
   async function run(cwd, engine, command, opts = {}, agent, type) {
     if (opts.worktree) {
       return startInWorktree(cwd, engine, command, opts, agent, type);
@@ -1100,5 +1131,6 @@ export function createService({ client, adapter, defaultCwd }) {
     taskBranchPlan,
     renameBranch,
     deleteBranch,
+    cleanupMerged,
   };
 }

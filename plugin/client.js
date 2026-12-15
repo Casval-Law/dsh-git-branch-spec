@@ -36,58 +36,58 @@ window.__ModuleLoader__.load({
         id: 'git-flow',
         label: 'Git Flow',
         recommended: true,
-        intro: '经典 Git Flow：用长期分支与多类临时分支，支撑「定期版本发布」的中大型项目。',
+        intro: 'Git Flow：适合要正式发版的项目。平时在 develop 上改，发版时再合到 main。',
         longTerm: 'main（生产）、develop（集成）',
         temp: 'feature/*、release/*、hotfix/*、support/*',
         topicTypes: ['feature', 'release', 'hotfix', 'support'],
         branchRules: [
           { name: 'main', source: '仓库初始化', mergeTo: '（不主动合并出去）', changes: '仅接受来自 release/* 或 hotfix/* 的合并，每次合入对应一个发布版本', lifecycle: '永久' },
-          { name: 'develop', source: '从 main 初始化', mergeTo: '作为 release/* 的创建来源；接收 release/* 与 hotfix/* 的回合并', changes: '日常功能集成、缺陷修复', lifecycle: '永久' },
+          { name: 'develop', source: '从 main 初始化', mergeTo: '作为 release/* 的创建来源；接收 release/* 与 hotfix/* 的合回并', changes: '日常功能集成、缺陷修复', lifecycle: '永久' },
           { name: 'feature/*', source: 'develop', mergeTo: 'develop', changes: '新功能开发', lifecycle: '临时' },
           { name: 'release/*', source: 'develop', mergeTo: 'main 和 develop', changes: '只做缺陷修复、版本号与发布说明准备，冻结新功能', lifecycle: '临时，发布后删除' },
           { name: 'hotfix/*', source: 'main', mergeTo: 'main 和 develop（若存在活跃 release 也需同步）', changes: '仅处理线上紧急缺陷', lifecycle: '临时，修复发布后删除' },
         ],
-        flow: 'feature 从 develop 出 → 回合 develop；release/hotfix 从 develop/main 出 → 回合 main → 再回灌 develop',
+        flow: 'feature 从 develop 出 → 合回 develop；release/hotfix 从 develop/main 出 → 合回 main → 再合回 develop',
         purpose: '隔离并行开发、支撑版本冻结与线上紧急修复',
-        role: '长期分支承载生产与集成，临时分支隔离开发、发版与紧急修复',
+        role: '一直保留的分支负责生产和集成，临时分支用来隔离开发、发版与紧急修复',
         scenarios: [
-          { when: '日常新功能', use: 'feature/* 从 develop 出，完成回合 develop' },
-          { when: '准备发版', use: 'release/* 从 develop 出，稳定后回合 main 并回灌 develop' },
-          { when: '线上紧急修复', use: 'hotfix/* 从 main 出，修好回合 main 与 develop' },
+          { when: '日常新功能', use: 'feature/* 从 develop 出，完成合回 develop' },
+          { when: '准备发版', use: 'release/* 从 develop 出，稳定后合回 main 并合回 develop' },
+          { when: '线上紧急修复', use: 'hotfix/* 从 main 出，修好合回 main 与 develop' },
         ],
         preview: {
           branches: ['main', 'develop', 'feature/*', 'release/*', 'hotfix/*', 'support/*'],
-          note: '将写入 git config gitflow.*，并按需创建 develop 分支。',
+          note: '会自动保存这个模型的设置，并新建 develop 分支。',
         },
       },
       {
         id: 'github-flow',
         label: 'GitHub Flow',
         recommended: false,
-        intro: 'GitHub Flow：只有一条长期 main + 短命 feature 分支，合并即发布，适合持续部署。',
+        intro: 'GitHub Flow：适合经常上线的网站或服务。只有 main 一条主分支，改动走短命 feature 分支，合并后马上发布。',
         longTerm: 'main',
         temp: 'feature/*（目标寿命 ≤ 2 天）',
         topicTypes: ['feature'],
         branchRules: [
-          { name: 'main', source: '仓库初始化', mergeTo: '持续部署（不主动合并出去）', changes: '仅接受来自 feature/* 的 PR 合并，随时可发布', lifecycle: '永久' },
-          { name: 'feature/*', source: 'main', mergeTo: 'main（PR 合并后即部署）', changes: '小改动 / 新功能，短命', lifecycle: '临时（目标 ≤ 2 天）' },
+          { name: 'main', source: '仓库初始化', mergeTo: '持续部署（不主动合并出去）', changes: '只接受 feature/* 的合并请求，随时可发布', lifecycle: '永久' },
+          { name: 'feature/*', source: 'main', mergeTo: 'main（合并后马上发布）', changes: '小改动 / 新功能，短命', lifecycle: '临时（目标 ≤ 2 天）' },
         ],
-        flow: 'feature 从 main 出 → PR 合并回 main → 立即部署',
+        flow: 'feature 从 main 出 → 合并回 main → 立即发布',
         purpose: '轻量、快速迭代，适合小团队与 SaaS/Web',
         role: 'main 随时可发布，feature 短命隔离小改动',
         scenarios: [
-          { when: '小改动 / 新功能', use: 'feature/* 从 main 出，PR 合并回 main 即部署' },
+          { when: '小改动 / 新功能', use: 'feature/* 从 main 出，合并回 main 即发布' },
         ],
         preview: {
           branches: ['main', 'feature/*'],
-          note: '将写入 git-town.toml（main = main）。',
+          note: '会自动保存这个模型的设置。',
         },
       },
       {
         id: 'gitlab-flow',
         label: 'GitLab Flow',
         recommended: false,
-        intro: 'GitLab Flow：以 main 为基线，叠加环境分支（staging/production）或发布分支，环境驱动交付。',
+        intro: 'GitLab Flow：适合要分环境上线的项目。main 之外加预发、生产等环境分支，一步步上线。',
         longTerm: 'main + staging / production（或 release/*）',
         temp: 'feature/*、hotfix/*',
         topicTypes: ['feature', 'hotfix'],
@@ -107,14 +107,14 @@ window.__ModuleLoader__.load({
         ],
         preview: {
           branches: ['production', 'staging', 'main', 'feature/*', 'hotfix/*'],
-          note: '将写入 git-town.toml（多环境基线）。',
+          note: '会自动保存这个模型的设置，并建立 staging、production 环境分支。',
         },
       },
       {
         id: 'trunk-based',
         label: 'Trunk-Based',
         recommended: false,
-        intro: 'Trunk-Based：只保留 main（唯一主干），用极短命分支或直接提交，高频集成。',
+        intro: 'Trunk-Based：适合工程成熟、每天都能上线的团队。只有 main 一条主干，改动尽快合回。',
         longTerm: 'main（唯一主干）',
         temp: '寿命数小时的超短分支；也可无分支直接提交',
         topicTypes: [],
@@ -130,7 +130,7 @@ window.__ModuleLoader__.load({
         ],
         preview: {
           branches: ['main', '（超短分支，随用随删）'],
-          note: '将写入 git-town.toml（main 为唯一主干）。',
+          note: '会自动保存这个模型的设置。',
         },
       },
     ];
@@ -405,7 +405,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'grid', gridTemplateColumns: cols, borderBottom: '1px solid var(--dsw-alias-label-secondary)' } },
-                h('div', { style: head }, '分支类型'), h('div', { style: head }, '来源'), h('div', { style: head }, '合并去向'), h('div', { style: head }, '允许的变更'), h('div', { style: head }, '生命周期')
+                h('div', { style: head }, '分支类型'), h('div', { style: head }, '从哪来'), h('div', { style: head }, '合到哪'), h('div', { style: head }, '能改什么'), h('div', { style: head }, '保留多久')
               ),
               (rules || []).map((r) =>
                 h(
@@ -490,12 +490,12 @@ window.__ModuleLoader__.load({
           const modelId =
             d.effectiveModel ||
             (d.gitflow ? 'git-flow' : d.gittown && d.gittown.present ? d.gittown.guessModel || 'github-flow' : null);
-          const modelLabel = modelId ? (MODELS.find((x) => x.id === modelId) || {}).label || modelId : '未应用';
-          const autoMaint = modelId ? '已启用（应用模型后自动管理分支）' : '未启用（未应用模型）';
+          const modelLabel = modelId ? (MODELS.find((x) => x.id === modelId) || {}).label || modelId : '还没选分支模型';
+          const autoMaint = modelId ? '已启用（应用模型后自动管理分支）' : '未启用（还没选分支模型）';
           const repoLine = d.repo ? `Git 仓库：已识别${d.repoName ? '（' + d.repoName + '）' : ''}` : 'Git 仓库：未识别';
           const lines = [repoLine, `当前分支：${d.currentBranch ?? '（无）'}`];
           if (d.repo) lines.push(`仓库：${d.repoRoot || '（未知）'}`);
-          if (d.repo) lines.push(`已应用模型：${modelLabel}`, `自动维护：${autoMaint}`);
+          if (d.repo) lines.push(`已启用分支模型：${modelLabel}`, `自动维护：${autoMaint}`);
           lines.push(`本地分支：${(d.localBranches || []).join(', ') || '（无）'}`);
           return lines.join('\n');
         }
@@ -504,26 +504,29 @@ window.__ModuleLoader__.load({
           return [`体检：${d.branchCount ?? '?'} 个分支，${v.length} 处违规`, ...v.map((x) => `• ${x.branch}：${x.reason}`)].join('\n');
         }
         if ('cleared' in d) return '已停用分支模型' + (d.cleared ? '（原模型：' + d.cleared + '）' : '') + '；保留分支不变。';
-        if ('converted' in d) {
+        if ('cleaned' in d) {
+          const cc = d.cleaned || [];
+          const ff = d.failed || [];
+          const ls = ['已清理已合并分支：' + (cc.length ? cc.join('、') : '无')];
+          if (ff.length) ls.push('失败：' + ff.map((x) => (x.name || '?') + '（' + (x.error || '失败') + '）').join('；'));
+          return ls.join('\n');
+        }
+        if ('createdBranches' in d && 'model' in d) {
           const cm = MODELS.find((x) => x.id === d.model);
           const clabel = (cm && cm.label) || d.model || '—';
-          const cremoved = d.removedConfigs || [];
           const ccreated = d.createdBranches || [];
-          return [
-            '已应用模型：' + clabel + '（模型转换）',
-            '移除配置：' + (cremoved.length ? cremoved.join('、') : '无'),
-            '新建分支：' + (ccreated.length ? ccreated.join('、') : '无'),
-          ].join('\n');
+          const lines2 = ['已启用分支模型：' + clabel + (d.converted ? '（从旧模型转换）' : '')];
+          if (d.converted && Array.isArray(d.removedConfigs) && d.removedConfigs.length) lines2.push('已清理旧设置：' + d.removedConfigs.length + ' 项');
+          lines2.push('本次新建：' + (ccreated.length ? ccreated.join('、') : '没有新建分支'));
+          lines2.push('下一步：回到对话，直接告诉助手你要做什么，它会替你规划分支。');
+          return lines2.join('\n');
         }
         if (d.action === 'keep') return '保持当前分支：' + (d.branch || '—');
         if (d.action === 'create') return '已新建分支：' + (d.branch || '—');
         if ('created' in d) return '已创建分支：' + d.created + '（起点：' + (d.startPoint || '默认') + '）';
         if ('branch' in d && 'parent' in d) return '已创建分支：' + d.branch + '（起点：' + d.parent + '）';
-        if ('initialized' in d) return '已应用分支模型；分支类型：' + ((d.branches || []).join('、') || '—');
-        if ('model' in d && 'configFile' in d) {
-          const m2 = MODELS.find((x) => x.id === d.model);
-          return '已应用模型：' + ((m2 && m2.label) || d.model) + '（配置：' + d.configFile + '）';
-        }
+        if ('initialized' in d) return '已启用分支模型；分支类型：' + ((d.branches || []).join('、') || '—');
+
       }
       return JSON.stringify(d, null, 2);
     }
@@ -578,6 +581,7 @@ window.__ModuleLoader__.load({
       const [branchRenameVal, setBranchRenameVal] = React.useState('');
       const [branchDeleting, setBranchDeleting] = React.useState(0); // 0 none, 1 confirm, 2 unmerged confirm
       const [branchDelAhead, setBranchDelAhead] = React.useState(0);
+      const [cleanupConfirm, setCleanupConfirm] = React.useState(false);
       // A newly selected branch must not inherit the previous branch's pending
       // rename/delete confirmation state.
       React.useEffect(() => {
@@ -585,6 +589,7 @@ window.__ModuleLoader__.load({
         setBranchRenameVal('');
         setBranchDeleting(0);
         setBranchDelAhead(0);
+        setCleanupConfirm(false);
       }, [branchSel]);
       const [mergeInfo, setMergeInfo] = React.useState(null);
       const [repoConfirm, setRepoConfirm] = React.useState(false);
@@ -665,7 +670,7 @@ window.__ModuleLoader__.load({
               const rd = rc && (rc.data || rc);
               if (!cancelled && rd && rd.ok !== false) {
                 const parts = [];
-                if (rd.model) parts.push('当前模型：' + rd.model);
+                if (rd.model) parts.push('分支模型：' + ((MODELS.find((x) => x.id === rd.model) || {}).label || rd.model));
                 if (rd.adopted) parts.push('已采纳现有配置');
                 if (rd.repaired) parts.push('已按记录修复配置');
                 if (rd.violations && rd.violations.length) parts.push('体检 ' + rd.violations.length + ' 处违规');
@@ -822,15 +827,40 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function doCleanupMerged() {
+        setBusy(true);
+        setBranchMsgP('');
+        try {
+          const r = await getJson('/branch/cleanup', base());
+          const rd = r && (r.data || r);
+          if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '清理失败');
+          else {
+            const done = (rd && rd.cleaned) || [];
+            const failed = (rd && rd.failed) || [];
+            setBranchMsgP('已清理 ' + done.length + ' 个已合并分支' + (done.length ? '：' + done.join('、') : '') + (failed.length ? '；失败 ' + failed.length + ' 个' : ''));
+            setCleanupConfirm(false);
+            await detectAt(cwd);
+          }
+        } catch (e) { setBranchMsgP(String((e && e.message) || e)); }
+        finally { setBusy(false); }
+      }
+
       const base = () => (cwd ? { cwd } : {});
       const rawVisible = !!(result && typeof (result.data || result) === 'object' && fmt(result) !== JSON.stringify(result.data || result, null, 2));
+      const showNextStep = !!(result && result.ok !== false && result.data && 'createdBranches' in result.data && 'model' in result.data);
+      const firstScreen = !appliedModel;
+      const cleanupCandidates = branchList.filter((b) => b.role === 'topic' && b.merged && !b.current).map((b) => b.name);
+      const topicUnmerged = branchList.filter((b) => b.role === 'topic' && b.unmerged && b.ahead > 0).length;
+      const healthSummary = branchList.length
+        ? '分支健康：' + branchList.length + ' 个分支 · ' + cleanupCandidates.length + ' 条已合并可清理 · ' + topicUnmerged + ' 条任务分支有未合并提交'
+        : '';
       const panelTypes = appliedModel ? branchTypesFor(appliedModel) : [];
       const panelType = panelTypes.length === 1 ? panelTypes[0] : (panelTypes.includes(type) ? type : (panelTypes[0] || null));
       const panelPlaceholder = panelTypes.length === 1 ? '分支名，如 login（将加 ' + (TYPE_PREFIX[panelTypes[0]] || '') + ' 前缀）' : panelTypes.length === 0 ? '分支名，如 login（直接建短分支）' : '分支名，如 login';
       const panelTypeControl = panelTypes.length >= 2
         ? h('select', { style: INPUT, value: panelType, onChange: (e) => { setType(e.target.value); setBranchConfirm(false); } }, panelTypes.map((t) => h('option', { key: t, value: t }, t)))
         : panelTypes.length === 1
-          ? h('button', { type: 'button', title: '当前模型固定此分支类型', style: { ...INPUT, textAlign: 'left', cursor: 'default' }, onClick: () => {} }, panelTypes[0])
+          ? h('button', { type: 'button', title: '当前分支模型固定此分支类型', style: { ...INPUT, textAlign: 'left', cursor: 'default' }, onClick: () => {} }, panelTypes[0])
           : h('div', { style: { ...INPUT, display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短分支（无前缀）');
       const sel = MODELS.find((m) => m.id === selected) || null;
       const headerButtons = [
@@ -914,7 +944,7 @@ window.__ModuleLoader__.load({
                 h('span', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
                 h(Badge, null, 'v' + version)
               ),
-              h('p', { style: { ...SUB, fontSize: 13, marginTop: 8 } }, '选择并规范化仓库的分支模型；本地 Rust 核心，无需外部 CLI。')
+              h('p', { style: { ...SUB, fontSize: 13, marginTop: 8 } }, '给仓库选一套分支规则——不用装别的东西，改完马上能用。')
             ),
             h(
               'div',
@@ -957,12 +987,12 @@ window.__ModuleLoader__.load({
         // ---- entry location card (above ①仓库) ----
         h(
           'div',
-          { style: CARD },
-          h('div', { style: H_TITLE }, '入口展示位置'),
+          { style: { ...CARD, ...(firstScreen ? { order: 90 } : {}) } },
+          h('div', { style: H_TITLE }, '插件按钮显示在哪'),
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
-            h('span', { style: SUB }, '至少保留一处入口（单选）。'),
+            h('span', { style: SUB }, '插件按钮显示在哪里（三个位置至少留一个）。'),
             h(Seg, {
               value: state.location,
               options: LOCATIONS,
@@ -979,7 +1009,7 @@ window.__ModuleLoader__.load({
         // ---- repository ----
         h(
           'div',
-          { style: CARD },
+          { style: { ...CARD, ...(firstScreen ? { order: 10 } : {}) } },
           h('div', { style: H_TITLE }, '选择仓库'),
           h(
             'div',
@@ -1025,11 +1055,31 @@ window.__ModuleLoader__.load({
         // ---- branch preview / selector ----
         h(
           'div',
-          { style: CARD },
+          { style: { ...CARD, ...(firstScreen ? { order: 30 } : {}) } },
           h('div', { style: H_TITLE }, '分支'),
+          healthSummary ? h('div', { style: { ...SUB, marginTop: 4, marginBottom: 6 } }, healthSummary) : null,
+          cleanupCandidates.length && !cleanupConfirm
+            ? h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setCleanupConfirm(true) }, '清理已合并分支（' + cleanupCandidates.length + '）')
+            : null,
+          cleanupConfirm
+            ? h(
+                'div',
+                { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
+                h('div', { style: { fontSize: 13, marginBottom: 8 } }, '将删除这些已合并分支：' + cleanupCandidates.join('、') + '。只删本地分支，不会丢提交。'),
+                h(
+                  'div',
+                  { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
+                  h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setCleanupConfirm(false) }, '取消'),
+                  h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: doCleanupMerged }, '确认清理')
+                )
+              )
+            : null,
+          firstScreen && !branchShowAll
+            ? h('button', { type: 'button', style: BTN, onClick: () => setBranchShowAll(true) }, '展开查看当前分支（可选）')
+            : null,
           h(
             'div',
-            { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)' } },
+            { style: { display: firstScreen && !branchShowAll ? 'none' : undefined, borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)' } },
             h(
               'div',
               { style: { display: 'grid', gridTemplateColumns: '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr', gap: 8, padding: '8px 10px', borderBottom: '1px solid var(--dsw-alias-label-secondary)', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', fontWeight: 600 } },
@@ -1040,8 +1090,13 @@ window.__ModuleLoader__.load({
                   h(
                     'div',
                     { key: b.name, style: { display: 'grid', gridTemplateColumns: '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr', gap: 8, padding: '8px 10px', alignItems: 'center', fontSize: 13 } },
-                    h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: b.current ? 'var(--dsw-alias-state-business-primary)' : 'inherit', fontWeight: b.current ? 600 : 400 } }, b.name),
-                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.role === 'longlived' ? '长期' : b.role === 'topic' ? 'topic' : '其它') + (b.merged ? ' · 已合并' : '')),
+                    h(
+                      'div',
+                      null,
+                      h('div', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: b.current ? 'var(--dsw-alias-state-business-primary)' : 'inherit', fontWeight: b.current ? 600 : 400 } }, b.name),
+                      h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '领先 ' + (b.ahead || 0) + ' · 落后 ' + (b.behind || 0) + (b.lastCommit ? ' · 最近：' + b.lastCommit.subject : ''))
+                    ),
+                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.role === 'longlived' ? '长期' : b.role === 'topic' ? '任务分支' : '其他分支') + (b.merged ? ' · 已合并' : '')),
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, b.startPoint || '—'),
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.mergeTo && b.mergeTo.length ? b.mergeTo.join('、') : '—')),
                     h('span', { style: { color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
@@ -1118,8 +1173,8 @@ window.__ModuleLoader__.load({
         // ---- model selection (education-first) ----
         h(
           'div',
-          { style: CARD },
-          h('div', { style: H_TITLE }, '选择分支模型'),
+          { style: { ...CARD, ...(firstScreen ? { order: 20 } : {}) } },
+          h('div', { style: H_TITLE }, (firstScreen ? '第 1 步 · ' : '') + '选择分支模型'),
           h(
             'div',
             { style: { ...ROW, marginBottom: 10 } },
@@ -1148,28 +1203,37 @@ window.__ModuleLoader__.load({
                 { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)', padding: 12 } },
                 h('div', { style: { fontSize: 15, fontWeight: 700, margin: '2px 0 18px' } }, sel.label, sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
                 h('p', { style: { fontSize: 13, margin: '0 0 16px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
-                h('div', { style: SUBTITLE }, sel.label + ' 概要'),
-                InfoTable([
-                  ['适用场景', sel.purpose],
-                  ['长期分支', sel.longTerm],
-                  ['临时分支', sel.temp],
-                  ['从 / 合并到', sel.flow],
-                  ['分支作用', sel.role || '—'],
-                ]),
-                h('div', { style: SUBTITLE }, '分支规范'),
-                BranchSpec(sel.branchRules || []),
-                h('div', { style: SUBTITLE }, '按场景选择'),
-                InfoTable(sel.scenarios.map((s) => ['当「' + s.when + '」', s.use])),
                 h(
-                  'div',
-                  { style: { marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
-                  h('div', { style: { ...SUBTITLE, margin: '0 0 8px' } }, '将创建 / 影响的分支'),
+                  'details',
+                  { style: { marginTop: 8 } },
+                  h('summary', { style: { cursor: 'pointer', fontSize: 13, color: 'var(--dsw-alias-brand-primary)' } }, '展开看详细规则（' + sel.label + '）'),
                   h(
                     'div',
-                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 } },
-                    sel.preview.branches.map((b) => h('span', { key: b, style: CODE }, b))
-                  ),
-                  h('div', { style: SUB }, sel.preview.note)
+                    { style: { marginTop: 10 } },
+                    h('div', { style: SUBTITLE }, '一句话看懂'),
+                    InfoTable([
+                      ['适合什么场景', sel.purpose],
+                      ['一直保留的分支', sel.longTerm],
+                      ['临时用的分支', sel.temp],
+                      ['从哪来 / 合到哪', sel.flow],
+                      ['它们是干什么的', sel.role || '—'],
+                    ]),
+                    h('div', { style: SUBTITLE }, '分支规则表'),
+                    BranchSpec(sel.branchRules || []),
+                    h('div', { style: SUBTITLE }, '按场景怎么选'),
+                    InfoTable(sel.scenarios.map((s) => ['当「' + s.when + '」', s.use])),
+                    h(
+                      'div',
+                      { style: { marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+                      h('div', { style: { ...SUBTITLE, margin: '0 0 8px' } }, '会用到 / 新建的分支'),
+                      h(
+                        'div',
+                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 } },
+                        sel.preview.branches.map((b) => h('span', { key: b, style: CODE }, b))
+                      ),
+                      h('div', { style: SUB }, sel.preview.note)
+                  )
+                ),
                 ),
                 h(
                   'div',
@@ -1187,7 +1251,7 @@ window.__ModuleLoader__.load({
                       if (appliedModel && sel.id !== appliedModel) { setConfirming(true); return; }
                       guarded(async () => {
                         const out = await getJson('/select', { ...base(), model: sel.id });
-                        if (out && out.ok !== false) { setAppliedModel(sel.id); setConfirming(false); bumpModelRefresh(); }
+                        if (out && out.ok !== false) { setAppliedModel(sel.id); setConfirming(false); bumpModelRefresh(); await detectAt(cwd); }
                         return out;
                       });
                     },
@@ -1200,13 +1264,13 @@ window.__ModuleLoader__.load({
                       h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } },
                         '确认转换：' + ((MODELS.find((x) => x.id === appliedModel) || {}).label || appliedModel) + ' → ' + ((MODELS.find((x) => x.id === sel.id) || {}).label || sel.id)),
                       h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
-                        h('div', null, '预期：清除旧模型配置、写入新模型配置、按新模型补建必需的长期分支。'),
+                        h('div', null, '预期：清除旧模型配置、写入新模型配置、按新模型补建一直保留的分支。'),
                         h('div', null, '风险：不删除任何旧分支（如 develop 会变为普通分支）；只改配置与分支引用，不提交工作区改动。')),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setConfirming(false) }, '取消'),
                         h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => guarded(async () => {
                           const out = await getJson('/model/apply', { ...base(), model: sel.id, convert: '1' });
-                          if (out && out.ok !== false) { setAppliedModel(sel.id); setConfirming(false); bumpModelRefresh(); }
+                          if (out && out.ok !== false) { setAppliedModel(sel.id); setConfirming(false); bumpModelRefresh(); await detectAt(cwd); }
                           return out;
                         }) }, '确认转换'))
                     )
@@ -1230,13 +1294,13 @@ window.__ModuleLoader__.load({
                   : null
               )
             : h('p', { style: { ...SUB, marginTop: 4 } }, '请选择一个分支模型以查看介绍与分支预览；点击不会立即生效。'),
-          h('p', { style: { ...SUB, marginTop: 10 } }, 'GitHub/GitLab/Trunk-based 的本地命令已移植（无需外部 CLI）；forge/PR 不在范围内。')
+          h('p', { style: { ...SUB, marginTop: 10 } }, '只在本地管理分支，不会联网或推送。')
         ),
 
         // ---- ③ branch ----
         h(
           'div',
-          { style: CARD },
+          { style: { ...CARD, ...(firstScreen ? { order: 40 } : {}) } },
           h('div', { style: H_TITLE }, '手动新建分支'),
           !appliedModel
             ? h('p', { style: { ...SUB, marginTop: 4 } }, '请先应用分支模型，再手动新建分支。')
@@ -1273,7 +1337,7 @@ window.__ModuleLoader__.load({
         // ---- results ----
         h(
           'div',
-          { style: CARD },
+          { style: { ...CARD, ...(firstScreen ? { order: 50 } : {}) } },
           h('div', { style: H_TITLE }, '运行结果'),
           h(
             'div',
@@ -1296,6 +1360,16 @@ window.__ModuleLoader__.load({
             },
             busy ? '处理中…' : (fmt(result) || '尚无操作结果。')
           ),
+          showNextStep
+            ? h(
+                'div',
+                { style: { marginTop: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+                h('span', { style: SUB }, '接下来：回到对话，直接说你要做什么。'),
+                returnToConversationFn
+                  ? h('button', { type: 'button', style: BTN, onClick: () => returnToConversationFn() }, '回到对话')
+                  : null
+              )
+            : null,
           rawVisible
             ? h(
                 'div',
@@ -1501,7 +1575,7 @@ window.__ModuleLoader__.load({
       const popTypeControl = popTypes.length >= 2
         ? h('select', { style: { ...INPUT, flex: '0 0 auto' }, value: popType, disabled: branchBusy, onChange: (e) => { setBranchType(e.target.value); setBranchConfirm(false); } }, popTypes.map((t) => h('option', { key: t, value: t }, t)))
         : popTypes.length === 1
-          ? h('button', { type: 'button', title: '当前模型固定此分支类型', style: { ...INPUT, flex: '0 0 auto', textAlign: 'left', cursor: 'default' }, onClick: () => {} }, popTypes[0])
+          ? h('button', { type: 'button', title: '当前分支模型固定此分支类型', style: { ...INPUT, flex: '0 0 auto', textAlign: 'left', cursor: 'default' }, onClick: () => {} }, popTypes[0])
           : h('div', { style: { ...INPUT, flex: '0 0 auto', display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短分支');
 
       React.useEffect(() => {
@@ -1591,7 +1665,7 @@ window.__ModuleLoader__.load({
           if (d && d.ok === false) {
             setMsg(d.message || d.error || '应用失败');
           } else {
-            setMsg((convert ? '已转换到 ' : '已应用 ') + labelOf(selectedModel));
+            setMsg((convert ? '已转换到 ' : '已启用分支模型 ') + labelOf(selectedModel));
             setConfirming(false);
             bumpModelRefresh();
           }
@@ -1650,7 +1724,7 @@ window.__ModuleLoader__.load({
           : repo
             ? '当前分支：' + (branch || '（无）')
             : '非 git 仓库';
-      const modelText = appliedModel ? labelOf(appliedModel) + '（已应用）' : '未应用';
+      const modelText = appliedModel ? labelOf(appliedModel) + '（已启用）' : '还没选分支模型';
 
       const anchor = state.anchor;
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
@@ -1719,7 +1793,7 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
-              h('div', null, '预期：清除旧模型配置、写入新模型配置、按新模型补建必需的长期分支。'),
+              h('div', null, '预期：清除旧模型配置、写入新模型配置、按新模型补建一直保留的分支。'),
               h('div', null, '风险：不删除任何旧分支（如 develop 会变为普通分支）；只改配置与分支引用，不提交工作区改动。')
             ),
             h(
@@ -1863,7 +1937,7 @@ window.__ModuleLoader__.load({
         ),
         h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 8, wordBreak: 'break-all' } }, cwd ? cwd + (info && info.repoRoot && info.repoRoot !== cwd ? ' · 仓库 ' + info.repoRoot : '') : '（无工作区）'),
         h('div', { style: row }, h('span', { style: lab }, '状态'), h('span', { style: val }, busy && !confirming ? '处理中…' : statusText)),
-        h('div', { style: row }, h('span', { style: lab }, '当前模型'), h('span', { style: val }, modelText)),
+        h('div', { style: row }, h('span', { style: lab }, '分支模型'), h('span', { style: val }, modelText)),
         !gitOk
           ? h('div', { style: { margin: '4px 0', fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, '没有找到系统 Git：请先安装 Git（git --version 能运行）后重试。')
           : null,
@@ -1894,7 +1968,7 @@ window.__ModuleLoader__.load({
           disabled: popBranchBusy || !repo,
           onChange: (e) => { setPopBranchSel(e.target.value); setPopBranchMsg(''); },
         }, (popBranches.length ? popBranches : (info && info.currentBranch ? [{ name: info.currentBranch, current: true }] : [])).map((b) =>
-          h('option', { key: b.name, value: b.name }, b.name + (b.current ? '（当前）' : '') + (b.role === 'longlived' ? ' · 长期' : b.role === 'topic' ? ' · topic' : '') + (b.merged ? ' · 已合并' : ''))
+          h('option', { key: b.name, value: b.name }, b.name + (b.current ? '（当前）' : '') + (b.role === 'longlived' ? ' · 长期' : b.role === 'topic' ? ' · 任务分支' : '') + (b.merged ? ' · 已合并' : ''))
         ))),
         popUnborn ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', margin: '2px 0 0' } }, '（当前仓库尚无提交，尚无实际分支引用）') : null,
         popBranchSel && popBranchSel !== ((info && info.currentBranch) || '')

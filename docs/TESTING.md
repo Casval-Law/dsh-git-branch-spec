@@ -209,3 +209,15 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 | 11.1 | 在未初始化 git 的目录打开面板 | 显示「当前目录还不是 Git 仓库」引导与创建仓库按钮，不出现模型选择 / 确认应用；`task-plan` / `ensure-branch` 返回 `needInput` 且 `reason=not-repo`（不是 `no-model`）；`applyModel` 拒绝 |
 | 11.2 | PATH 中没有 git（未安装 / 卸载后） | 显示「没有找到系统 Git」提示；`task-plan` / `ensure-branch` 返回 `needInput` 且 `reason=no-git`；`initRepo` 返回安装 Git 的中文提示 |
 | 11.3 | 正常 git 仓库回归 | `overview.gitAvailable=true`、`repo=true`，既有 1-10 流程不变 |
+
+## 12. Round 2 用户/开发者双视角复审
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 12.1 | 未选模型时打开完整面板 | 首屏顺序：选择仓库 → 第 1 步 · 选择分支模型 → 折叠的分支 → 手动新建分支 → 运行结果；「插件按钮显示在哪」在页尾；已应用模型用户布局不变 |
+| 12.2 | 选一个模型 | 首层只有白话简介；点「展开看详细规则」才展开分支规则表，行话/开发者句子消失 |
+| 12.3 | 首次「确认应用」git-flow | 结果「已启用分支模型：Git Flow」「本次新建：develop」「下一步：回到对话…」+「回到对话」按钮；分支表已含 develop（无需再点检测） |
+| 12.4 | 分支卡健康摘要 / 清理 | 有已合并 topic 分支时显示「清理已合并分支（N）」；先列名单确认，确认后只删这些已合并分支，不碰长期/当前/未合并分支 |
+| 12.5 | 分支列表 | 分支名下方小字「领先 N · 落后 M · 最近：<提交主题>」 |
+| 12.6 | 称法 | 当前模型→分支模型；未应用→还没选分支模型；已应用→已启用；topic→任务分支；其它→其他分支 |
+| 12.7 | `node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs` | 全过（含 cleanupMerged 与 select createdBranches） |

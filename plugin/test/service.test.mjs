@@ -26,6 +26,12 @@ function makeService(detectResult = { repo: true }) {
   });
 }
 
+function writeModelRecord(dir, model) {
+  const p = join(dir, '.dsh', 'config', 'dsh-git-branch-spec');
+  mkdirSync(p, { recursive: true });
+  writeFileSync(join(p, 'branch-model.json'), JSON.stringify({ schema: 1, model }));
+}
+
 function writeGitFlowRecord(dir) {
   const p = join(dir, '.dsh', 'config', 'dsh-git-branch-spec');
   mkdirSync(p, { recursive: true });
@@ -109,4 +115,45 @@ test('missing system git is its own state, not no-model or not-repo', async () =
     if (oldPath === undefined) delete process.env.PATH; else process.env.PATH = oldPath;
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test('select returns createdBranches and conversion flags in its data', async () => {
+  const dir = makeRepo();
+  try {
+    const svc = makeService();
+    const r = await svc.select(dir, 'git-flow');
+    assert.equal(r.ok, true);
+    assert.ok(Array.isArray(r.data.createdBranches));
+    assert.ok(r.data.createdBranches.includes('develop'));
+    assert.equal(r.data.converted, false);
+    assert.ok(Array.isArray(r.data.removedConfigs));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('cleanupMerged deletes merged topic branches only and reports cleaned/failed', async () => {
+  const dir = makeRepo();
+  try {
+    writeModelRecord(dir, 'github-flow');
+    execFileSync('git', ['checkout', '-q', '-b', 'feature/old'], { cwd: dir });
+    writeFileSync(join(dir, 'old.txt'), 'old\n');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'old feature'], { cwd: dir });
+    execFileSync('git', ['checkout', '-q', 'main'], { cwd: dir });
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'merge', '-q', '--no-ff', '-m', 'merge feature/old', 'feature/old'], { cwd: dir });
+    execFileSync('git', ['branch', 'feature/unmerged'], { cwd: dir });
+    const svc = makeService();
+    const before = await svc.overview(dir);
+    const old = before.data.branches.find((b) => b.name === 'feature/old');
+    assert.equal(old.role, 'topic');
+    assert.equal(old.merged, true);
+    const r = await svc.cleanupMerged(dir);
+    assert.equal(r.ok, true);
+    assert.ok(r.data.cleaned.includes('feature/old'));
+    assert.equal(r.data.failed.length, 0);
+    const after = await svc.overview(dir);
+    assert.ok(!after.data.branches.some((b) => b.name === 'feature/old'));
+    assert.ok(after.data.branches.some((b) => b.name === 'feature/unmerged'));
+    assert.ok(after.data.branches.some((b) => b.name === 'main'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

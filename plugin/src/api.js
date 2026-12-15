@@ -33,6 +33,7 @@ export function registerRoutes(adapter, service) {
         return jsonResponse(await service.renameBranch(cwd, q.get('from'), q.get('to')));
       if (sub === '/branch/delete')
         return jsonResponse(await service.deleteBranch(cwd, q.get('branch'), { force: q.get('force') === '1' }));
+      if (sub === '/branch/cleanup') return jsonResponse(await service.cleanupMerged(cwd));
       if (sub === '/task/plan') return jsonResponse(await service.taskBranchPlan(cwd, { intent: q.get('intent') || '' }));
       if (sub === '/repo/init') return jsonResponse(await service.initRepo(cwd));
       if (sub === '/repo/commit')
