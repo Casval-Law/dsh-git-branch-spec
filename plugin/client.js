@@ -1285,7 +1285,7 @@ window.__ModuleLoader__.load({
                       'div',
                       null,
                       h('div', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: b.current ? 'var(--dsw-alias-state-business-primary)' : 'inherit', fontWeight: b.current ? 600 : 400 } }, b.name),
-                      h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '领先 ' + (b.ahead || 0) + ' · 落后 ' + (b.behind || 0) + (b.lastCommit ? h('span', null, ' · ', h('span', { style: { fontWeight: 600 } }, '最近：'), b.lastCommit.subject) : ''))
+                      h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, ['领先 ' + (b.ahead || 0) + ' · 落后 ' + (b.behind || 0), b.lastCommit ? h('span', { key: 'recent' }, ' · ', h('span', { style: { fontWeight: 600 } }, '最近：'), b.lastCommit.subject) : null])
                     ),
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.role === 'longlived' ? '长期' : b.role === 'topic' ? '任务分支' : '其他分支') + (b.merged ? ' · 已合并' : '')),
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, b.startPoint || '—'),

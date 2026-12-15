@@ -195,3 +195,9 @@ test('Round 6: UI 文案书面化', () => {
   assert.match(src, /更换模型前会先请求确认转换/);
   assert.match(src, /如需再次使用，可重新选择模型/);
 });
+
+test('Round 6.1: 分支行摘要不再把元素拼进字符串（[object Object] 修复）', () => {
+  assert.doesNotMatch(src, /' · 落后 ' \+ \(b\.behind \|\| 0\) \+ \(b\.lastCommit \? h\(/);
+  assert.match(src, /\['领先 ' \+ \(b\.ahead \|\| 0\) \+ ' · 落后 ' \+ \(b\.behind \|\| 0\)/);
+  assert.match(src, /b\.lastCommit \? h\('span', \{ key: 'recent' \}/);
+});
