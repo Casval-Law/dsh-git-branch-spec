@@ -221,3 +221,15 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 | 12.5 | 分支列表 | 分支名下方小字「领先 N · 落后 M · 最近：<提交主题>」 |
 | 12.6 | 称法 | 当前模型→分支模型；未应用→还没选分支模型；已应用→已启用；topic→任务分支；其它→其他分支 |
 | 12.7 | `node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs` | 全过（含 cleanupMerged 与 select createdBranches） |
+
+## 13. Round 3 用户截图复审：已启用模型识别与按钮对齐
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 13.1 | 已有模型记录（如 github-flow）时打开完整面板 | 标题下常驻「当前已启用分支模型：GitHub Flow」；GitHub Flow 按钮白底黑字＋「已启用」；它的介绍默认展开，可见「停用分支模型」；不再出现「请选择一个分支模型…」 |
+| 13.2 | 接着看四个模型按钮 | 已启用按钮为白底主按钮（与小窗一致）、不再带「推荐」；其余按钮不抢选中态；点其它模型才进预览态，仍需确认才切换 |
+| 13.3 | 未启用模型的新仓库 | 仍显示「第 1 步 · 选择分支模型」和原提示；不回退首屏布局 |
+| 13.4 | 有「合并到 main」提示的已启用仓库 | 「切换」「合并到 main」「切换到 <branch>」「重命名 / 删除」的右边缘同「操作」列右沿重合（同 10px 内缩） |
+| 13.5 | 应用 / 转换 / 停用模型之后 | 选择状态与 appliedModel 同步：成功后默认展开新模型；停用后 selected 清空、分支角色/健康摘要经 detectAt 刷新；切换仓库后不沿用旧候选项 |
+| 13.6 | 对照小窗 | 小窗能显示的已启用模型反馈（预选、白底按钮、隐藏推荐、已启用文字）完整页面都能显示（完整页面是超集） |
+| 13.7 | `node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs plugin/test/client-contract.test.mjs` | 全过 |

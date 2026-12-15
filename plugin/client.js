@@ -141,6 +141,26 @@ window.__ModuleLoader__.load({
       const m = MODELS.find((x) => x.id === model);
       return (m && m.topicTypes) || [];
     }
+    // Shared by the full panel and the quick popover: an applied model is the
+    // same white primary button in both, so the full page can never look less
+    // informed than the tiny window.
+    function modelButtonStyle(m, selectedModel, appliedModel) {
+      const isApplied = appliedModel === m.id;
+      const isSelected = selectedModel === m.id;
+      if (isApplied) {
+        return { ...BTN_PRIMARY, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 };
+      }
+      return {
+        ...BTN,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+        border: '1px solid ' + (isSelected ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)'),
+        background: isSelected ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
+        fontWeight: isSelected ? 600 : 400,
+      };
+    }
     // The branch a manual create will actually produce, and its start point.
     function branchPlan(model, type, name) {
       const n = (name || '').trim();
@@ -347,6 +367,7 @@ window.__ModuleLoader__.load({
       cursor: 'pointer',
     };
     const ROW = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 8px' };
+    const BRANCH_GRID = '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr';
     const CODE = {
       fontFamily: 'var(--dsw-font-mono, ui-monospace, monospace)',
       fontSize: 12,
@@ -618,6 +639,7 @@ window.__ModuleLoader__.load({
         const merged = { ...dd, repoName };
         setResult(merged);
         setAppliedModel(dd.effectiveModel || null);
+        setSelected(dd.effectiveModel || null);
         setRepoDetected(!!dd.repo);
         setGitAvailable(dd.gitAvailable !== false);
         setBranchList(dd.branches || []);
@@ -863,6 +885,7 @@ window.__ModuleLoader__.load({
           ? h('button', { type: 'button', title: '当前分支模型固定此分支类型', style: { ...INPUT, textAlign: 'left', cursor: 'default' }, onClick: () => {} }, panelTypes[0])
           : h('div', { style: { ...INPUT, display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短分支（无前缀）');
       const sel = MODELS.find((m) => m.id === selected) || null;
+      const appliedLabel = appliedModel ? ((MODELS.find((x) => x.id === appliedModel) || {}).label || appliedModel) : '';
       const headerButtons = [
         { key: 'github', label: 'GitHub', href: REPO_URL, icon: 'github' },
         { key: 'issue', label: '问题反馈', href: REPO_URL + '/issues/new', icon: 'chat' },
@@ -1059,7 +1082,11 @@ window.__ModuleLoader__.load({
           h('div', { style: H_TITLE }, '分支'),
           healthSummary ? h('div', { style: { ...SUB, marginTop: 4, marginBottom: 6 } }, healthSummary) : null,
           cleanupCandidates.length && !cleanupConfirm
-            ? h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setCleanupConfirm(true) }, '清理已合并分支（' + cleanupCandidates.length + '）')
+            ? h(
+                'div',
+                { style: { display: 'flex', justifyContent: 'flex-end', padding: '0 10px', marginBottom: 4 } },
+                h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setCleanupConfirm(true) }, '清理已合并分支（' + cleanupCandidates.length + '）')
+              )
             : null,
           cleanupConfirm
             ? h(
@@ -1082,14 +1109,14 @@ window.__ModuleLoader__.load({
             { style: { display: firstScreen && !branchShowAll ? 'none' : undefined, borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)' } },
             h(
               'div',
-              { style: { display: 'grid', gridTemplateColumns: '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr', gap: 8, padding: '8px 10px', borderBottom: '1px solid var(--dsw-alias-label-secondary)', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', fontWeight: 600 } },
+              { style: { display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, padding: '8px 10px', borderBottom: '1px solid var(--dsw-alias-label-secondary)', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', fontWeight: 600 } },
               h('span', null, '分支'), h('span', null, '类型'), h('span', null, '起点'), h('span', null, '合并目标'), h('span', null, '当前'), h('span', null, '操作')
             ),
             branchList.length
               ? branchList.map((b) =>
                   h(
                     'div',
-                    { key: b.name, style: { display: 'grid', gridTemplateColumns: '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr', gap: 8, padding: '8px 10px', alignItems: 'center', fontSize: 13 } },
+                    { key: b.name, style: { display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, padding: '8px 10px', alignItems: 'center', fontSize: 13 } },
                     h(
                       'div',
                       null,
@@ -1102,7 +1129,7 @@ window.__ModuleLoader__.load({
                     h('span', { style: { color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
                     b.current
                       ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, '—')
-                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => { setBranchSel(b.name); setBranchConfirm(true); } }, '切换')
+                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px', justifySelf: 'end' }, disabled: busy, onClick: () => { setBranchSel(b.name); setBranchConfirm(true); } }, '切换')
                   )
                 )
               : h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')
@@ -1123,12 +1150,16 @@ window.__ModuleLoader__.load({
                     h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: doSwitchBranch }, '确认切换')
                   )
                 )
-              : h('button', { style: { ...BTN_PRIMARY, marginTop: 8, alignSelf: 'flex-start', className: 'gbs-primary' }, disabled: busy, onClick: () => setBranchConfirm(true) }, '切换到 ' + branchSel)
+              : h(
+                  'div',
+                  { style: { marginTop: 8, display: 'flex', justifyContent: 'flex-end', padding: '0 10px' } },
+                  h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, onClick: () => setBranchConfirm(true) }, '切换到 ' + branchSel)
+                )
             : null,
           branchSel
             ? h(
                 'div',
-                { style: { marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+                { style: { marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', padding: '0 10px' } },
                 branchRenaming
                   ? h(
                       'div',
@@ -1158,14 +1189,14 @@ window.__ModuleLoader__.load({
             ? mergeInfo.dirty
               ? h(
                   'div',
-                  { style: { marginTop: 10, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
+                  { style: { marginTop: 10, padding: '0 10px', fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
                   '工作区有未提交改动，提交或暂存后才能合并到 ' + mergeInfo.target + '。'
                 )
               : h(
                   'div',
-                  { style: { marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
-                  h('span', { style: { ...SUB } }, '可将 ' + mergeInfo.branch + ' 无冲突合并到 ' + mergeInfo.target + '。'),
-                  h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: doMerge }, '合并到 ' + mergeInfo.target)
+                  { style: { marginTop: 10, display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, alignItems: 'center', padding: '0 10px' } },
+                  h('span', { style: { ...SUB, gridColumn: '1 / span 5' } }, '可将 ' + mergeInfo.branch + ' 无冲突合并到 ' + mergeInfo.target + '。'),
+                  h('button', { style: { ...BTN, className: 'gbs-primary', gridColumn: 6, justifySelf: 'end' }, disabled: busy, onClick: doMerge }, '合并到 ' + mergeInfo.target)
                 )
             : null
         ),
@@ -1175,33 +1206,35 @@ window.__ModuleLoader__.load({
           'div',
           { style: { ...CARD, ...(firstScreen ? { order: 20 } : {}) } },
           h('div', { style: H_TITLE }, (firstScreen ? '第 1 步 · ' : '') + '选择分支模型'),
+          appliedModel
+            ? h('div', { style: { ...SUB, marginTop: -6, marginBottom: 10 } }, '当前已启用分支模型：' + appliedLabel)
+            : null,
           h(
             'div',
             { style: { ...ROW, marginBottom: 10 } },
-            MODELS.map((m) =>
-              h(
+            MODELS.map((m) => {
+              const isApplied = appliedModel === m.id;
+              return h(
                 'button',
                 {
                   key: m.id,
                   disabled: busy,
                   onClick: () => { setSelected(m.id); setConfirming(false); },
-                  style: {
-                    ...BTN,
-                    border: '1px solid ' + (selected === m.id ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)'),
-                    background: selected === m.id ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
-                    fontWeight: selected === m.id ? 600 : 400,
-                  },
+                  style: modelButtonStyle(m, selected, appliedModel),
+                  title: isApplied ? '当前已启用分支模型' : undefined,
                 },
                 m.label,
-                m.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null
-              )
-            )
+                isApplied
+                  ? h('span', { style: { fontSize: 11, fontWeight: 400, opacity: 0.75 } }, '已启用')
+                  : m.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null
+              );
+            })
           ),
           sel
             ? h(
                 'div',
                 { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)', padding: 12 } },
-                h('div', { style: { fontSize: 15, fontWeight: 700, margin: '2px 0 18px' } }, sel.label, sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
+                h('div', { style: { fontSize: 15, fontWeight: 700, margin: '2px 0 18px' } }, sel.label, sel.id === appliedModel ? h(Badge, { tone: 'brand' }, '当前已启用') : sel.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null),
                 h('p', { style: { fontSize: 13, margin: '0 0 16px', color: 'var(--dsw-alias-label-primary)' } }, sel.intro),
                 h(
                   'details',
@@ -1287,13 +1320,13 @@ window.__ModuleLoader__.load({
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setClearConfirm(false) }, '取消'),
                         h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => guarded(async () => {
                           const out = await getJson('/model/clear', { ...base() });
-                          if (out && out.ok !== false) { setAppliedModel(null); setClearConfirm(false); bumpModelRefresh(); }
+                          if (out && out.ok !== false) { setAppliedModel(null); setSelected(null); setClearConfirm(false); bumpModelRefresh(); await detectAt(cwd); }
                           return out;
                         }) }, '确认停用'))
                     )
                   : null
               )
-            : h('p', { style: { ...SUB, marginTop: 4 } }, '请选择一个分支模型以查看介绍与分支预览；点击不会立即生效。'),
+            : h('p', { style: { ...SUB, marginTop: 4 } }, appliedModel ? '点选其它模型可查看介绍与分支预览；点击不会立即生效。' : '请选择一个分支模型以查看介绍与分支预览；点击不会立即生效。'),
           h('p', { style: { ...SUB, marginTop: 10 } }, '只在本地管理分支，不会联网或推送。')
         ),
 
@@ -1753,20 +1786,7 @@ window.__ModuleLoader__.load({
       const val = { color: 'var(--dsw-alias-label-primary)', textAlign: 'right', wordBreak: 'break-all' };
       const grid = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, margin: '8px 0' };
       const modelBtn = (m) => {
-        const sel = selectedModel === m.id;
         const applied = appliedModel === m.id;
-        const style = applied
-          ? { ...BTN_PRIMARY, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4 }
-          : {
-              ...BTN,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4,
-              border: '1px solid ' + (sel ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l2)'),
-              background: sel ? 'var(--dsw-alias-bg-layer-2)' : 'transparent',
-              fontWeight: sel ? 600 : 400,
-            };
         return h(
           'button',
           {
@@ -1778,7 +1798,7 @@ window.__ModuleLoader__.load({
               setConfirming(false);
               setMsg('');
             },
-            style,
+            style: modelButtonStyle(m, selectedModel, appliedModel),
           },
           m.label,
           !applied && m.recommended ? h(Badge, { tone: 'brand' }, '推荐') : null
