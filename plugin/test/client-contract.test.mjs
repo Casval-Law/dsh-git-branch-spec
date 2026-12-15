@@ -40,3 +40,29 @@ test('dirty worktree keeps a disabled 合并到 button', () => {
   assert.match(src, /'合并到 ' \+ mergeInfo\.target/);
   assert.doesNotMatch(src, /mergeInfo\s*\n\s*\? mergeInfo\.dirty\s*\n\s*\? h\(/);
 });
+
+test('Round 4: 取消选择 is disabled while the selected model is the applied model', () => {
+  assert.doesNotMatch(src, /'不选了'/);
+  assert.match(src, /'取消选择'/);
+  assert.match(src, /disabled: busy \|\| sel\.id === appliedModel/);
+  assert.match(src, /当前已启用此模型，无需取消选择/);
+});
+
+test('Round 4: model-card three-button help copy is visible', () => {
+  assert.match(src, /停用分支模型：清除本插件写入的分支规则和模型记录/);
+  assert.match(src, /取消选择：不改任何设置，只收起这个模型的介绍/);
+  assert.match(src, /确认应用：把选中的模型设为分支规则并写入配置/);
+  assert.match(src, /style: BTN_HELP/);
+});
+
+test('Round 4: tiered button tips and danger confirm styles exist', () => {
+  assert.match(src, /const BTN_DANGER_PRIMARY = \{/);
+  assert.match(src, /const BTN_TIPS = \{/);
+  assert.match(src, /title: BTN_TIPS\.audit/);
+  assert.match(src, /style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS\.deleteConfirm/);
+  assert.match(src, /style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS\.clear/);
+});
+
+test('Round 4: colloquial 短命 wording is gone from the client', () => {
+  assert.doesNotMatch(src, /短命|超短|极短/);
+});

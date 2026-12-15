@@ -64,17 +64,17 @@ window.__ModuleLoader__.load({
         id: 'github-flow',
         label: 'GitHub Flow',
         recommended: false,
-        intro: 'GitHub Flow：适合经常上线的网站或服务。只有 main 一条主分支，改动走短命 feature 分支，合并后马上发布。',
+        intro: 'GitHub Flow：适合经常上线的网站或服务。只有 main 一条主分支，改动走短期 feature 分支，合并后马上发布。',
         longTerm: 'main',
-        temp: 'feature/*（目标寿命 ≤ 2 天）',
+        temp: 'feature/*（目标存续时间 ≤ 2 天）',
         topicTypes: ['feature'],
         branchRules: [
           { name: 'main', source: '仓库初始化', mergeTo: '持续部署（不主动合并出去）', changes: '只接受 feature/* 的合并请求，随时可发布', lifecycle: '永久' },
-          { name: 'feature/*', source: 'main', mergeTo: 'main（合并后马上发布）', changes: '小改动 / 新功能，短命', lifecycle: '临时（目标 ≤ 2 天）' },
+          { name: 'feature/*', source: 'main', mergeTo: 'main（合并后马上发布）', changes: '小改动 / 新功能，短期使用', lifecycle: '临时（目标 ≤ 2 天）' },
         ],
         flow: 'feature 从 main 出 → 合并回 main → 立即发布',
         purpose: '轻量、快速迭代，适合小团队与 SaaS/Web',
-        role: 'main 随时可发布，feature 短命隔离小改动',
+        role: 'main 随时可发布，feature 短期分支隔离小改动',
         scenarios: [
           { when: '小改动 / 新功能', use: 'feature/* 从 main 出，合并回 main 即发布' },
         ],
@@ -116,20 +116,20 @@ window.__ModuleLoader__.load({
         recommended: false,
         intro: 'Trunk-Based：适合工程成熟、每天都能上线的团队。只有 main 一条主干，改动尽快合回。',
         longTerm: 'main（唯一主干）',
-        temp: '寿命数小时的超短分支；也可无分支直接提交',
+        temp: '保留数小时的短期分支；也可无分支直接提交',
         topicTypes: [],
         branchRules: [
-          { name: 'main', source: '仓库初始化', mergeTo: '持续集成 / 发布（不主动合并出去）', changes: '直接提交或极短分支高频合入，始终可发布', lifecycle: '永久（唯一主干）' },
-          { name: '短分支（随用随删）', source: 'main', mergeTo: 'main（当天或数小时内合入）', changes: '小步改动', lifecycle: '临时（数小时）' },
+          { name: 'main', source: '仓库初始化', mergeTo: '持续集成 / 发布（不主动合并出去）', changes: '直接提交或短期分支高频合入，始终可发布', lifecycle: '永久（唯一主干）' },
+          { name: '短期分支（随用随删）', source: 'main', mergeTo: 'main（当天或数小时内合入）', changes: '小步改动', lifecycle: '临时（数小时）' },
         ],
-        flow: '短分支从 main 出 → 尽快合并回 main（每天多次）',
+        flow: '短期分支从 main 出 → 尽快合并回 main（每天多次）',
         purpose: '工程成熟度高、DevOps 完善、追求快速可靠流水线',
-        role: '唯一主干保持可发布，短分支高频合入',
+        role: '唯一主干保持可发布，短期分支高频合入',
         scenarios: [
-          { when: '小步快跑', use: '超短分支 / 直接提交 main，随时可发布' },
+          { when: '小步快跑', use: '短期分支 / 直接提交 main，随时可发布' },
         ],
         preview: {
-          branches: ['main', '（超短分支，随用随删）'],
+          branches: ['main', '（短期分支，随用随删）'],
           note: '会自动保存这个模型的设置。',
         },
       },
@@ -365,6 +365,32 @@ window.__ModuleLoader__.load({
       fontSize: 13,
       fontWeight: 600,
       cursor: 'pointer',
+    };
+    const BTN_DANGER = {
+      ...BTN,
+      border: '1px solid var(--dsw-alias-state-error-primary)',
+      color: 'var(--dsw-alias-state-error-primary)',
+    };
+    const BTN_DANGER_PRIMARY = {
+      ...BTN_PRIMARY,
+      border: '1px solid var(--dsw-alias-state-error-primary)',
+      background: 'var(--dsw-alias-state-error-primary)',
+    };
+    const BTN_HELP = { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.7, marginTop: 8 };
+    const BTN_TIPS = {
+      audit: '只读检查当前分支的命名是否符合已启用模型，不修改任何分支。',
+      cleanup: '先列名单确认；只删除已合并的本地任务分支，不丢提交。',
+      switch: '先确认，再把工作区切到该分支；未提交改动会随切换带到该分支。',
+      rename: '只改本地分支名，不改变提交。',
+      delete: '只删本地分支；未合并的分支会再确认，并显示未合并提交数。',
+      merge: '会切换到目标分支并合入，原分支保留。',
+      start: '先预览将新建的分支和起点，确认后才创建并切换。',
+      init: '仅初始化只执行 git init；初始化并提交会 add 全部文件并做首次提交。',
+      convert: '会清除旧模型配置、写入新模型配置；不删除任何旧分支，也不提交工作区改动。',
+      clear: '会清除本插件写入的分支规则设置与模型记录；不删除分支，也不提交工作区改动。',
+      deleteConfirm: '删除本地分支；未合并的删除不可逆。',
+      cancel: '不改任何设置，只收起这个模型的介绍，回到当前已启用的模型。',
+      apply: '把选中的模型设为分支规则并写入配置；若换模型，会先让你确认转换。',
     };
     const ROW = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 8px' };
     const BRANCH_GRID = '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr';
@@ -878,12 +904,12 @@ window.__ModuleLoader__.load({
         : '';
       const panelTypes = appliedModel ? branchTypesFor(appliedModel) : [];
       const panelType = panelTypes.length === 1 ? panelTypes[0] : (panelTypes.includes(type) ? type : (panelTypes[0] || null));
-      const panelPlaceholder = panelTypes.length === 1 ? '分支名，如 login（将加 ' + (TYPE_PREFIX[panelTypes[0]] || '') + ' 前缀）' : panelTypes.length === 0 ? '分支名，如 login（直接建短分支）' : '分支名，如 login';
+      const panelPlaceholder = panelTypes.length === 1 ? '分支名，如 login（将加 ' + (TYPE_PREFIX[panelTypes[0]] || '') + ' 前缀）' : panelTypes.length === 0 ? '分支名，如 login（直接建短期分支）' : '分支名，如 login';
       const panelTypeControl = panelTypes.length >= 2
         ? h('select', { style: INPUT, value: panelType, onChange: (e) => { setType(e.target.value); setBranchConfirm(false); } }, panelTypes.map((t) => h('option', { key: t, value: t }, t)))
         : panelTypes.length === 1
           ? h('button', { type: 'button', title: '当前分支模型固定此分支类型', style: { ...INPUT, textAlign: 'left', cursor: 'default' }, onClick: () => {} }, panelTypes[0])
-          : h('div', { style: { ...INPUT, display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短分支（无前缀）');
+          : h('div', { style: { ...INPUT, display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短期分支（无前缀）');
       const sel = MODELS.find((m) => m.id === selected) || null;
       const appliedLabel = appliedModel ? ((MODELS.find((x) => x.id === appliedModel) || {}).label || appliedModel) : '';
       const headerButtons = [
@@ -939,7 +965,7 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' } },
-              h('button', { style: BTN, disabled: busy, onClick: () => doInitRepo(false) }, '仅初始化'),
+              h('button', { style: BTN, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepo(false) }, '仅初始化'),
               h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, onClick: () => doInitRepo(true) }, '初始化并提交')
             ),
             branchMsgP ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, branchMsgP) : null
@@ -1046,7 +1072,7 @@ window.__ModuleLoader__.load({
             h('button', { style: BTN, disabled: busy, onClick: chooseDirectory }, '选择目录'),
             h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => { rememberCwd(cwd); return detectAt(cwd); }) }, '检测'),
             repoDetected
-              ? h('button', { style: BTN, disabled: busy, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
+              ? h('button', { style: BTN, disabled: busy, title: BTN_TIPS.audit, onClick: () => guarded(() => getJson('/audit', base())) }, '分支体检')
               : h('button', { style: BTN, disabled: busy || !cwd, onClick: () => setRepoConfirm(true) }, '创建 git 仓库'),
             overridePath
               ? h('button', { style: BTN, disabled: busy, onClick: followWorkspace, title: '清除手动指定，跟随当前工作区' }, '跟随工作区')
@@ -1057,17 +1083,18 @@ window.__ModuleLoader__.load({
             { style: { ...SUB, marginTop: 4, wordBreak: 'break-all' } },
             '当前路径：' + (cwd || '（未选择）') + (workspaceCwd ? (followingWorkspace ? ' · 已跟随当前工作区' : ' · 手动指定（当前工作区）') : '')
           ),
+          repoDetected ? h('div', { style: { ...SUB, marginTop: 4 } }, '分支体检：' + BTN_TIPS.audit) : null,
           repoConfirm
             ? h(
                 'div',
                 { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
-                h('div', { style: { fontSize: 13, marginBottom: 8 } }, '在当前路径执行 git init（默认分支 main）。若目录已有文件，是否一并 add 全部并做首次提交？'),
+                h('div', { style: { fontSize: 13, marginBottom: 8 } }, '在当前路径执行 git init（默认分支 main）。若目录已有文件，是否一并 add 全部并做首次提交？' + ' ' + BTN_TIPS.init),
                 h(
                   'div',
                   { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
                   h('button', { style: BTN, disabled: busy, onClick: () => setRepoConfirm(false) }, '取消'),
-                  h('button', { style: BTN, disabled: busy, onClick: () => doInitRepo(false) }, '仅初始化'),
-                  h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: () => doInitRepo(true) }, '初始化并提交')
+                  h('button', { style: BTN, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepo(false) }, '仅初始化'),
+                  h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepo(true) }, '初始化并提交')
                 )
               )
             : null,
@@ -1084,8 +1111,9 @@ window.__ModuleLoader__.load({
           cleanupCandidates.length && !cleanupConfirm
             ? h(
                 'div',
-                { style: { display: 'flex', justifyContent: 'flex-end', padding: '0 10px', marginBottom: 4 } },
-                h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setCleanupConfirm(true) }, '清理已合并分支（' + cleanupCandidates.length + '）')
+                { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '0 10px', marginBottom: 4 } },
+                h('span', { style: { ...SUB, marginRight: 8, textAlign: 'right' } }, '清理已合并分支：' + BTN_TIPS.cleanup),
+                h('button', { type: 'button', style: BTN, disabled: busy, title: BTN_TIPS.cleanup, onClick: () => setCleanupConfirm(true) }, '清理已合并分支（' + cleanupCandidates.length + '）')
               )
             : null,
           cleanupConfirm
@@ -1129,7 +1157,7 @@ window.__ModuleLoader__.load({
                     h('span', { style: { color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
                     b.current
                       ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, '—')
-                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px', justifySelf: 'end' }, disabled: busy, onClick: () => { setBranchSel(b.name); setBranchConfirm(true); } }, '切换')
+                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px', justifySelf: 'end' }, disabled: busy, title: BTN_TIPS.switch, onClick: () => { setBranchSel(b.name); setBranchConfirm(true); } }, '切换')
                   )
                 )
               : h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')
@@ -1153,7 +1181,7 @@ window.__ModuleLoader__.load({
               : h(
                   'div',
                   { style: { marginTop: 8, display: 'flex', justifyContent: 'flex-end', padding: '0 10px' } },
-                  h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, onClick: () => setBranchConfirm(true) }, '切换到 ' + branchSel)
+                  h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, title: BTN_TIPS.switch, onClick: () => setBranchConfirm(true) }, '切换到 ' + branchSel)
                 )
             : null,
           branchSel
@@ -1173,18 +1201,19 @@ window.__ModuleLoader__.load({
                       h('button', { className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy || !branchRenameVal.trim(), onClick: doRenameBranch }, '确认重命名'),
                       h('button', { style: BTN, disabled: busy, onClick: () => { setBranchRenaming(false); setBranchRenameVal(''); } }, '取消')
                     )
-                  : h('button', { style: BTN, disabled: busy, onClick: () => { setBranchRenaming(true); setBranchRenameVal(branchSel); } }, '重命名'),
+                  : h('button', { style: BTN, disabled: busy, title: BTN_TIPS.rename, onClick: () => { setBranchRenaming(true); setBranchRenameVal(branchSel); } }, '重命名'),
                 branchDeleting
                   ? h(
                       'div',
                       { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
                       h('span', { style: SUB }, '删除 ' + branchSel + (branchDeleting === 2 ? '（未合并 ' + branchDelAhead + ' 个提交，不可逆）' : '') + '？'),
                       h('button', { style: BTN, disabled: busy, onClick: () => { setBranchDeleting(0); setBranchMsgP(''); } }, '取消'),
-                      h('button', { className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => doDeleteBranch(branchDeleting === 2) }, branchDeleting === 2 ? '确认删除（不可逆）' : '确认删除')
+                      h('button', { className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS.deleteConfirm, onClick: () => doDeleteBranch(branchDeleting === 2) }, branchDeleting === 2 ? '确认删除（不可逆）' : '确认删除')
                     )
-                  : h('button', { style: BTN, disabled: busy || branchSel === (result && result.currentBranch), title: '不能删除当前分支', onClick: () => setBranchDeleting(1) }, '删除')
+                  : h('button', { style: BTN, disabled: busy || branchSel === (result && result.currentBranch), title: branchSel === (result && result.currentBranch) ? '不能删除当前分支' : BTN_TIPS.delete, onClick: () => setBranchDeleting(1) }, '删除')
               )
             : null,
+          branchSel ? h('div', { style: { ...SUB, marginTop: 4, padding: '0 10px', textAlign: 'right' } }, '操作说明 — 切换：' + BTN_TIPS.switch + ' 重命名：' + BTN_TIPS.rename + ' 删除：' + BTN_TIPS.delete) : null,
           mergeInfo
             ? h(
                 'div',
@@ -1194,14 +1223,14 @@ window.__ModuleLoader__.load({
                   { style: { ...SUB, gridColumn: '1 / span 5' } },
                   mergeInfo.dirty
                     ? '工作区有未提交改动，提交或暂存后才能合并到 ' + mergeInfo.target + '。'
-                    : '可将 ' + mergeInfo.branch + ' 无冲突合并到 ' + mergeInfo.target + '。'
+                    : '可将 ' + mergeInfo.branch + ' 无冲突合并到 ' + mergeInfo.target + '。' + ' ' + BTN_TIPS.merge
                 ),
                 h(
                   'button',
                   {
                     style: { ...BTN, className: 'gbs-primary', gridColumn: 6, justifySelf: 'end' },
                     disabled: busy || mergeInfo.dirty,
-                    title: mergeInfo.dirty ? '工作区有未提交改动，提交或暂存后才能合并' : undefined,
+                    title: mergeInfo.dirty ? '工作区有未提交改动，提交或暂存后才能合并' : BTN_TIPS.merge,
                     onClick: doMerge,
                   },
                   '合并到 ' + mergeInfo.target
@@ -1280,12 +1309,13 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
-                  appliedModel ? h('button', { style: BTN, disabled: busy, onClick: () => setClearConfirm(true) }, '停用分支模型') : null,
-                  h('button', { style: BTN, disabled: busy, onClick: () => setSelected(null) }, '不选了'),
+                  appliedModel ? h('button', { style: BTN, disabled: busy, title: BTN_TIPS.clear, onClick: () => setClearConfirm(true) }, '停用分支模型') : null,
+                  h('button', { style: BTN, disabled: busy || sel.id === appliedModel, title: sel.id === appliedModel ? '当前已启用此模型，无需取消选择' : BTN_TIPS.cancel, onClick: () => setSelected(null) }, '取消选择'),
                   h('button', {
                     className: 'gbs-primary',
                     style: BTN_PRIMARY,
                     disabled: busy || !repoDetected,
+                    title: BTN_TIPS.apply,
                     onClick: () => {
                       if (busy || !sel || !repoDetected) return;
                       // First apply (or same model) writes immediately; switching to a
@@ -1299,6 +1329,13 @@ window.__ModuleLoader__.load({
                     },
                   }, '确认应用')
                 ),
+                h(
+                  'div',
+                  { style: BTN_HELP },
+                  appliedModel ? h('div', null, '停用分支模型：清除本插件写入的分支规则和模型记录，不删分支，也不提交改动。') : null,
+                  h('div', null, '取消选择：不改任何设置，只收起这个模型的介绍，回到当前已启用的模型。'),
+                  h('div', null, '确认应用：把选中的模型设为分支规则并写入配置；若换模型，会先让你确认转换。')
+                ),
                 confirming
                   ? h(
                       'div',
@@ -1310,7 +1347,7 @@ window.__ModuleLoader__.load({
                         h('div', null, '风险：不删除任何旧分支（如 develop 会变为普通分支）；只改配置与分支引用，不提交工作区改动。')),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setConfirming(false) }, '取消'),
-                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => guarded(async () => {
+                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, title: BTN_TIPS.convert, onClick: () => guarded(async () => {
                           const out = await getJson('/model/apply', { ...base(), model: sel.id, convert: '1' });
                           if (out && out.ok !== false) { setAppliedModel(sel.id); setConfirming(false); bumpModelRefresh(); await detectAt(cwd); }
                           return out;
@@ -1327,7 +1364,7 @@ window.__ModuleLoader__.load({
                         h('div', null, '不会删除任何分支，也不提交工作区改动。')),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setClearConfirm(false) }, '取消'),
-                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => guarded(async () => {
+                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS.clear, onClick: () => guarded(async () => {
                           const out = await getJson('/model/clear', { ...base() });
                           if (out && out.ok !== false) { setAppliedModel(null); setSelected(null); setClearConfirm(false); bumpModelRefresh(); await detectAt(cwd); }
                           return out;
@@ -1354,7 +1391,7 @@ window.__ModuleLoader__.load({
                   { style: { display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' } },
                   fieldCol('分支类型', panelTypeControl, { flex: '0 0 auto' }),
                   fieldCol('分支名', h('input', { style: { ...INPUT, minWidth: 200 }, placeholder: panelPlaceholder, value: name, onChange: (e) => { setName(e.target.value); setBranchConfirm(false); } }), { flex: '1 1 auto', minWidth: 0 }),
-                  fieldCol('操作', h('button', { style: BTN, disabled: busy || !name, onClick: () => setBranchConfirm(true) }, busy ? '处理中…' : '开始'), { flex: '0 0 auto' })
+                  fieldCol('操作', h('button', { style: BTN, disabled: busy || !name, title: BTN_TIPS.start, onClick: () => setBranchConfirm(true) }, busy ? '处理中…' : '开始'), { flex: '0 0 auto' })
                 ),
                 branchConfirm
                   ? h(
@@ -1613,12 +1650,12 @@ window.__ModuleLoader__.load({
       const appliedModel = appliedFrom(info, status);
       const popTypes = appliedModel ? branchTypesFor(appliedModel) : [];
       const popType = popTypes.length === 1 ? popTypes[0] : (popTypes.includes(branchType) ? branchType : (popTypes[0] || null));
-      const popPlaceholder = popTypes.length === 1 ? '分支名，如 login（将加 ' + (TYPE_PREFIX[popTypes[0]] || '') + ' 前缀）' : popTypes.length === 0 ? '分支名，如 login（直接建短分支）' : '分支名，如 login';
+      const popPlaceholder = popTypes.length === 1 ? '分支名，如 login（将加 ' + (TYPE_PREFIX[popTypes[0]] || '') + ' 前缀）' : popTypes.length === 0 ? '分支名，如 login（直接建短期分支）' : '分支名，如 login';
       const popTypeControl = popTypes.length >= 2
         ? h('select', { style: { ...INPUT, flex: '0 0 auto' }, value: popType, disabled: branchBusy, onChange: (e) => { setBranchType(e.target.value); setBranchConfirm(false); } }, popTypes.map((t) => h('option', { key: t, value: t }, t)))
         : popTypes.length === 1
           ? h('button', { type: 'button', title: '当前分支模型固定此分支类型', style: { ...INPUT, flex: '0 0 auto', textAlign: 'left', cursor: 'default' }, onClick: () => {} }, popTypes[0])
-          : h('div', { style: { ...INPUT, flex: '0 0 auto', display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短分支');
+          : h('div', { style: { ...INPUT, flex: '0 0 auto', display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短期分支');
 
       React.useEffect(() => {
         if (!open) return undefined;
@@ -1829,7 +1866,7 @@ window.__ModuleLoader__.load({
               'div',
               { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
               h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setConfirming(false) }, '取消'),
-              h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => doApply(true) }, '确认转换')
+              h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, title: BTN_TIPS.convert, onClick: () => doApply(true) }, '确认转换')
             )
           )
         : null;
@@ -1986,8 +2023,8 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { display: 'flex', gap: 6, justifyContent: 'flex-end' } },
                 h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => setPopRepoConfirm(false) }, '取消'),
-                h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => doInitRepoPop(false) }, '仅初始化'),
-                h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: busy, onClick: () => doInitRepoPop(true) }, '初始化并提交')
+                h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepoPop(false) }, '仅初始化'),
+                h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: busy, title: BTN_TIPS.init, onClick: () => doInitRepoPop(true) }, '初始化并提交')
               )
             )
           : null,
@@ -2025,16 +2062,16 @@ window.__ModuleLoader__.load({
                     h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy || !popRenameVal.trim(), onClick: doPopRename }, '确认'),
                     h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopRenaming(false); setPopRenameVal(''); } }, '取消')
                   )
-                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopRenaming(true); setPopRenameVal(popBranchSel); } }, '重命名'),
+                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, title: BTN_TIPS.rename, onClick: () => { setPopRenaming(true); setPopRenameVal(popBranchSel); } }, '重命名'),
               popDeleting
                 ? h(
                     'div',
                     { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
                     h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '删除' + (popDeleting === 2 ? '（未合并 ' + popDelAhead + '，不可逆）' : '') + '？'),
                     h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopDeleting(0); setPopBranchMsg(''); } }, '取消'),
-                    h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => doPopDelete(popDeleting === 2) }, popDeleting === 2 ? '确认删除' : '删除')
+                    h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_DANGER_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy, title: BTN_TIPS.deleteConfirm, onClick: () => doPopDelete(popDeleting === 2) }, popDeleting === 2 ? '确认删除' : '删除')
                   )
-                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy || popBranchSel === ((info && info.currentBranch) || ''), title: '不能删除当前分支', onClick: () => setPopDeleting(1) }, '删除')
+                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy || popBranchSel === ((info && info.currentBranch) || ''), title: popBranchSel === ((info && info.currentBranch) || '') ? '不能删除当前分支' : BTN_TIPS.delete, onClick: () => setPopDeleting(1) }, '删除')
             )
           : null,
         popBranchMsg ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', textAlign: 'right' } }, popBranchMsg) : null,
@@ -2056,8 +2093,8 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
-                appliedModel ? h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setPopClearConfirm(true) }, '停用分支模型') : null,
-                h('button', { type: 'button', className: 'gbs-primary', style: applyStyle, disabled: applyDisabled, onClick: onApplyClick }, '应用')
+                appliedModel ? h('button', { type: 'button', style: BTN, disabled: busy, title: BTN_TIPS.clear, onClick: () => setPopClearConfirm(true) }, '停用分支模型') : null,
+                h('button', { type: 'button', className: 'gbs-primary', style: applyStyle, disabled: applyDisabled, title: BTN_TIPS.apply, onClick: onApplyClick }, '应用')
               ),
               popClearConfirm
                 ? h(
@@ -2066,7 +2103,7 @@ window.__ModuleLoader__.load({
                     h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } }, '会清除本插件写入的分支规则设置与模型记录，不会删除任何分支。'),
                     h('div', { style: { display: 'flex', gap: 8, marginTop: 6, justifyContent: 'flex-end' } },
                       h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setPopClearConfirm(false) }, '取消'),
-                      h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: doClearModel }, '确认停用'))
+                      h('button', { type: 'button', className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: BTN_TIPS.clear, onClick: doClearModel }, '确认停用'))
                   )
                 : null,
               h(
@@ -2082,7 +2119,7 @@ window.__ModuleLoader__.load({
                         { style: { display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' } },
                         fieldCol('分支类型', popTypeControl, { flex: '0 0 auto' }),
                         fieldCol('分支名', h('input', { style: { ...INPUT, flex: '1 1 auto', minWidth: 0 }, placeholder: popPlaceholder, value: branchName, disabled: branchBusy, onChange: (e) => { setBranchName(e.target.value); setBranchConfirm(false); } }), { flex: '1 1 auto', minWidth: 0 }),
-                        fieldCol('操作', h('button', { type: 'button', style: BTN, disabled: branchBusy || !repo || !branchName || !appliedModel, onClick: () => setBranchConfirm(true) }, branchBusy ? '处理中…' : '开始'), { flex: '0 0 auto' })
+                        fieldCol('操作', h('button', { type: 'button', style: BTN, disabled: branchBusy || !repo || !branchName || !appliedModel, title: BTN_TIPS.start, onClick: () => setBranchConfirm(true) }, branchBusy ? '处理中…' : '开始'), { flex: '0 0 auto' })
                       ),
                       branchConfirm
                         ? h(
@@ -2092,7 +2129,7 @@ window.__ModuleLoader__.load({
                               '将创建并切换到 ' + branchPlan(appliedModel, popType, branchName).full + '，从 ' + branchPlan(appliedModel, popType, branchName).start + ' 分出。'),
                             h('div', { style: { display: 'flex', gap: 8, marginTop: 6, justifyContent: 'flex-end' } },
                               h('button', { type: 'button', style: BTN, disabled: branchBusy, onClick: () => setBranchConfirm(false) }, '取消'),
-                              h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: branchBusy, onClick: doCreateBranch }, '确认创建'))
+                              h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: branchBusy, title: BTN_TIPS.start, onClick: doCreateBranch }, '确认创建'))
                           )
                         : null
                     )

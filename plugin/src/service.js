@@ -18,9 +18,9 @@ const MODELS = ['git-flow', 'github-flow', 'gitlab-flow', 'trunk-based'];
 // assistant can ask the user in plain words instead of guessing a model id.
 const MODEL_CHOICES = [
   { id: 'git-flow', label: 'Git Flow', recommended: true, intro: '经典 Git Flow：用长期分支与多类临时分支，支撑「定期版本发布」的中大型项目。' },
-  { id: 'github-flow', label: 'GitHub Flow', recommended: false, intro: 'GitHub Flow：只有一条长期 main 和短命的 feature 分支，合并即发布，适合持续部署。' },
+  { id: 'github-flow', label: 'GitHub Flow', recommended: false, intro: 'GitHub Flow：只有一条长期 main 和短期的 feature 分支，合并即发布，适合持续部署。' },
   { id: 'gitlab-flow', label: 'GitLab Flow', recommended: false, intro: 'GitLab Flow：以 main 为基线，叠加环境分支（staging/production）或发布分支，环境驱动交付。' },
-  { id: 'trunk-based', label: 'Trunk-Based', recommended: false, intro: 'Trunk-Based：只保留 main（唯一主干），用极短命分支或直接提交，高频集成。' },
+  { id: 'trunk-based', label: 'Trunk-Based', recommended: false, intro: 'Trunk-Based：只保留 main（唯一主干），用短期分支或直接提交，高频集成。' },
 ];
 
 function notRepoNeedInput() {
@@ -231,7 +231,7 @@ function rulesFor(model) {
         mainBranch: 'main',
         longLived: ['main'],
         topicBranches: [{ type: 'short', prefix: '', startPoint: 'main', mergeTo: ['main'] }],
-        notes: '只有 main；用极短命分支或直接提交，高频合入；不删除旧分支。',
+        notes: '只有 main；用短期分支或直接提交，高频合入；不删除旧分支。',
       };
     default:
       return { ...base, label: model };

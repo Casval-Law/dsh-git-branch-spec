@@ -66,7 +66,7 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 | Git Flow | `main` + `develop` | feature 从 `develop`；release/hotfix 从 `develop`/`main` | feature→develop；release/hotfix→main 与 develop |
 | GitHub Flow | `main` | `main` | 合并回 `main` 即发布 |
 | GitLab Flow | `main` + `staging` + `production` | `main` | 合并 `main` 后逐级 promote 到 staging → production |
-| Trunk-Based | `main` | `main`（极短分支或直接提交） | 高频合入 `main` |
+| Trunk-Based | `main` | `main`（短期分支或直接提交） | 高频合入 `main` |
 
 ### 任务驱动的分支管理（重点）
 

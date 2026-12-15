@@ -19,7 +19,7 @@ export const BRANCH_MODEL_SKILL = {
     '- git-flow：长期 `main` + `develop`；`feature` 从 `develop` 出、回合 `develop`；`release`/`hotfix` 从 `develop`/`main` 出，回合 `main` 与 `develop`。',
     '- github-flow：只有 `main`；`feature` 从 `main` 出、PR 合并回 `main`。',
     '- gitlab-flow：`main` + `staging` + `production`；`main` 合并后逐级 promote 到 `staging` → `production`。',
-    '- trunk-based：只有 `main`；极短分支或直接提交主干。',
+    '- trunk-based：只有 `main`；短期分支或直接提交主干。',
     '',
     '## 维护流程',
     '1. 打开面板/小窗时插件自动 reconcile：缺记录则按现有引擎配置采纳；配置漂移则按记录修复；补建缺失的必需长期分支；并审计分支命名。',
