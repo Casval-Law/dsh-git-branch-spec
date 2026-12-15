@@ -58,8 +58,8 @@ test('Round 5: uncommitted table has five columns, 用户决议暂不提交 and 
   assert.match(src, /'移出暂不提交'/);
   assert.match(src, /'\/worktree\/keep'/);
   assert.match(src, /it\.type === 'directory' \? '目录' : '文件'/);
-  assert.match(src, /影响：未提交项不会计入合并提交。/);
-  assert.match(src, /风险：切换分支时，改动可能随工作区带到/);
+  assert.match(src, /影响: '未提交项不会计入合并提交。'/);
+  assert.match(src, /风险: '切换分支时，改动可能随工作区带到 ' \+ mergeInfo\.target/);
   assert.match(src, /blockedByUncommitted/);
 });
 
@@ -135,10 +135,10 @@ test('Round 5: 说明文案分类词统一 600 字重（TipText）', () => {
   assert.match(src, /function TipText\(props\)/);
   assert.match(src, /TIP_LABELS\.indexOf\(text\.slice\(0, i\)\) < 0\) return text/);
   assert.match(src, /h\('span', \{ style: \{ fontWeight: 600 \} \}, text\.slice\(0, i \+ 1\)\)/);
-  assert.equal((src.match(/h\(TipText, \{ text: /g) || []).length, 19);
+  assert.equal((src.match(/h\(TipText, \{ text: /g) || []).length, 4);
   assert.doesNotMatch(src, /h\('div', null, '(功能|影响|边界|风险)：/);
   assert.match(src, /h\('div', null, h\(TipText, \{ text: '影响：未检测到系统 Git，插件无法管理分支。' \}\)\)/);
-  assert.match(src, /h\(TipText, \{ text: '风险：切换分支时，改动可能随工作区带到 ' \+ mergeInfo\.target \+ '。' \}\)/);
+  assert.match(src, /\{ 风险: '切换分支时，改动可能随工作区带到 ' \+ mergeInfo\.target \+ '。' \}/);
   assert.match(src, /h\('span', \{ style: \{ flex: '0 0 auto', fontWeight: 600 \} \}, k \+ '：'\)/);
 });
 
@@ -200,4 +200,21 @@ test('Round 6.1: 分支行摘要不再把元素拼进字符串（[object Object]
   assert.doesNotMatch(src, /' · 落后 ' \+ \(b\.behind \|\| 0\) \+ \(b\.lastCommit \? h\(/);
   assert.match(src, /\['领先 ' \+ \(b\.ahead \|\| 0\) \+ ' · 落后 ' \+ \(b\.behind \|\| 0\)/);
   assert.match(src, /b\.lastCommit \? h\('span', \{ key: 'recent' \}/);
+});
+
+test('Round 6.2: 说明块按分类合并，同一分类标签只出现一次（TipLines 机制）', () => {
+  assert.match(src, /function TipLines\(props\)/);
+  assert.match(src, /merged\[k\] = merged\[k\] \? merged\[k\] \+ '\\n' \+ v : v;/);
+  assert.match(src, /TIP_LABELS\.forEach\(\(k\) => \{/);
+  assert.match(src, /function tipParse\(text\)/);
+  assert.match(src, /return h\(TipBlock, \{ tip: merged, style: props\.style \}\);/);
+  // 合并摘要：影响只由 TipLines 组装，不再有并列的 deferred/dirty 影响行
+  assert.doesNotMatch(src, /h\(TipText, \{ text: '影响：用户决议暂不提交项不影响合并判定。' \}\)/);
+  assert.doesNotMatch(src, /h\('div', null, h\(TipText, \{ text: '影响：未提交项不会计入合并提交。' \}\)\)/);
+  assert.match(src, /mergeInfo\.dirty \? \{ 影响: '未提交项不会计入合并提交。' \} : null/);
+  // 模型卡与手动新建分支块也走 TipLines
+  assert.match(src, /\{ 功能: '选择其它模型可查看介绍与分支预览。' \}/);
+  assert.match(src, /\{ 边界: '点击后不会立即生效。\\n仅在本地管理分支，不联网、不推送。' \}/);
+  assert.match(src, /\{ 影响: '自 ' \+ branchPlan\(appliedModel, panelType, name\)\.start \+ ' 分支分出。' \}/);
+  assert.match(src, /BTN_TIPS\.init,/);
 });

@@ -297,3 +297,14 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 | 18.2 | 看卡片与表格间距 | 卡片 `padding: 20px 22px`、卡片间 16px；`InfoTable` 行 10px/1.6；`BranchSpec` 列宽 `13% 13% 18% 40% 16%`、行 10px/1.6；三线表不变 |
 | 18.3 | 通读面板与表格文案 | 正式书面语：无「一句话看懂 / 按场景怎么选 / 它们是干什么的 / 当「…」/ 点选 / 换模型会先让你确认」等口语；行标签为名词短语 |
 | 18.4 | `node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs plugin/test/client-contract.test.mjs` | 全过（含 Round 6 版式与文案契约断言） |
+| 18.5 | 构造「未提交 0 项、用户决议暂不提交 1 项、工作区有改动」的合并摘要 | 只出现一行 `影响：`（同类合并），`风险：` 单独一行；任意条件组合下同一说明块内同一分类标签只出现一次（`TipLines` 机制） |
+
+## 19. 自动化有效性自检（Round 7）
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 19.1 | `node scripts/selfcheck.mjs` | 依次输出 detect / modelStatus / task-plan / merge-status 四步结果，全部 OK，退出码 0 |
+| 19.2 | 中文任务 `修复界面说明文案的字重` | task-plan 给出可执行建议（confidence=high 或 medium，name 非空），不落到 `ask` |
+| 19.3 | `hotfix 修复线上崩溃` / `release 准备 1.2 版本` | 类型分别判为 hotfix / release，不被 feature 规则抢先 |
+| 19.4 | 含糊任务 `改一下这里` | 仍为 `confidence=low`、`action=ask`，不硬猜 |
+| 19.5 | `node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs plugin/test/client-contract.test.mjs` | 全过（含 19.2–19.4 的判定层用例） |

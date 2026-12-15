@@ -31,6 +31,8 @@ export const BRANCH_MODEL_SKILL = {
     '   - 拿不准时才用提问工具问用户：类型有多个合理可能、无法从任务提炼名称、有多个同等相关的候选、或没有候选且任务不明确。',
     '   - 破坏性操作（删除、合并、重命名）无论多确定都先确认；删除未合并分支需二次确认并提示不可逆。',
     '   - 绝不再有「文件一改就自动建分支」的行为（该监听已移除）。',
+    '   - 硬规则（可验证）：每轮任务开始时必须先调一次 `action=task-plan`（带 `intent`），不得跳过；任务完成且 `action=merge-status` 返回 `ready:true` 时必须用提问工具询问是否合并，不得静默结束。',
+    '   - 自检：怀疑插件失效时运行 `node scripts/selfcheck.mjs`，它会实跑 detect → modelStatus → task-plan → merge-status 并逐步打印结果。',
     '',
     '## 分支策略决策矩阵',
     '- 模型策略为主：git-flow / GitHub Flow / GitLab Flow 不允许直接在长期分支（main/develop/staging/production）上改；trunk-based 允许直接改 main、不新建分支。',
@@ -70,4 +72,4 @@ export const SETUP_SKILL = {
 };
 
 export const PROMPT_SECTION_TEXT =
-  '【Git 分支规范】用户发出任务后先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；若返回 needInput:true 且 reason:"no-model"，先用提问工具问用户要不要选分支模型（按 modelChoices 的 label + intro 列出，给「先不选」），同意后 action=select 选型并重新 task-plan，拒绝则停手、不得 action=create；按模型策略与优先级决定在工作分支：有把握直接建/切并告知，拿不准才用提问工具问用户。任务完成且工作区干净时用 action=merge-status 判断，可无冲突合并再询问是否合并。删除/合并/重命名一律先确认。详细流程见 `git-branch-spec` skill。';
+  '【Git 分支规范】用户发出任务后先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；若返回 needInput:true 且 reason:"no-model"，先用提问工具问用户要不要选分支模型（按 modelChoices 的 label + intro 列出，给「先不选」），同意后 action=select 选型并重新 task-plan，拒绝则停手、不得 action=create；按模型策略与优先级决定在工作分支：有把握直接建/切并告知，拿不准才用提问工具问用户。任务完成且工作区干净时用 action=merge-status 判断，可无冲突合并再询问是否合并。删除/合并/重命名一律先确认。硬规则：每轮任务开始必须先 task-plan，任务完成必须 merge-status 并询问合并，不得静默结束；怀疑失效时运行 `node scripts/selfcheck.mjs` 自检。详细流程见 `git-branch-spec` skill。';

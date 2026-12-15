@@ -14,6 +14,8 @@ published. Until then it is maintained manually.
 - Round 5 字重复审 2（字段标签）：截图框出的「当前路径：」「分支模型：」「分支健康：」等 20 处行首字段标签用 `LeadLabel` 统一 600 字重、正文 400（含 `fmt()` 多行结果、`下一步：` / `接下来：` / `最近：`、动态状态）；字段列 caption 与双行小窗 `状态` / `分支模型` 标签也 600。
 - Round 5 运行结果字体排版：`运行结果` 框内 `fmt(result)` 六行改为 `ResultLines` 两列 grid——沿用上方说明文案档位（12px / lineHeight 1.7 / secondary），标签 600、正文 400、gap 6、value 左沿对齐、续行对齐正文；此前 13px/1.6/主色纯文本且值列参差。
 - Round 6 整体 UI 评审：详细规则四段改为 `SECTION` 分段小卡（段标题 13/600、段间 12px、表格行 10px/1.6、`BranchSpec` 列宽 13/13/18/40/16），卡片统一 `padding: 20px 22px` 与 16px 卡间距；面板与表格文案去口语化改书面语（模型概览/分支规则/场景选择/涉及分支、`场景：<名称>`、模型 intro 与 `BTN_TIPS`/`CONVERT_TIPS` 全面书面化）。
+- Round 6.2 说明块机制修复：新增 `TipLines` 聚合器，条目按 功能/影响/边界/风险 固定顺序合并同类后渲染，同类标签只输出一次；合并摘要（未提交被阻止 / 用户决议暂不提交 / 工作区有改动 三种情形）、确认合并框、模型卡、手动新建分支与初始化确认块全部改由它组装，彻底消除「同一块内连续两行 影响」这类重复分类标签。
+- Round 7 自动化有效性修复：`suggestionFromIntent` 支持中文任务提炼分支名（不再因无 ASCII 词而落空）、类型判定改为 hotfix > release > feature > chore > fix 优先级表（紧急修复不再被 feature 抢先）、类型确定但名称待定时给 `medium` 置信度并视为可执行；新增 `scripts/selfcheck.mjs` 一键实跑 detect → modelStatus → task-plan → merge-status；prompt 段与 skill 写入「每轮任务必先 task-plan、完成必 merge-status 并询问合并」的硬规则。
 - Round 5 合并门槛：未提交项分「未提交」与「用户决议暂不提交」（仓库本地 keep-uncommitted.json 白名单，逐项「纳入暂不提交 / 移出暂不提交」），仅未提交拦合并；未提交表格五列、三线表（标题上方一行空行）；所有「合并到 <目标分支>」先弹二次确认并显示「仓库中的提交情况」。
 - Round 4 用户截图复审：模型卡「不选了」改名「取消选择」并在所选即已启用模型时置灰；三键下方新增功能小字；分级补齐模糊/高风险按钮的可见小字与 title 说明，不可逆确认按钮改用警示红；全仓「短命 / 超短」等口语化用词改为「短期 / 短期分支」。
 - Round 3.1 回归修复：工作区有未提交改动（dirty）时「合并到 main」按钮仍保留并置灰（busy || dirty），dirty 原因提示不变。

@@ -439,6 +439,36 @@ window.__ModuleLoader__.load({
         )
       );
     }
+    // One explanatory block: every entry is merged by category first, so a
+    // category label can only ever be printed once per block no matter how
+    // many conditional branches contribute to it (规范：同一块内同一分类只写一次标签).
+    function TipLines(props) {
+      const merged = {};
+      (props.items || []).forEach((item) => {
+        if (!item) return;
+        const obj = typeof item === 'string' ? tipParse(item) : item;
+        TIP_LABELS.forEach((k) => {
+          const v = obj && obj[k];
+          if (v == null || v === '') return;
+          merged[k] = merged[k] ? merged[k] + '\n' + v : v;
+        });
+      });
+      if (!TIP_LABELS.some((k) => merged[k])) return null;
+      return h(TipBlock, { tip: merged, style: props.style });
+    }
+    // Parse one '标签：正文' line (multi-line allowed) into a category object.
+    function tipParse(text) {
+      const out = {};
+      String(text || '').split('\n').forEach((line) => {
+        const i = line.indexOf('：');
+        if (i <= 0) return;
+        const k = line.slice(0, i);
+        if (TIP_LABELS.indexOf(k) < 0) return;
+        const v = line.slice(i + 1);
+        out[k] = out[k] ? out[k] + '\n' + v : v;
+      });
+      return out;
+    }
     function TipGroup(props) {
       return h('div', { style: { marginTop: props.first ? 0 : 10 } },
         h('div', { style: { fontWeight: 600 } }, '「 ' + props.label + ' 」'),
@@ -1222,8 +1252,12 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
                 h('div', { style: { fontSize: 13, marginBottom: 4 } }, '将在当前路径执行 git init（默认分支为 main）。'),
-                h('div', { style: { ...SUB, marginBottom: 4 } }, h(TipText, { text: '影响：若目录中已有文件，可选择是否一并暂存全部文件并完成首次提交。' })),
-                h(TipBlock, { tip: BTN_TIPS.init, style: { marginBottom: 8 } }),
+                h('div', { style: { ...SUB, marginBottom: 8 } },
+                  h(TipLines, { items: [
+                    { 影响: '若目录中已有文件，可选择是否一并暂存全部文件并完成首次提交。' },
+                    BTN_TIPS.init,
+                  ] })
+                ),
                 h(
                   'div',
                   { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
@@ -1367,13 +1401,20 @@ window.__ModuleLoader__.load({
                     'div',
                     { style: { ...SUB, gridColumn: '1 / span 5' } },
                     h(LeadLabel, { text: '仓库中的提交情况：未提交 ' + (mergeInfo.uncommittedCount || 0) + ' 项 · 用户决议暂不提交 ' + (mergeInfo.deferredCount || 0) + ' 项 · 本分支领先 ' + mergeInfo.target + ' ' + (mergeInfo.ahead || 0) + ' 个提交。' }),
-                    mergeInfo.blockedByUncommitted
-                      ? h('div', { style: { marginTop: 2 } },
-                          h('div', null, h(TipText, { text: '影响：存在未提交项，合并已被阻止。' })),
-                          h('div', null, h(LeadLabel, { text: '下一步：在下方未提交表格中「纳入暂不提交」，或提交后再合并。' })))
-                      : mergeInfo.deferredCount
-                        ? h('div', { style: { marginTop: 2 } }, h(TipText, { text: '影响：用户决议暂不提交项不影响合并判定。' }))
-                        : h('div', { style: { marginTop: 2 } }, '工作区干净，可以合并。')
+                    h('div', { style: { marginTop: 2 } },
+                      h(TipLines, { items: [
+                        mergeInfo.blockedByUncommitted
+                          ? { 影响: '存在未提交项，合并已被阻止。' }
+                          : mergeInfo.deferredCount
+                            ? { 影响: '用户决议暂不提交项不影响合并判定。' }
+                            : null,
+                        mergeInfo.dirty ? { 影响: '未提交项不会计入合并提交。' } : null,
+                        mergeInfo.dirty ? { 风险: '切换分支时，改动可能随工作区带到 ' + mergeInfo.target + '。' } : null,
+                      ] }),
+                      mergeInfo.blockedByUncommitted
+                        ? h(LeadLabel, { text: '下一步：在下方未提交表格中「纳入暂不提交」，或提交后再合并。' })
+                        : (!mergeInfo.dirty && !mergeInfo.deferredCount ? '工作区干净，可以合并。' : null)
+                    )
                   ),
                   h(
                     'button',
@@ -1386,12 +1427,6 @@ window.__ModuleLoader__.load({
                     '合并到 ' + mergeInfo.target
                   )
                 ),
-                mergeInfo.dirty
-                  ? h('div', { style: { ...SUB, marginTop: 4 } },
-                        h('div', null, h(TipText, { text: '影响：未提交项不会计入合并提交。' })),
-                        h('div', null, h(TipText, { text: '风险：切换分支时，改动可能随工作区带到 ' + mergeInfo.target + '。' }))
-                      )
-                  : null,
                 h(UncommittedTable, { items: mergeInfo.uncommittedItems, busy, onToggle: toggleKeepUncommitted }),
                 mergeConfirm
                   ? h(
@@ -1405,9 +1440,11 @@ window.__ModuleLoader__.load({
                       ),
                       mergeInfo.dirty
                         ? h('div', { style: { ...SUB, marginTop: 4 } },
-                        h('div', null, h(TipText, { text: '影响：未提交项不会计入合并提交。' })),
-                        h('div', null, h(TipText, { text: '风险：切换分支时，改动可能随工作区带到 ' + mergeInfo.target + '。' }))
-                      )
+                            h(TipLines, { items: [
+                              { 影响: '未提交项不会计入合并提交。' },
+                              { 风险: '切换分支时，改动可能随工作区带到 ' + mergeInfo.target + '。' },
+                            ] })
+                          )
                         : null,
                       h(UncommittedTable, { items: mergeInfo.uncommittedItems, busy, onToggle: toggleKeepUncommitted }),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
@@ -1553,9 +1590,15 @@ window.__ModuleLoader__.load({
                     )
                   : null
               )
-            : h('p', { style: { ...SUB, marginTop: 4 } },
-              appliedModel ? h('div', null, h(TipText, { text: '功能：选择其它模型可查看介绍与分支预览。' })) : h('div', null, h(TipText, { text: '功能：请先选择一个分支模型，以查看介绍与分支预览。' }))),
-          h(TipBlock, { tip: { 边界: '点击后不会立即生效。\n仅在本地管理分支，不联网、不推送。' }, style: { marginTop: 10 } })
+            : null,
+          h('div', { style: { marginTop: 10 } },
+            h(TipLines, { items: [
+              appliedModel
+                ? { 功能: '选择其它模型可查看介绍与分支预览。' }
+                : { 功能: '请先选择一个分支模型，以查看介绍与分支预览。' },
+              { 边界: '点击后不会立即生效。\n仅在本地管理分支，不联网、不推送。' },
+            ] })
+          )
         ),
 
         // ---- ③ branch ----
@@ -1581,8 +1624,10 @@ window.__ModuleLoader__.load({
                       { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
                       h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 6 } }, '确认新建分支'),
                       h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } },
-                        h('div', null, h(TipText, { text: '功能：创建并切换到分支 ' + branchPlan(appliedModel, panelType, name).full + '。' })),
-                        h('div', null, h(TipText, { text: '影响：自 ' + branchPlan(appliedModel, panelType, name).start + ' 分支分出。' }))
+                        h(TipLines, { items: [
+                          { 功能: '创建并切换到分支 ' + branchPlan(appliedModel, panelType, name).full + '。' },
+                          { 影响: '自 ' + branchPlan(appliedModel, panelType, name).start + ' 分支分出。' },
+                        ] })
                       ),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setBranchConfirm(false) }, '取消'),
@@ -2308,8 +2353,10 @@ window.__ModuleLoader__.load({
                             'div',
                             { style: { marginTop: 6, padding: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, background: 'var(--dsw-alias-bg-layer-2)' } },
                             h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
-                              h('div', null, h(TipText, { text: '功能：创建并切换到分支 ' + branchPlan(appliedModel, popType, branchName).full + '。' })),
-                              h('div', null, h(TipText, { text: '影响：自 ' + branchPlan(appliedModel, popType, branchName).start + ' 分支分出。' }))),
+                              h(TipLines, { items: [
+                                { 功能: '创建并切换到分支 ' + branchPlan(appliedModel, popType, branchName).full + '。' },
+                                { 影响: '自 ' + branchPlan(appliedModel, popType, branchName).start + ' 分支分出。' },
+                              ] })),
                             h('div', { style: { display: 'flex', gap: 8, marginTop: 6, justifyContent: 'flex-end' } },
                               h('button', { type: 'button', style: BTN, disabled: branchBusy, onClick: () => setBranchConfirm(false) }, '取消'),
                               h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: branchBusy, title: tipText(BTN_TIPS.start), onClick: doCreateBranch }, '确认创建'))
@@ -2317,8 +2364,10 @@ window.__ModuleLoader__.load({
                         : null
                     )
                   : h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
-                      h('div', null, h(TipText, { text: '功能：插件将自动建立相关分支。' })),
-                      h('div', null, h(TipText, { text: '边界：需先应用分支模型，方可在此手动新建。' }))
+                      h(TipLines, { items: [
+                        { 功能: '插件将自动建立相关分支。' },
+                        { 边界: '需先应用分支模型，方可在此手动新建。' },
+                      ] })
                     ),
                 branchMsg
                   ? h('div', { style: { marginTop: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, h(LeadLabel, { text: branchMsg }))

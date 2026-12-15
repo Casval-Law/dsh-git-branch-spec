@@ -918,10 +918,24 @@ export function createService({ client, adapter, defaultCwd }) {
 
   // ---- task-driven branch planning -----------------------------------------
   const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'and', 'or', 'in', 'on', 'fix', 'add', 'update', 'change']);
+  // Chinese task verbs / filler that must not become part of a branch name.
+  const CN_STOPWORDS = new Set(['修复', '新增', '实现', '添加', '修改', '调整', '更新', '优化', '重构', '完善', '支持', '一个', '一下', '这个', '那个', '功能', '问题', '需要', '请', '帮我', '的', '了', '把', '在', '和', '与', '及', '或']);
+  // Latin slug when the intent has ASCII words; otherwise a Chinese slug built
+  // from the meaningful CJK runs, so a Chinese task still yields a usable name.
   function slugFromIntent(intent) {
-    const words = String(intent || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+    const text = String(intent || '');
+    const words = text.toLowerCase().match(/[a-z0-9]+/g) || [];
     const picked = words.filter((w) => w.length > 1 && !STOPWORDS.has(w)).slice(0, 3);
-    return picked.length ? picked.join('-') : '';
+    if (picked.length) return picked.join('-');
+    const runs = text.match(/[\u4e00-\u9fa5]+/g) || [];
+    const kept = [];
+    for (const run of runs) {
+      if (CN_STOPWORDS.has(run)) continue;
+      const trimmed = run.replace(/^(修复|新增|实现|添加|修改|调整|更新|优化|重构|完善|支持|请|帮我|把|在)/, '').replace(/(一下|一个|功能|问题|的|了)$/, '');
+      if (trimmed.length >= 2 && !CN_STOPWORDS.has(trimmed) && !/^(这里|那里|一下|这个|那个|改一下|看一下|弄一下|搞一下)/.test(trimmed)) kept.push(trimmed);
+      if (kept.length >= 2) break;
+    }
+    return kept.length ? kept.join('-') : '';
   }
   // Heuristic type/name suggestion from the task text. Only a suggestion: the
   // assistant decides, and must ask the user when confidence is low.
@@ -932,11 +946,20 @@ export function createService({ client, adapter, defaultCwd }) {
     const allowed = (rules.topicBranches || []).map((b) => b.type).filter(Boolean);
     const hasHotfix = allowed.includes('hotfix');
     const hasRelease = allowed.includes('release');
+    // Priority order matters: an emergency fix must not be swallowed by the
+    // generic feature rule just because the text also says 修复.
+    const RE_HOTFIX = /(hotfix|紧急|线上|崩溃|crash|宕机|回滚|事故|\burgent\b)/;
+    const RE_RELEASE = /(发版|release|版本发布|发布版本|上线版本|打版本|出包)/;
+    const RE_FEATURE = /(新增|实现|开发|添加功能|feature|新功能|支持|做一个|加一个)/;
+    const RE_CHORE = /(文档|docs?|注释|readme|文案|样式|排版|typo|polish|chore|重构|refactor)/;
+    const RE_FIX = /(修复|bug|bugfix|缺陷|\bfix\b)/;
     let type = 'feature';
     let typeMatched = false;
-    if (/(文档|docs?|注释|readme|文案|样式|排版|typo|polish|chore)/.test(lower)) { type = 'feature'; typeMatched = true; }
-    else if (/(发版|release|版本发布|发布版本)/.test(lower)) { type = hasRelease ? 'release' : 'feature'; typeMatched = true; }
-    else if (/(修复|bug|bugfix|hotfix|缺陷|紧急|崩溃|crash|\bfix\b)/.test(lower)) { type = hasHotfix ? 'hotfix' : 'feature'; typeMatched = true; }
+    if (RE_HOTFIX.test(lower)) { type = hasHotfix ? 'hotfix' : 'feature'; typeMatched = true; }
+    else if (RE_RELEASE.test(lower)) { type = hasRelease ? 'release' : 'feature'; typeMatched = true; }
+    else if (RE_FEATURE.test(lower)) { type = 'feature'; typeMatched = true; }
+    else if (RE_CHORE.test(lower)) { type = 'feature'; typeMatched = true; }
+    else if (RE_FIX.test(lower)) { type = hasHotfix ? 'hotfix' : 'feature'; typeMatched = true; }
     // Chores (docs/refactor/文案) are not a separate branch class in this model;
     // they map to the default topic type so they accumulate on the current branch.
     const typeAllowed = allowed.length ? allowed.includes(type) : false;
@@ -946,6 +969,9 @@ export function createService({ client, adapter, defaultCwd }) {
     // name; a vague intent ("改一下这里") must fall through to the ask branch.
     const clearType = typeAllowed && typeMatched && !!name;
     if (clearType) return { type: effectiveType, name, confidence: 'high', reason: 'type-and-name' };
+    // Type known but no usable name: still actionable — the assistant can create
+    // the branch after only asking for a name, instead of falling back to ask.
+    if (typeAllowed && typeMatched) return { type: effectiveType, name: name || null, confidence: 'medium', reason: 'type-only' };
     return { type: effectiveType, name: name || null, confidence: 'low', reason: typeMatched ? 'no-name' : 'unclear-type' };
   }
 
@@ -998,7 +1024,9 @@ export function createService({ client, adapter, defaultCwd }) {
     const cur = branches.find((b) => b.current) || null;
     const currentRole = cur ? cur.role : 'other';
     const trunk = model === 'trunk-based';
-    const taskType = suggestion.confidence === 'high' ? suggestion.type : null;
+    // A type is actionable at high OR medium confidence (medium = type known,
+    // name still to be decided); only low confidence falls through to ask.
+    const taskType = suggestion.confidence === 'low' ? null : suggestion.type;
     const requiredType = requiredTypeFor(model, suggestion.type);
     const currentType = topicTypeOf(rules, d.currentBranch);
     const behind = cur ? cur.behind || 0 : 0;

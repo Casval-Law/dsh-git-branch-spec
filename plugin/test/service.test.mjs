@@ -218,3 +218,26 @@ test('worktreeState shows a whole directory as directory and a directory keep en
     assert.equal(w.items[0].category, 'userDeferred');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('中文任务也能提炼分支名，且 hotfix/release 不被 feature 抢先', async () => {
+  const dir = makeRepo();
+  try {
+    writeGitFlowRecord(dir);
+    const svc = makeService();
+    // 中文意图：不再因没有 ASCII 词而落空，类型与名称都可判定
+    const cn = await svc.taskBranchPlan(dir, { intent: '修复界面说明文案的字重' });
+    assert.equal(cn.data.suggestion.confidence, 'high');
+    assert.ok(cn.data.suggestion.name && cn.data.suggestion.name.length > 0);
+    assert.notEqual(cn.data.recommendation.action, 'ask');
+    // 紧急修复优先于 feature：hotfix 能力存在时判为 hotfix
+    const hf = await svc.taskBranchPlan(dir, { intent: 'hotfix 修复线上崩溃' });
+    assert.equal(hf.data.suggestion.type, 'hotfix');
+    // 发版优先于 feature
+    const rel = await svc.taskBranchPlan(dir, { intent: 'release 准备 1.2 版本' });
+    assert.equal(rel.data.suggestion.type, 'release');
+    // 含糊意图仍然要问，不能硬猜
+    const vague = await svc.taskBranchPlan(dir, { intent: '改一下这里' });
+    assert.equal(vague.data.suggestion.confidence, 'low');
+    assert.equal(vague.data.recommendation.action, 'ask');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
