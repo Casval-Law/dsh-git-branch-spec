@@ -11,6 +11,7 @@ import { promises as fsp } from 'node:fs';
 import { join, dirname, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { canCommit as policyCanCommit, classify as policyClassify } from '../scripts/branch-policy.mjs';
 
 const MODELS = ['git-flow', 'github-flow', 'gitlab-flow', 'trunk-based'];
 
@@ -77,7 +78,7 @@ function recordPath(root) {
 // long-lived branch; the assistant-side advice alone can be skipped.
 const GUARD_BEGIN = '# >>> dsh-git-branch-spec guard';
 const GUARD_END = '# <<< dsh-git-branch-spec guard';
-const GUARD_HOOKS = ['pre-commit', 'pre-merge-commit'];
+const GUARD_HOOKS = ['pre-commit', 'commit-msg'];
 
 function guardScriptPath() {
   return fileURLToPath(new URL('../scripts/guard.mjs', import.meta.url));
@@ -215,6 +216,11 @@ function rulesFor(model) {
     model,
     naming: '临时分支 = 前缀 + kebab-case',
     notes: '切换模型时按新模型重写本文件，并清理旧引擎配置；不删除旧分支。',
+    // 改动许可按「分支所属类型」判定，而不是写死某个分支名。
+    // longLived/topic/unknown 三类的直接提交许可；promotions 是长期分支之间
+    // 允许的晋级合流（例如 git-flow 的 develop → main）。
+    commitPolicy: { longLived: 'deny', topic: 'allow', unknown: 'allow' },
+    promotions: [],
   };
   switch (model) {
     case 'git-flow':
@@ -230,6 +236,7 @@ function rulesFor(model) {
           { type: 'hotfix', prefix: 'hotfix/', startPoint: 'main', mergeTo: ['main', 'develop'] },
           { type: 'support', prefix: 'support/', startPoint: 'main', mergeTo: [] },
         ],
+        promotions: [['develop', 'main']],
         notes: 'feature 从 develop 出；release/hotfix 分别回合 main 与 develop；不删除旧分支。',
       };
     case 'github-flow':
@@ -239,6 +246,7 @@ function rulesFor(model) {
         mainBranch: 'main',
         longLived: ['main'],
         topicBranches: [{ type: 'feature', prefix: 'feature/', startPoint: 'main', mergeTo: ['main'] }],
+        promotions: [],
         notes: '只有 main；feature 从 main 出、PR 合并回 main 即部署；不删除旧分支。',
       };
     case 'gitlab-flow':
@@ -251,6 +259,7 @@ function rulesFor(model) {
           { type: 'feature', prefix: 'feature/', startPoint: 'main', mergeTo: ['main'] },
           { type: 'hotfix', prefix: 'hotfix/', startPoint: 'main', mergeTo: ['main'] },
         ],
+        promotions: [['main', 'staging'], ['staging', 'production']],
         notes: 'main 为基线，按环境逐级 promote 到 staging → production；不删除旧分支。',
       };
     case 'trunk-based':
@@ -260,6 +269,8 @@ function rulesFor(model) {
         mainBranch: 'main',
         longLived: ['main'],
         topicBranches: [{ type: 'short', prefix: '', startPoint: 'main', mergeTo: ['main'] }],
+        commitPolicy: { longLived: 'allow', topic: 'allow', unknown: 'allow' },
+        promotions: [],
         notes: '只有 main；用短期分支或直接提交，高频合入；不删除旧分支。',
       };
     default:
@@ -763,6 +774,27 @@ export function createService({ client, adapter, defaultCwd }) {
       try { await fsp.chmod(file, 0o755); } catch {}
       installed.push(hook);
     }
+    // Clean up a legacy managed hook from earlier versions (pre-merge-commit is
+    // no longer used: it cannot see MERGE_HEAD, so merges are validated in
+    // commit-msg instead).
+    for (const legacy of ['pre-merge-commit']) {
+      const file = join(dir, legacy);
+      let text = '';
+      try {
+        text = await fsp.readFile(file, 'utf8');
+      } catch {
+        continue;
+      }
+      if (!hasGuardBlock(text)) continue;
+      const backup = file + '.dsh-backup';
+      try {
+        await fsp.access(backup);
+        await fsp.rename(backup, file);
+        try { await fsp.chmod(file, 0o755); } catch {}
+      } catch {
+        try { await fsp.rm(file, { force: true }); } catch {}
+      }
+    }
     return { ok: true, data: { installed, dir, guardScript: scriptPath } };
   }
 
@@ -817,6 +849,21 @@ export function createService({ client, adapter, defaultCwd }) {
       out.hooks.push({ hook, managed, backup });
     }
     out.enabled = out.hooks.some((h) => h.managed);
+    try {
+      const rec = await readRecord(cwd);
+      const cur = await headBranch(cwd);
+      out.policy = rec
+        ? {
+            model: rec.label || rec.model,
+            longLived: rec.longLived || [],
+            commitPolicy: rec.commitPolicy || { longLived: 'deny', topic: 'allow', unknown: 'allow' },
+            promotions: rec.promotions || [],
+            current: cur ? { branch: cur, ...policyClassify(rec, cur), ...policyCanCommit(rec, cur) } : null,
+          }
+        : null;
+    } catch {
+      out.policy = null;
+    }
     return { ok: true, data: out };
   }
 

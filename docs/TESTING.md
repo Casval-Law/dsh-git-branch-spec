@@ -358,3 +358,15 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 | 3.6.7 | 在 main 有未提交改动时点「迁移到新分支」 | 新建并切到该分支，改动随迁移保留，main 干净 |
 | 3.6.8 | main 上有未推送提交时迁移 | 首次返回需确认；确认 `includeCommits` 后提交一起迁到新分支，main 回退到上游 |
 | 3.6.9 | 已在 feature 分支时点迁移 | 提示无需迁移（noop） |
+
+### 3.7 改动许可按模型策略校验（提交与合并）
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 3.7.1 | git-flow：feature 分支直接合入 main | 被拒，提示「改动许可校验」并指出应合入 develop；`git merge --abort` 可复原 |
+| 3.7.2 | git-flow：feature 合入 develop | 放行 |
+| 3.7.3 | git-flow：develop 合入 main（晋级） | 放行 |
+| 3.7.4 | github-flow：feature 合入 main | 放行（mergeTo 含 main） |
+| 3.7.5 | 不符合任何前缀、也非长期的分支上提交 | 放行，且 `/guard/status` 标记 `unmanaged:true` |
+| 3.7.6 | trunk-based：main 直接提交 | 放行 |
+| 3.7.7 | 切换到其他模型后重复 3.7.1 | 拦截规则随模型变化（不写死分支名） |

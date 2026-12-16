@@ -805,7 +805,7 @@ window.__ModuleLoader__.load({
       const [mergeSwitchPlan, setMergeSwitchPlan] = React.useState(null);
       const [repoConfirm, setRepoConfirm] = React.useState(false);
 
-      // 主分支保护（git 钩子）与「把改动迁到新分支」
+      // 改动许可校验（git 钩子）与「把改动迁到新分支」
       const [guard, setGuard] = React.useState(null);
       const [guardBusy, setGuardBusy] = React.useState(false);
       const [migrateOpen, setMigrateOpen] = React.useState(false);
@@ -904,7 +904,7 @@ window.__ModuleLoader__.load({
           const rd = r && (r.data || r);
           if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '操作失败');
           else {
-            setBranchMsgP(action === 'install' ? '已启用主分支保护' : '已停用主分支保护');
+            setBranchMsgP(action === 'install' ? '已启用改动许可校验' : '已停用改动许可校验');
           }
           await detectAt(cwd);
         } catch (e) {
@@ -1657,16 +1657,16 @@ window.__ModuleLoader__.load({
             : null
         ),
 
-        // ---- 主分支保护（git 钩子）+ 一键迁移 ----
-        repoDetected && appliedModel && appliedModel !== 'trunk-based'
+        // ---- 改动许可校验（按模型策略的 git 钩子）+ 一键迁移 ----
+        repoDetected && appliedModel
           ? h(
               'div',
               { style: CARD },
-              h('div', { style: H_TITLE }, '主分支保护'),
+              h('div', { style: H_TITLE }, '改动许可校验'),
               h(
                 'div',
                 { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
-                h('span', { style: SUB }, guard && guard.enabled ? '已启用：仓库钩子会拦截在长期分支上的直接提交。' : '未启用：长期分支上的直接提交不会被拦截。'),
+                h('span', { style: SUB }, guard && guard.enabled ? '已启用：按当前模型的规则校验提交与合并。' : '未启用：直接提交与合流不会被校验。'),
                 h(
                   'button',
                   {
@@ -1675,10 +1675,21 @@ window.__ModuleLoader__.load({
                     disabled: guardBusy,
                     onClick: () => doGuard(guard && guard.enabled ? 'uninstall' : 'install'),
                   },
-                  guard && guard.enabled ? '停用保护' : '启用保护'
+                  guard && guard.enabled ? '停用校验' : '启用校验'
                 )
               ),
-              guard && guard.enabled === false ? h('div', { style: { ...SUB, marginTop: 6 } }, '启用后会在 .git/hooks 写入受管钩子，原有钩子会被备份并在之后继续执行。') : null,
+              guard && guard.enabled === false ? h('div', { style: { ...SUB, marginTop: 6 } }, '启用后会在 .git/hooks 写入受管校验，原有钩子会被备份并在之后继续执行。') : null,
+              guard && guard.policy
+                ? h(
+                    'div',
+                    { style: { ...SUB, marginTop: 6, lineHeight: 1.6 } },
+                    h('div', null, '长期分支（禁止直接提交）：' + ((guard.policy.longLived || []).join('、') || '无')),
+                    h('div', null, '长期分支之间的允许合流：' + ((guard.policy.promotions || []).map((p) => p[0] + ' → ' + p[1]).join('；') || '无')),
+                    guard.policy.current
+                      ? h('div', null, '当前分支 ' + guard.policy.current.branch + '（' + guard.policy.current.role + '）：' + (guard.policy.current.allow ? '允许直接提交' : '禁止直接提交') + (guard.policy.current.unmanaged ? '（未纳入管理，已按放行处理）' : ''))
+                      : null
+                  )
+                : null,
               result && result.currentRole === 'longlived' && result.dirty
                 ? h(
                     'div',
@@ -2516,7 +2527,7 @@ window.__ModuleLoader__.load({
           const r = await getJson('/guard/' + action, cwd ? { cwd } : {});
           const rd = r && (r.data || r);
           if (r && r.ok === false) setPopBranchMsg(rd && rd.error ? rd.error : '操作失败');
-          else setPopBranchMsg(action === 'install' ? '已启用主分支保护' : '已停用主分支保护');
+          else setPopBranchMsg(action === 'install' ? '已启用改动许可校验' : '已停用改动许可校验');
           await refreshPop();
         } catch (e) {
           setPopBranchMsg(String((e && e.message) || e));
@@ -2675,7 +2686,7 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { style: { display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' } },
-                h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, popGuard && popGuard.enabled ? '主分支保护：已启用' : '主分支保护：未启用'),
+                h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, popGuard && popGuard.enabled ? '改动许可校验：已启用' : '改动许可校验：未启用'),
                 h('button', { type: 'button', style: { ...BTN, padding: '1px 6px', fontSize: 11 }, disabled: popGuardBusy, onClick: () => doPopGuard(popGuard && popGuard.enabled ? 'uninstall' : 'install') }, popGuard && popGuard.enabled ? '停用' : '启用')
               ),
               info && info.currentRole === 'longlived' && info.dirty
