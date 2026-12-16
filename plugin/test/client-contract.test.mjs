@@ -15,7 +15,26 @@ test('detectAt seeds selected from the effective model (full panel parity)', () 
   assert.ok(i >= 0 && j > i);
   const block = src.slice(i, j);
   assert.match(block, /setAppliedModel\(dd\.effectiveModel \|\| null\)/);
-  assert.match(block, /setSelected\(dd\.effectiveModel \|\| null\)/);
+  // 用户手选模型时不得被后台刷新冲掉，因此同步 selected 是有条件的。
+  assert.match(block, /if \(!userPickedModelRef\.current\) setSelected\(dd\.effectiveModel \|\| null\)/);
+  assert.match(block, /if \(req\.isStale\(tok\)\) return;/);
+});
+
+test('工作区切换契约：瞬时状态清单 + 统一重置 + 活动工作区发布', () => {
+  // 面板与小窗都必须声明清单并提供单一重置入口
+  assert.ok((src.match(/const TRANSIENT_STATES = \[/g) || []).length >= 2);
+  assert.ok((src.match(/const NON_TRANSIENT_STATES = \[/g) || []).length >= 2);
+  assert.ok((src.match(/function resetTransient\(\) \{/g) || []).length >= 2);
+  // 曾遗漏的提示状态必须在重置清单里
+  for (const k of ['branchMsgP', 'modelNote', 'popBranchMsg', 'popBranchSel', 'popGuard']) {
+    assert.ok(src.includes("'" + k + "'"), k + ' 应登记到瞬时状态清单');
+  }
+  // 活动工作区由 composer chip 发布/清理，面板订阅
+  assert.match(src, /function publishActiveWorkspace\(sessionId, cwd\)/);
+  assert.match(src, /function clearActiveWorkspace\(sessionId\)/);
+  assert.match(src, /const workspaceCwd = aws\.cwd \|\| currentCwd/);
+  // 会话切换不得让小窗继续显示旧仓库
+  assert.match(src, /popover\.sessionId \|\| null\) !== \(sessionId \|\| null\)/);
 });
 
 test('applied model uses the same white primary treatment in both surfaces', () => {

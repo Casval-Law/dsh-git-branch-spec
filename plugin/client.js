@@ -291,6 +291,56 @@ window.__ModuleLoader__.load({
       return panelReset.version;
     }
 
+    // ---- reactive "active workspace" ----
+    // The panel cannot rely on session retention while it is the active main
+    // view (retainedBy.mainView becomes 0), and `lastKnownCwd` is a plain
+    // variable that does not re-render anything. So the mounted composer chip
+    // publishes its workspace here and the panel follows it.
+    const activeWs = { sessionId: '', cwd: '', version: 0, listeners: new Set() };
+    function emitActiveWs() {
+      for (const fn of activeWs.listeners) fn();
+    }
+    function publishActiveWorkspace(sessionId, cwd) {
+      const sid = sessionId || '';
+      const dir = cwd || '';
+      if (activeWs.sessionId === sid && activeWs.cwd === dir) return;
+      activeWs.sessionId = sid;
+      activeWs.cwd = dir;
+      activeWs.version++;
+      emitActiveWs();
+    }
+    function clearActiveWorkspace(sessionId) {
+      if ((sessionId || '') !== activeWs.sessionId) return;
+      // Keep the last known directory on purpose: the panel may open right after
+      // the composer unmounts (conversation replaced by the panel), and it must
+      // still follow the workspace the user was just in.
+      activeWs.sessionId = '';
+      activeWs.version++;
+      emitActiveWs();
+    }
+    function useActiveWorkspace() {
+      const [, force] = React.useReducer((x) => x + 1, 0);
+      React.useEffect(() => {
+        const fn = () => force();
+        activeWs.listeners.add(fn);
+        return () => activeWs.listeners.delete(fn);
+      }, []);
+      return activeWs;
+    }
+
+    // ---- stale-response token ----
+    // Any async fetch that writes state must prove its response is still the
+    // latest one; otherwise a slow response from a previous workspace wins.
+    function useRequestSeq() {
+      const seq = React.useRef(0);
+      const next = React.useCallback(() => {
+        seq.current += 1;
+        return seq.current;
+      }, []);
+      const isStale = React.useCallback((tok) => tok !== seq.current, []);
+      return { next, isStale };
+    }
+
     // ---- last-known workspace cwd ----
     // Written by the session-scoped chip; used by the root-scoped main panel as
     // a fallback when the conversation is no longer retained by the main view
@@ -757,7 +807,10 @@ window.__ModuleLoader__.load({
               return current ? current.cwd : undefined;
             })
           : undefined;
-      const workspaceCwd = currentCwd || lastKnownCwd || (props && props.cwd) || null;
+      const aws = useActiveWorkspace();
+      const req = useRequestSeq();
+      const userPickedModelRef = React.useRef(false);
+      const workspaceCwd = aws.cwd || currentCwd || (props && props.cwd) || lastKnownCwd || null;
       const [overrides, setOverrides] = React.useState(loadOverrides);
 
       const state = useStore();
@@ -814,16 +867,38 @@ window.__ModuleLoader__.load({
       const [migrateInclude, setMigrateInclude] = React.useState(false);
       const [migrateMsg, setMigrateMsg] = React.useState('');
 
-      // 未确认即离开（关闭面板/切走/换工作区）时，待确认的选择一律作废。
+      // 瞬时状态契约：新状态必须登记到下面两个清单之一，并写进 resetTransient()。
+      // 守卫脚本 plugin/scripts/check-ui-state.mjs 会在 CI 里强制这一点。
+      const TRANSIENT_STATES = [
+        'selected', 'busy', 'type', 'name', 'modelNote',
+        'confirming', 'branchConfirm', 'clearConfirm',
+        'branchSel', 'branchMsgP', 'switchPlan',
+        'branchRenaming', 'branchRenameVal', 'branchDeleting', 'branchDelAhead', 'cleanupConfirm',
+        'mergeInfo', 'mergeConfirm', 'mergeSwitchPlan', 'repoConfirm',
+        'guard', 'guardBusy',
+        'migrateOpen', 'migrateName', 'migrateType', 'migrateInclude', 'migrateMsg',
+      ];
+      const NON_TRANSIENT_STATES = [
+        'overrides', 'cwd', 'result', 'showRaw', 'repoDetected', 'gitAvailable', 'version',
+        'appliedModel', 'branchList', 'branchUnborn', 'branchShowAll',
+      ];
+
+      // 未确认即离开（关闭面板/切走/换工作区）时，待确认的选择与临时提示一律作废。
       const panelResetVersion = usePanelReset();
       const activeProp = props && typeof props.active === 'boolean' ? props.active : null;
-      function resetPendingSelection() {
+      function resetTransient() {
         setSelected(null);
+        userPickedModelRef.current = false;
+        setBusy(false);
+        setType('feature');
+        setName('');
+        setModelNote('');
         setConfirming(false);
         setClearConfirm(false);
         setRepoConfirm(false);
         setBranchSel(null);
         setBranchConfirm(false);
+        setBranchMsgP('');
         setBranchRenaming(false);
         setBranchRenameVal('');
         setBranchDeleting(0);
@@ -832,23 +907,25 @@ window.__ModuleLoader__.load({
         setMergeConfirm(false);
         setSwitchPlan(null);
         setMergeSwitchPlan(null);
-        setName('');
-        setType('feature');
+        setMergeInfo(null);
+        setGuard(null);
+        setGuardBusy(false);
         setMigrateOpen(false);
         setMigrateName('');
+        setMigrateType('feature');
         setMigrateInclude(false);
         setMigrateMsg('');
       }
       React.useEffect(() => {
         return () => {
-          resetPendingSelection();
+          resetTransient();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
       React.useEffect(() => {
-        resetPendingSelection();
+        resetTransient();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [cwd, panelResetVersion, activeProp]);
+      }, [workspaceCwd, cwd, panelResetVersion, activeProp]);
 
       async function guarded(fn) {
         setBusy(true);
@@ -863,7 +940,9 @@ window.__ModuleLoader__.load({
 
       async function detectAt(path) {
         const q = path ? { cwd: path } : {};
+        const tok = req.next();
         const out = await getJson('/overview', q);
+        if (req.isStale(tok)) return;
         const dd = (out && (out.data || out)) || {};
         const SEP = String.fromCharCode(92);
         const base = dd.repoRoot || path || '';
@@ -874,7 +953,8 @@ window.__ModuleLoader__.load({
         const merged = { ...dd, repoName };
         setResult(merged);
         setAppliedModel(dd.effectiveModel || null);
-        setSelected(dd.effectiveModel || null);
+        // 用户正在手选模型时不被后台刷新冲掉；未手选时跟随当前已应用模型。
+        if (!userPickedModelRef.current) setSelected(dd.effectiveModel || null);
         setRepoDetected(!!dd.repo);
         setGitAvailable(dd.gitAvailable !== false);
         setBranchList(dd.branches || []);
@@ -889,8 +969,10 @@ window.__ModuleLoader__.load({
 
       async function loadGuard(path) {
         const q = path ? { cwd: path } : {};
+        const tok = req.next();
         try {
           const g = await getJson('/guard/status', q);
+          if (req.isStale(tok)) return;
           setGuard(g && (g.data || g) ? g.data || g : null);
         } catch {
           setGuard(null);
@@ -898,10 +980,14 @@ window.__ModuleLoader__.load({
       }
 
       async function doGuard(action) {
-        setGuardBusy(true);
+
+      const tok = req.next();
+                setGuardBusy(true);
         try {
           const r = await getJson('/guard/' + action, base());
-          const rd = r && (r.data || r);
+          if (req.isStale(tok)) return;
+
+                  const rd = r && (r.data || r);
           if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '操作失败');
           else {
             setBranchMsgP(action === 'install' ? '已启用改动许可校验' : '已停用改动许可校验');
@@ -916,6 +1002,7 @@ window.__ModuleLoader__.load({
 
       async function doMigrate() {
         const name = (migrateName || '').trim();
+        const tok = req.next();
         if (!name) {
           setMigrateMsg('请填写新分支名');
           return;
@@ -929,6 +1016,7 @@ window.__ModuleLoader__.load({
             type: migrateType,
             includeCommits: migrateInclude ? '1' : '',
           });
+          if (req.isStale(tok)) return;
           const rd = r && (r.data || r);
           if (r && r.ok === false) {
             if (rd && rd.needConfirm) {
@@ -957,8 +1045,10 @@ window.__ModuleLoader__.load({
 
       async function loadMerge(path) {
         const q = path ? { cwd: path } : {};
+        const tok = req.next();
         try {
           const m = await getJson('/merge/status', q);
+          if (req.isStale(tok)) return;
           const md = m && (m.data || m);
           const next = md && (md.mergeable || md.dirty || md.blockedByUncommitted) ? md : null;
           setMergeInfo(next);
@@ -1045,17 +1135,23 @@ window.__ModuleLoader__.load({
       const followingWorkspace = !overridePath;
 
       async function doInitRepo(withCommit) {
-        setBusy(true);
+
+      const tok = req.next();
+                setBusy(true);
         setRepoConfirm(false);
         try {
           const r = await getJson('/repo/init', base());
-          const rd = r && (r.data || r);
+          if (req.isStale(tok)) return;
+
+                  const rd = r && (r.data || r);
           if (r && r.ok === false) { setBranchMsgP(rd && rd.error ? rd.error : '创建仓库失败'); }
           else {
             let txt = '已创建 git 仓库';
             if (withCommit) {
               const c = await getJson('/repo/commit', { ...base(), message: 'Initial commit' });
-              const cd = c && (c.data || c);
+              if (req.isStale(tok)) return;
+
+                      const cd = c && (c.data || c);
               txt += c && c.ok === false ? '（提交失败：' + (cd && cd.error) + '）' : cd && cd.committed ? '并完成首次提交' : '（无可提交内容）';
             }
             setBranchMsgP(txt);
@@ -1070,11 +1166,15 @@ window.__ModuleLoader__.load({
 
       // 点「切换」时先问服务层：能不能切、会覆盖哪些文件。结果驱动确认块里的选项。
       async function loadSwitchPlan(name) {
-        setSwitchPlan(null);
+
+      const tok = req.next();
+                setSwitchPlan(null);
         if (!name || !cwd) return;
         try {
           const r = await getJson('/branch/switch-plan', { ...base(), branch: name });
-          const rd = r && (r.data || r);
+          if (req.isStale(tok)) return;
+
+                  const rd = r && (r.data || r);
           if (r && r.ok !== false) setSwitchPlan(rd && rd.branch ? rd : null);
         } catch (e) {
           setSwitchPlan(null);
@@ -1082,12 +1182,16 @@ window.__ModuleLoader__.load({
       }
 
       async function doSwitchBranch(mode) {
-        if (!branchSel) return;
+
+      const tok = req.next();
+                if (!branchSel) return;
         setBusy(true);
         setBranchMsgP('');
         try {
           const r = await getJson('/branch/switch', { ...base(), branch: branchSel, mode: mode || '' });
-          const rd = r && (r.data || r);
+          if (req.isStale(tok)) return;
+
+                  const rd = r && (r.data || r);
           if (r && r.ok === false) {
             if (rd && rd.code === 'would-overwrite') {
               setBranchMsgP('切换会覆盖本地改动：' + ((rd.blockers || []).join('、') || '见确认块') + '；可改选先提交或先暂存。');
@@ -1110,11 +1214,15 @@ window.__ModuleLoader__.load({
 
       // 合并前同样预检：切到目标分支会不会覆盖本地改动。
       async function loadMergeSwitchPlan(target) {
-        setMergeSwitchPlan(null);
+
+      const tok = req.next();
+                setMergeSwitchPlan(null);
         if (!target || !cwd) return;
         try {
           const r = await getJson('/branch/switch-plan', { ...base(), branch: target });
-          const rd = r && (r.data || r);
+          if (req.isStale(tok)) return;
+
+                  const rd = r && (r.data || r);
           if (r && r.ok !== false) setMergeSwitchPlan(rd && rd.branch ? rd : null);
         } catch (e) {
           setMergeSwitchPlan(null);
@@ -1122,13 +1230,17 @@ window.__ModuleLoader__.load({
       }
 
       async function doMerge(mode) {
-        if (!mergeInfo) return;
+
+      const tok = req.next();
+                if (!mergeInfo) return;
         setMergeConfirm(false);
         setBusy(true);
         setBranchMsgP('');
         try {
           const r = await getJson('/merge/run', { ...base(), branch: mergeInfo.branch, into: mergeInfo.target, mode: mode || '' });
-          const rd = r && (r.data || r);
+          if (req.isStale(tok)) return;
+
+                  const rd = r && (r.data || r);
           if (r && r.ok === false) {
             if (rd && rd.code === 'would-overwrite') {
               setBranchMsgP('切换到 ' + mergeInfo.target + ' 会覆盖本地改动：' + ((rd.blockers || []).join('、') || '') + '；可改选先提交或先暂存再合并。');
@@ -1149,11 +1261,15 @@ window.__ModuleLoader__.load({
       }
 
       async function toggleKeepUncommitted(it) {
-        setBusy(true);
+
+      const tok = req.next();
+                setBusy(true);
         try {
           const on = it.category === 'userDeferred' ? '0' : '1';
           const out = await getJson('/worktree/keep', { ...base(), path: it.path, on });
-          if (out && out.ok === false) setBranchMsgP((out && (out.error || out.message)) || '设置未提交项失败');
+          if (req.isStale(tok)) return;
+
+                  if (out && out.ok === false) setBranchMsgP((out && (out.error || out.message)) || '设置未提交项失败');
           await loadMerge(cwd);
         } catch (e) {
           setBranchMsgP(String((e && e.message) || e));
@@ -1163,13 +1279,17 @@ window.__ModuleLoader__.load({
       }
 
       async function doRenameBranch() {
-        const to = (branchRenameVal || '').trim();
+
+      const tok = req.next();
+                const to = (branchRenameVal || '').trim();
         if (!branchSel || !to) return;
         setBusy(true);
         setBranchMsgP('');
         try {
           const r = await getJson('/branch/rename', { ...base(), from: branchSel, to });
-          const rd = r && (r.data || r);
+          if (req.isStale(tok)) return;
+
+                  const rd = r && (r.data || r);
           if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '重命名失败');
           else {
             setBranchMsgP('已重命名为 ' + to);
@@ -1186,12 +1306,16 @@ window.__ModuleLoader__.load({
       }
 
       async function doDeleteBranch(force) {
-        if (!branchSel) return;
+
+      const tok = req.next();
+                if (!branchSel) return;
         setBusy(true);
         setBranchMsgP('');
         try {
           const r = await getJson('/branch/delete', { ...base(), branch: branchSel, force: force ? '1' : '' });
-          const rd = r && (r.data || r);
+          if (req.isStale(tok)) return;
+
+                  const rd = r && (r.data || r);
           if (r && r.ok === false) {
             if (rd && rd.needConfirm) {
               setBranchDelAhead(rd.ahead || 0);
@@ -1214,11 +1338,15 @@ window.__ModuleLoader__.load({
       }
 
       async function doCleanupMerged() {
-        setBusy(true);
+
+      const tok = req.next();
+                setBusy(true);
         setBranchMsgP('');
         try {
           const r = await getJson('/branch/cleanup', base());
-          const rd = r && (r.data || r);
+          if (req.isStale(tok)) return;
+
+                  const rd = r && (r.data || r);
           if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '清理失败');
           else {
             const done = (rd && rd.cleaned) || [];
@@ -1749,7 +1877,7 @@ window.__ModuleLoader__.load({
                 {
                   key: m.id,
                   disabled: busy,
-                  onClick: () => { setSelected(m.id); setConfirming(false); },
+                  onClick: () => { userPickedModelRef.current = true; setSelected(m.id); setConfirming(false); },
                   style: modelButtonStyle(m, selected, appliedModel),
                   title: isApplied ? '当前已启用分支模型' : undefined,
                 },
@@ -1806,7 +1934,7 @@ window.__ModuleLoader__.load({
                   'div',
                   { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
                   appliedModel ? h('button', { style: BTN, disabled: busy, title: tipText(BTN_TIPS.clear), onClick: () => setClearConfirm(true) }, '停用分支模型') : null,
-                  h('button', { style: BTN, disabled: busy || sel.id === appliedModel, title: sel.id === appliedModel ? '当前已启用此模型，无需取消选择' : tipText(BTN_TIPS.cancel), onClick: () => setSelected(null) }, '取消选择'),
+                  h('button', { style: BTN, disabled: busy || sel.id === appliedModel, title: sel.id === appliedModel ? '当前已启用此模型，无需取消选择' : tipText(BTN_TIPS.cancel), onClick: () => { userPickedModelRef.current = false; setSelected(appliedModel || null); } }, '取消选择'),
                   h('button', {
                     className: 'gbs-primary',
                     style: BTN_PRIMARY,
@@ -1858,7 +1986,7 @@ window.__ModuleLoader__.load({
                         h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setClearConfirm(false) }, '取消'),
                         h('button', { type: 'button', className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: tipText(BTN_TIPS.clear), onClick: () => guarded(async () => {
                           const out = await getJson('/model/clear', { ...base() });
-                          if (out && out.ok !== false) { setAppliedModel(null); setSelected(null); setClearConfirm(false); bumpModelRefresh(); await detectAt(cwd); }
+                          if (out && out.ok !== false) { setAppliedModel(null); userPickedModelRef.current = false; setSelected(null); setClearConfirm(false); bumpModelRefresh(); await detectAt(cwd); }
                           return out;
                         }) }, '确认停用'))
                     )
@@ -2032,6 +2160,19 @@ window.__ModuleLoader__.load({
           alive = false;
         };
       }, [cwd, rv, rb]);
+      // Publish this (active) conversation's workspace so the panel can follow
+      // the real workspace instead of a non-reactive last-known value.
+      React.useEffect(() => {
+        publishActiveWorkspace(sessionId, cwd);
+        return () => clearActiveWorkspace(sessionId);
+      }, [sessionId, cwd]);
+      // A different session must not keep showing this session's repo in the
+      // small window.
+      React.useEffect(() => {
+        if (popover.open && (popover.sessionId || null) !== (sessionId || null)) {
+          setPopover(false, sessionId || null);
+        }
+      }, [sessionId]);
       // Re-read when the window regains focus / becomes visible, so an external
       // `git switch` (terminal, IDE, another tool) is reflected.
       React.useEffect(() => {
@@ -2151,6 +2292,44 @@ window.__ModuleLoader__.load({
       const [popMigrateOpen, setPopMigrateOpen] = React.useState(false);
       const [popMigrateName, setPopMigrateName] = React.useState('');
       const [popMigrateMsg, setPopMigrateMsg] = React.useState('');
+      const reqPop = useRequestSeq();
+
+      // 瞬时状态契约（同 Panel，见 check-ui-state.mjs）。
+      const TRANSIENT_STATES = [
+        'selectedModel', 'busy', 'confirming', 'msg',
+        'popClearConfirm', 'branchType', 'branchName', 'branchBusy', 'branchMsg', 'branchConfirm',
+        'popBranchOpen', 'popBranchSel', 'popRepoConfirm', 'popBranchBusy', 'popBranchMsg',
+        'popSwitchPlan', 'popRenaming', 'popRenameVal', 'popDeleting', 'popDelAhead',
+        'popGuard', 'popGuardBusy', 'popMigrateOpen', 'popMigrateName', 'popMigrateMsg',
+      ];
+      const NON_TRANSIENT_STATES = ['info', 'status', 'popBranches', 'popUnborn'];
+      function resetTransient() {
+        setSelectedModel(null);
+        setBusy(false);
+        setConfirming(false);
+        setMsg('');
+        setPopClearConfirm(false);
+        setBranchType('feature');
+        setBranchName('');
+        setBranchBusy(false);
+        setBranchMsg('');
+        setBranchConfirm(false);
+        setPopBranchOpen(false);
+        setPopBranchSel(null);
+        setPopRepoConfirm(false);
+        setPopBranchBusy(false);
+        setPopBranchMsg('');
+        setPopSwitchPlan(null);
+        setPopRenaming(false);
+        setPopRenameVal('');
+        setPopDeleting(0);
+        setPopDelAhead(0);
+        setPopGuard(null);
+        setPopGuardBusy(false);
+        setPopMigrateOpen(false);
+        setPopMigrateName('');
+        setPopMigrateMsg('');
+      }
       React.useEffect(() => {
         setPopRenaming(false);
         setPopRenameVal('');
@@ -2172,9 +2351,8 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         if (!open) return undefined;
         let alive = true;
-        setMsg('');
-        setConfirming(false);
-        setBranchMsg('');
+        // 打开或切换工作区：先把上一工作区的临时提示/待确认清空，再用新数据填充。
+        resetTransient();
         (async () => {
           try {
             const r = await getJson('/overview', cwd ? { cwd } : {});
@@ -2205,29 +2383,7 @@ window.__ModuleLoader__.load({
       // reopening never shows a stale selection. Anything that needed an explicit
       // confirmation is treated as cancelled when the window goes away.
       React.useEffect(() => {
-        if (!open) {
-          setSelectedModel(null);
-          setConfirming(false);
-          setMsg('');
-          setPopClearConfirm(false);
-          setBranchType('feature');
-          setBranchName('');
-          setBranchMsg('');
-          setBranchBusy(false);
-          setBranchConfirm(false);
-          setPopBranchOpen(false);
-          setPopBranchSel(null);
-          setPopRepoConfirm(false);
-          setPopBranchMsg('');
-          setPopSwitchPlan(null);
-          setPopRenaming(false);
-          setPopRenameVal('');
-          setPopDeleting(0);
-          setPopDelAhead(0);
-          setPopMigrateOpen(false);
-          setPopMigrateName('');
-          setPopMigrateMsg('');
-        }
+        if (!open) resetTransient();
       }, [open]);
 
       React.useEffect(() => {
@@ -2256,7 +2412,9 @@ window.__ModuleLoader__.load({
 
       async function refreshPop() {
         try {
+        const tok = reqPop.next();
           const r = await getJson('/overview', cwd ? { cwd } : {});
+          if (reqPop.isStale(tok)) return;
           const dd = (r && (r.data || r)) || {};
           setInfo(dd);
           setStatus({ ok: true, data: { effectiveModel: dd.effectiveModel || null, repo: !!dd.repo, repoRoot: dd.repoRoot, currentBranch: dd.currentBranch } });
@@ -2268,12 +2426,15 @@ window.__ModuleLoader__.load({
 
       async function doApply(convert) {
         if (!cwd || !selectedModel) return;
+        const tok = reqPop.next();
         setBusy(true);
         setMsg('');
         try {
           let d = await getJson('/model/apply', { cwd, model: selectedModel, convert: convert ? '1' : '' });
+          if (reqPop.isStale(tok)) return;
           if (d && d.ok === false && /not found/i.test(String(d.error || d.message || ''))) {
             d = await getJson('/select', { cwd, model: selectedModel });
+            if (reqPop.isStale(tok)) return;
           }
           if (d && d.ok === false) {
             setMsg(d.message || d.error || '应用失败');
@@ -2292,6 +2453,7 @@ window.__ModuleLoader__.load({
 
       async function doCreateBranch() {
         if (!cwd || !branchName.trim() || !appliedModel) return;
+        const tok = reqPop.next();
         setBranchBusy(true);
         setBranchMsg('');
         try {
@@ -2301,6 +2463,7 @@ window.__ModuleLoader__.load({
             type: popType,
             name: branchName.trim(),
           });
+          if (reqPop.isStale(tok)) return;
           const dd = d && (d.data || d);
           if (d && d.ok === false) {
             setBranchMsg(d.message || d.error || '创建失败');
@@ -2402,9 +2565,11 @@ window.__ModuleLoader__.load({
 
       async function doInitRepoPop(withCommit) {
         setBusy(true);
+        const tok = reqPop.next();
         setMsg('');
         try {
           const r = await getJson('/repo/init', cwd ? { cwd } : {});
+          if (reqPop.isStale(tok)) return;
           const rd = r && (r.data || r);
           if (r && r.ok === false) {
             setMsg(rd && rd.error ? rd.error : '创建失败');
@@ -2412,6 +2577,7 @@ window.__ModuleLoader__.load({
             let txt = '已创建 git 仓库';
             if (withCommit) {
               const c = await getJson('/repo/commit', { cwd, message: 'Initial commit' });
+              if (reqPop.isStale(tok)) return;
               const cd = c && (c.data || c);
               txt = c && c.ok === false ? '仓库已创建，但提交失败：' + (cd && cd.error ? cd.error : '') : '已创建 git 仓库并完成初始提交';
             }
@@ -2432,9 +2598,11 @@ window.__ModuleLoader__.load({
 
       async function loadPopSwitchPlan(name) {
         setPopSwitchPlan(null);
+        const tok = reqPop.next();
         if (!name || !cwd) return;
         try {
           const r = await getJson('/branch/switch-plan', { cwd, branch: name });
+          if (reqPop.isStale(tok)) return;
           const rd = r && (r.data || r);
           if (r && r.ok !== false) setPopSwitchPlan(rd && rd.branch ? rd : null);
         } catch (e) {
@@ -2444,10 +2612,12 @@ window.__ModuleLoader__.load({
 
       async function doPopSwitch(mode) {
         if (!popBranchSel) return;
+        const tok = reqPop.next();
         setPopBranchBusy(true);
         setPopBranchMsg('');
         try {
           const r = await getJson('/branch/switch', { cwd, branch: popBranchSel, mode: mode || '' });
+          if (reqPop.isStale(tok)) return;
           const rd = r && (r.data || r);
           if (r && r.ok === false) {
             if (rd && rd.code === 'would-overwrite') {
@@ -2473,11 +2643,13 @@ window.__ModuleLoader__.load({
 
       async function doPopRename() {
         const to = (popRenameVal || '').trim();
+        const tok = reqPop.next();
         if (!popBranchSel || !to) return;
         setPopBranchBusy(true);
         setPopBranchMsg('');
         try {
           const r = await getJson('/branch/rename', { cwd, from: popBranchSel, to });
+          if (reqPop.isStale(tok)) return;
           const rd = r && (r.data || r);
           if (r && r.ok === false) setPopBranchMsg(rd && rd.error ? rd.error : '重命名失败');
           else {
@@ -2496,10 +2668,12 @@ window.__ModuleLoader__.load({
 
       async function doPopDelete(force) {
         if (!popBranchSel) return;
+        const tok = reqPop.next();
         setPopBranchBusy(true);
         setPopBranchMsg('');
         try {
           const r = await getJson('/branch/delete', { cwd, branch: popBranchSel, force: force ? '1' : '' });
+          if (reqPop.isStale(tok)) return;
           const rd = r && (r.data || r);
           if (r && r.ok === false) {
             if (rd && rd.needConfirm) {
@@ -2522,9 +2696,11 @@ window.__ModuleLoader__.load({
 
       async function doPopGuard(action) {
         setPopGuardBusy(true);
+        const tok = reqPop.next();
         setPopBranchMsg('');
         try {
           const r = await getJson('/guard/' + action, cwd ? { cwd } : {});
+          if (reqPop.isStale(tok)) return;
           const rd = r && (r.data || r);
           if (r && r.ok === false) setPopBranchMsg(rd && rd.error ? rd.error : '操作失败');
           else setPopBranchMsg(action === 'install' ? '已启用改动许可校验' : '已停用改动许可校验');
@@ -2538,6 +2714,7 @@ window.__ModuleLoader__.load({
 
       async function doPopMigrate() {
         const name = (popMigrateName || '').trim();
+        const tok = reqPop.next();
         if (!name) {
           setPopMigrateMsg('请填写新分支名');
           return;
@@ -2546,6 +2723,7 @@ window.__ModuleLoader__.load({
         setPopMigrateMsg('');
         try {
           const r = await getJson('/branch/migrate', { cwd, name, type: 'feature' });
+          if (reqPop.isStale(tok)) return;
           const rd = r && (r.data || r);
           if (r && r.ok === false) {
             setPopMigrateMsg(rd && rd.needConfirm ? rd.hint || '需要确认后继续' : (rd && rd.error) || '迁移失败');
@@ -2564,8 +2742,10 @@ window.__ModuleLoader__.load({
 
       async function doClearModel() {        setBusy(true);
         setMsg('');
+        const tok = reqPop.next();
         try {
           const r = await getJson('/model/clear', cwd ? { cwd } : {});
+          if (reqPop.isStale(tok)) return;
           const rd = r && (r.data || r);
           if (r && r.ok === false) { setMsg(rd && rd.error ? rd.error : '清除失败'); }
           else {

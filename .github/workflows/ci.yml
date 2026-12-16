@@ -31,6 +31,8 @@ jobs:
           node --check plugin/client.js
           node scripts/check-port-coverage.mjs
           node plugin/scripts/sync-detail.mjs --check
+          node plugin/scripts/check-ui-state.mjs
+          node plugin/scripts/check-async-stale.mjs
 
       - name: DSH compat + version sync + adapter test
         env:
