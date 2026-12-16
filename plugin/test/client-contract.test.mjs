@@ -26,7 +26,7 @@ test('工作区切换契约：瞬时状态清单 + 统一重置 + 活动工作�
   assert.ok((src.match(/const NON_TRANSIENT_STATES = \[/g) || []).length >= 2);
   assert.ok((src.match(/function resetTransient\(\) \{/g) || []).length >= 2);
   // 曾遗漏的提示状态必须在重置清单里
-  for (const k of ['branchMsgP', 'modelNote', 'popBranchMsg', 'popBranchSel', 'popGuard']) {
+  for (const k of ['branchMsgP', 'modelNote', 'popBranchMsg', 'popBranchSel', 'popSwitchConfirm']) {
     assert.ok(src.includes("'" + k + "'"), k + ' 应登记到瞬时状态清单');
   }
   // 活动工作区由 composer chip 发布/清理，面板订阅

@@ -855,15 +855,6 @@ window.__ModuleLoader__.load({
       const [mergeSwitchPlan, setMergeSwitchPlan] = React.useState(null);
       const [repoConfirm, setRepoConfirm] = React.useState(false);
 
-      // 改动许可校验（git 钩子）与「把改动迁到新分支」
-      const [guard, setGuard] = React.useState(null);
-      const [guardBusy, setGuardBusy] = React.useState(false);
-      const [migrateOpen, setMigrateOpen] = React.useState(false);
-      const [migrateName, setMigrateName] = React.useState('');
-      const [migrateType, setMigrateType] = React.useState('feature');
-      const [migrateInclude, setMigrateInclude] = React.useState(false);
-      const [migrateMsg, setMigrateMsg] = React.useState('');
-
       // 瞬时状态契约：新状态必须登记到下面两个清单之一，并写进 resetTransient()。
       // 守卫脚本 plugin/scripts/check-ui-state.mjs 会在 CI 里强制这一点。
       const TRANSIENT_STATES = [
@@ -872,8 +863,6 @@ window.__ModuleLoader__.load({
         'rowAction', 'branchMsgP', 'switchPlan',
         'branchRenameVal', 'branchDelAhead', 'cleanupConfirm',
         'mergeInfo', 'mergeConfirm', 'mergeSwitchPlan', 'repoConfirm',
-        'guard', 'guardBusy',
-        'migrateOpen', 'migrateName', 'migrateType', 'migrateInclude', 'migrateMsg',
       ];
       const NON_TRANSIENT_STATES = [
         'overrides', 'cwd', 'result', 'showRaw', 'repoDetected', 'gitAvailable', 'version',
@@ -903,13 +892,6 @@ window.__ModuleLoader__.load({
         setSwitchPlan(null);
         setMergeSwitchPlan(null);
         setMergeInfo(null);
-        setGuard(null);
-        setGuardBusy(false);
-        setMigrateOpen(false);
-        setMigrateName('');
-        setMigrateType('feature');
-        setMigrateInclude(false);
-        setMigrateMsg('');
       }
       React.useEffect(() => {
         return () => {
@@ -957,85 +939,8 @@ window.__ModuleLoader__.load({
         // Merge availability only drives the optional "merge" button; load it in
         // the background so it never delays the branch list.
         loadMerge(path);
-        loadGuard(path);
         bumpBranchRefresh();
         return merged;
-      }
-
-      async function loadGuard(path) {
-        const q = path ? { cwd: path } : {};
-        const tok = req.next();
-        try {
-          const g = await getJson('/guard/status', q);
-          if (req.isStale(tok)) return;
-          setGuard(g && (g.data || g) ? g.data || g : null);
-        } catch {
-          setGuard(null);
-        }
-      }
-
-      async function doGuard(action) {
-
-      const tok = req.next();
-                setGuardBusy(true);
-        try {
-          const r = await getJson('/guard/' + action, base());
-          if (req.isStale(tok)) return;
-
-                  const rd = r && (r.data || r);
-          if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '操作失败');
-          else {
-            setBranchMsgP(action === 'install' ? '已启用改动许可校验' : '已停用改动许可校验');
-          }
-          await detectAt(cwd);
-        } catch (e) {
-          setBranchMsgP(String((e && e.message) || e));
-        } finally {
-          setGuardBusy(false);
-        }
-      }
-
-      async function doMigrate() {
-        const name = (migrateName || '').trim();
-        const tok = req.next();
-        if (!name) {
-          setMigrateMsg('请填写新分支名');
-          return;
-        }
-        setGuardBusy(true);
-        setMigrateMsg('');
-        try {
-          const r = await getJson('/branch/migrate', {
-            ...base(),
-            name,
-            type: migrateType,
-            includeCommits: migrateInclude ? '1' : '',
-          });
-          if (req.isStale(tok)) return;
-          const rd = r && (r.data || r);
-          if (r && r.ok === false) {
-            if (rd && rd.needConfirm) {
-              setMigrateMsg(rd.hint || '需要确认后继续');
-              setMigrateInclude(true);
-            } else {
-              setMigrateMsg(rd && rd.error ? rd.error : '迁移失败');
-            }
-          } else if (rd && rd.action === 'migrated-with-conflict') {
-            setMigrateMsg(rd.hint || '已迁移，但恢复改动有冲突');
-            setMigrateOpen(false);
-            await detectAt(cwd);
-          } else {
-            setMigrateMsg('已迁到 ' + (rd && rd.branch));
-            setMigrateOpen(false);
-            setMigrateName('');
-            setMigrateInclude(false);
-            await detectAt(cwd);
-          }
-        } catch (e) {
-          setMigrateMsg(String((e && e.message) || e));
-        } finally {
-          setGuardBusy(false);
-        }
       }
 
       async function loadMerge(path) {
@@ -1472,11 +1377,11 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: { ...CARD, ...(firstScreen ? { order: 90 } : {}) } },
-          h('div', { style: H_TITLE }, '插件按钮显示在哪'),
+          h('div', { style: H_TITLE }, '插件入口'),
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
-            h('span', { style: SUB }, '插件按钮显示在哪里（三个位置至少留一个）。'),
+            h('span', { style: SUB }, '插件入口显示在哪里（三个位置至少留一个）。'),
             h(Seg, {
               value: state.location,
               options: LOCATIONS,
@@ -1665,7 +1570,7 @@ window.__ModuleLoader__.load({
                 )
               )
             : null,
-          h('div', { style: { marginTop: 8, padding: '0 10px' } },
+          h('div', { style: { ...BTN_HELP, padding: '0 10px' } },
             h(TipGroup, { label: '切换', tip: BTN_TIPS.switch, first: true }),
             h(TipGroup, { label: '重命名', tip: BTN_TIPS.rename }),
             h(TipGroup, { label: '删除', tip: BTN_TIPS.delete })
@@ -1752,77 +1657,6 @@ window.__ModuleLoader__.load({
               )
             : null
         ),
-
-        // ---- 改动许可校验（按模型策略的 git 钩子）+ 一键迁移 ----
-        repoDetected && appliedModel
-          ? h(
-              'div',
-              { style: CARD },
-              h('div', { style: H_TITLE }, '改动许可校验'),
-              h(
-                'div',
-                { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
-                h('span', { style: SUB }, guard && guard.enabled ? '已启用：按当前模型的规则校验提交与合并。' : '未启用：直接提交与合流不会被校验。'),
-                h(
-                  'button',
-                  {
-                    style: guard && guard.enabled ? BTN : BTN_PRIMARY,
-                    className: guard && guard.enabled ? '' : 'gbs-primary',
-                    disabled: guardBusy,
-                    onClick: () => doGuard(guard && guard.enabled ? 'uninstall' : 'install'),
-                  },
-                  guard && guard.enabled ? '停用校验' : '启用校验'
-                )
-              ),
-              guard && guard.enabled === false ? h('div', { style: { ...SUB, marginTop: 6 } }, '启用后会在 .git/hooks 写入受管校验，原有钩子会被备份并在之后继续执行。') : null,
-              guard && guard.policy
-                ? h(
-                    'div',
-                    { style: { ...SUB, marginTop: 6, lineHeight: 1.6 } },
-                    h('div', null, '长期分支（禁止直接提交）：' + ((guard.policy.longLived || []).join('、') || '无')),
-                    h('div', null, '长期分支之间的允许合流：' + ((guard.policy.promotions || []).map((p) => p[0] + ' → ' + p[1]).join('；') || '无')),
-                    guard.policy.current
-                      ? h('div', null, '当前分支 ' + guard.policy.current.branch + '（' + guard.policy.current.role + '）：' + (guard.policy.current.allow ? '允许直接提交' : '禁止直接提交') + (guard.policy.current.unmanaged ? '（未纳入管理，已按放行处理）' : ''))
-                      : null
-                  )
-                : null,
-              result && result.currentRole === 'longlived' && result.dirty
-                ? h(
-                    'div',
-                    { style: { marginTop: 12, borderTop: '1px solid var(--dsw-alias-border-l1)', paddingTop: 12 } },
-                    h('div', { style: { fontSize: 13, marginBottom: 6 } }, '当前在长期分支 ' + (result.currentBranch || '') + ' 且有未提交改动，可以一键迁到新分支：'),
-                    migrateOpen
-                      ? h(
-                          'div',
-                          null,
-                          h(
-                            'div',
-                            { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-                            branchTypesFor(appliedModel).length >= 2
-                              ? h(
-                                  'select',
-                                  { style: { ...INPUT, flex: '0 0 auto' }, value: migrateType, disabled: guardBusy, onChange: (e) => setMigrateType(e.target.value) },
-                                  branchTypesFor(appliedModel).map((t) => h('option', { key: t, value: t }, t))
-                                )
-                              : null,
-                            h('input', { style: { ...INPUT, minWidth: 180, flex: '1 1 180px' }, placeholder: '新分支名，如 login-timeout', value: migrateName, disabled: guardBusy, onChange: (e) => setMigrateName(e.target.value) }),
-                            h('button', { className: 'gbs-primary', style: BTN_PRIMARY, disabled: guardBusy || !migrateName.trim(), onClick: doMigrate }, '迁到新分支'),
-                            h('button', { style: BTN, disabled: guardBusy, onClick: () => { setMigrateOpen(false); setMigrateMsg(''); } }, '取消')
-                          ),
-                          h('div', { style: { ...SUB, marginTop: 6 } }, '将创建并切换到 ' + ((TYPE_PREFIX[migrateType] || '') + (migrateName || '…')) + '，未提交改动随迁移保留。'),
-                          migrateInclude
-                            ? h('label', { style: { display: 'flex', gap: 6, alignItems: 'center', marginTop: 6, fontSize: 12 } },
-                                h('input', { type: 'checkbox', checked: migrateInclude, onChange: (e) => setMigrateInclude(e.target.checked) }),
-                                h('span', null, '同时迁移长期分支上的未推送提交（会把 ' + (result.currentBranch || '') + ' 回退到上游）'))
-                            : null,
-                          migrateMsg ? h('div', { style: { ...SUB, marginTop: 6 } }, migrateMsg) : null
-                        )
-                      : h('button', { style: { ...BTN, alignSelf: 'flex-start' }, disabled: guardBusy, onClick: () => { setMigrateOpen(true); setMigrateType(branchTypesFor(appliedModel)[0] || 'feature'); setMigrateMsg(''); } }, '迁移到新分支')
-                  )
-                : null,
-              migrateMsg && !migrateOpen ? h('div', { style: { ...SUB, marginTop: 6 } }, migrateMsg) : null
-            )
-          : null,
 
         // ---- model selection (education-first) ----
         h(
@@ -2256,11 +2090,6 @@ window.__ModuleLoader__.load({
       const [popRenameVal, setPopRenameVal] = React.useState('');
       const [popDeleting, setPopDeleting] = React.useState(0);
       const [popDelAhead, setPopDelAhead] = React.useState(0);
-      const [popGuard, setPopGuard] = React.useState(null);
-      const [popGuardBusy, setPopGuardBusy] = React.useState(false);
-      const [popMigrateOpen, setPopMigrateOpen] = React.useState(false);
-      const [popMigrateName, setPopMigrateName] = React.useState('');
-      const [popMigrateMsg, setPopMigrateMsg] = React.useState('');
       const reqPop = useRequestSeq();
 
       // 瞬时状态契约（同 Panel，见 check-ui-state.mjs）。
@@ -2269,7 +2098,6 @@ window.__ModuleLoader__.load({
         'popClearConfirm', 'branchType', 'branchName', 'branchBusy', 'branchMsg', 'branchConfirm',
         'popBranchOpen', 'popBranchSel', 'popRepoConfirm', 'popBranchBusy', 'popBranchMsg',
         'popSwitchPlan', 'popSwitchConfirm', 'popRenaming', 'popRenameVal', 'popDeleting', 'popDelAhead',
-        'popGuard', 'popGuardBusy', 'popMigrateOpen', 'popMigrateName', 'popMigrateMsg',
       ];
       const NON_TRANSIENT_STATES = ['info', 'status', 'popBranches', 'popUnborn'];
       function resetTransient() {
@@ -2294,11 +2122,6 @@ window.__ModuleLoader__.load({
         setPopRenameVal('');
         setPopDeleting(0);
         setPopDelAhead(0);
-        setPopGuard(null);
-        setPopGuardBusy(false);
-        setPopMigrateOpen(false);
-        setPopMigrateName('');
-        setPopMigrateMsg('');
       }
       React.useEffect(() => {
         setPopRenaming(false);
@@ -2334,12 +2157,6 @@ window.__ModuleLoader__.load({
             setSelectedModel(appliedFrom(dd, st));
             setPopBranches(dd.branches || []);
             setPopUnborn(!!dd.unborn);
-            try {
-              const g = await getJson('/guard/status', cwd ? { cwd } : {});
-              if (alive) setPopGuard(g && (g.data || g) ? g.data || g : null);
-            } catch {
-              if (alive) setPopGuard(null);
-            }
           } catch {
             if (alive) { setInfo(null); setStatus(null); setPopBranches([]); setPopUnborn(false); }
           }
@@ -2667,52 +2484,6 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function doPopGuard(action) {
-        setPopGuardBusy(true);
-        const tok = reqPop.next();
-        setPopBranchMsg('');
-        try {
-          const r = await getJson('/guard/' + action, cwd ? { cwd } : {});
-          if (reqPop.isStale(tok)) return;
-          const rd = r && (r.data || r);
-          if (r && r.ok === false) setPopBranchMsg(rd && rd.error ? rd.error : '操作失败');
-          else setPopBranchMsg(action === 'install' ? '已启用改动许可校验' : '已停用改动许可校验');
-          await refreshPop();
-        } catch (e) {
-          setPopBranchMsg(String((e && e.message) || e));
-        } finally {
-          setPopGuardBusy(false);
-        }
-      }
-
-      async function doPopMigrate() {
-        const name = (popMigrateName || '').trim();
-        const tok = reqPop.next();
-        if (!name) {
-          setPopMigrateMsg('请填写新分支名');
-          return;
-        }
-        setPopGuardBusy(true);
-        setPopMigrateMsg('');
-        try {
-          const r = await getJson('/branch/migrate', { cwd, name, type: 'feature' });
-          if (reqPop.isStale(tok)) return;
-          const rd = r && (r.data || r);
-          if (r && r.ok === false) {
-            setPopMigrateMsg(rd && rd.needConfirm ? rd.hint || '需要确认后继续' : (rd && rd.error) || '迁移失败');
-          } else {
-            setPopMigrateMsg('已迁到 ' + (rd && rd.branch));
-            setPopMigrateOpen(false);
-            setPopMigrateName('');
-            await refreshPop();
-          }
-        } catch (e) {
-          setPopMigrateMsg(String((e && e.message) || e));
-        } finally {
-          setPopGuardBusy(false);
-        }
-      }
-
       async function doClearModel() {        setBusy(true);
         setMsg('');
         const tok = reqPop.next();
@@ -2822,36 +2593,6 @@ window.__ModuleLoader__.load({
                   )
           : null,
         popBranchMsg ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', textAlign: 'right' } }, popBranchMsg) : null,
-        appliedModel && appliedModel !== 'trunk-based'
-          ? h(
-              'div',
-              { style: { marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
-              h(
-                'div',
-                { style: { display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' } },
-                h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, popGuard && popGuard.enabled ? '改动许可校验：已启用' : '改动许可校验：未启用'),
-                h('button', { type: 'button', style: { ...BTN, padding: '1px 6px', fontSize: 11 }, disabled: popGuardBusy, onClick: () => doPopGuard(popGuard && popGuard.enabled ? 'uninstall' : 'install') }, popGuard && popGuard.enabled ? '停用' : '启用')
-              ),
-              info && info.currentRole === 'longlived' && info.dirty
-                ? popMigrateOpen
-                  ? h(
-                      'div',
-                      { style: { marginTop: 6 } },
-                      h(
-                        'div',
-                        { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                        h('input', { style: { ...INPUT, minWidth: 120, flex: '1 1 120px', padding: '2px 6px' }, placeholder: '新分支名', value: popMigrateName, disabled: popGuardBusy, onChange: (e) => setPopMigrateName(e.target.value) }),
-                        h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '2px 8px' }, disabled: popGuardBusy || !popMigrateName.trim(), onClick: doPopMigrate }, '迁移'),
-                        h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popGuardBusy, onClick: () => { setPopMigrateOpen(false); setPopMigrateMsg(''); } }, '取消')
-                      ),
-                      popMigrateMsg ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginTop: 4 } }, popMigrateMsg) : null
-                    )
-                  : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px', marginTop: 6, fontSize: 11 }, disabled: popGuardBusy, onClick: () => { setPopMigrateOpen(true); setPopMigrateMsg(''); } }, '把改动迁到新分支')
-                : popMigrateMsg
-                  ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', marginTop: 4 } }, popMigrateMsg)
-                  : null
-            )
-          : null,
         confirming
           ? confirmBox
           : h(
