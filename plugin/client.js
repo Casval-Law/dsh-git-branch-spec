@@ -272,6 +272,25 @@ window.__ModuleLoader__.load({
       return refresh.branchVersion;
     }
 
+    // ---- cross-component "cancel pending selection" signal ----
+    // Called when navigation leaves the panel. An action that needs explicit
+    // confirmation must be treated as cancelled if the user navigates away
+    // without confirming, so reopening never shows a stale confirmation.
+    const panelReset = { version: 0, listeners: new Set() };
+    function bumpPanelReset() {
+      panelReset.version++;
+      for (const fn of panelReset.listeners) fn();
+    }
+    function usePanelReset() {
+      const [, force] = React.useReducer((x) => x + 1, 0);
+      React.useEffect(() => {
+        const fn = () => force();
+        panelReset.listeners.add(fn);
+        return () => panelReset.listeners.delete(fn);
+      }, []);
+      return panelReset.version;
+    }
+
     // ---- last-known workspace cwd ----
     // Written by the session-scoped chip; used by the root-scoped main panel as
     // a fallback when the conversation is no longer retained by the main view
@@ -785,6 +804,38 @@ window.__ModuleLoader__.load({
       // 合并要切到目标分支，同样先预检会不会覆盖本地改动。
       const [mergeSwitchPlan, setMergeSwitchPlan] = React.useState(null);
       const [repoConfirm, setRepoConfirm] = React.useState(false);
+
+      // 未确认即离开（关闭面板/切走/换工作区）时，待确认的选择一律作废。
+      const panelResetVersion = usePanelReset();
+      const activeProp = props && typeof props.active === 'boolean' ? props.active : null;
+      function resetPendingSelection() {
+        setSelected(null);
+        setConfirming(false);
+        setClearConfirm(false);
+        setRepoConfirm(false);
+        setBranchSel(null);
+        setBranchConfirm(false);
+        setBranchRenaming(false);
+        setBranchRenameVal('');
+        setBranchDeleting(0);
+        setBranchDelAhead(0);
+        setCleanupConfirm(false);
+        setMergeConfirm(false);
+        setSwitchPlan(null);
+        setMergeSwitchPlan(null);
+        setName('');
+        setType('feature');
+      }
+      React.useEffect(() => {
+        return () => {
+          resetPendingSelection();
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+      React.useEffect(() => {
+        resetPendingSelection();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [cwd, panelResetVersion, activeProp]);
 
       async function guarded(fn) {
         setBusy(true);
@@ -1987,15 +2038,28 @@ window.__ModuleLoader__.load({
       }, [open, cwd]);
 
       // Clear transient selection/confirm state whenever the window closes, so
-      // reopening never shows a stale selection.
+      // reopening never shows a stale selection. Anything that needed an explicit
+      // confirmation is treated as cancelled when the window goes away.
       React.useEffect(() => {
         if (!open) {
           setSelectedModel(null);
           setConfirming(false);
           setMsg('');
+          setPopClearConfirm(false);
+          setBranchType('feature');
           setBranchName('');
           setBranchMsg('');
           setBranchBusy(false);
+          setBranchConfirm(false);
+          setPopBranchOpen(false);
+          setPopBranchSel(null);
+          setPopRepoConfirm(false);
+          setPopBranchMsg('');
+          setPopSwitchPlan(null);
+          setPopRenaming(false);
+          setPopRenameVal('');
+          setPopDeleting(0);
+          setPopDelAhead(0);
         }
       }, [open]);
 
@@ -2550,9 +2614,16 @@ window.__ModuleLoader__.load({
             } catch {}
           };
         });
-        // Navigation hooks (go through the adapter).
-        returnToConversationFn = () => dsh.selectPanel(null);
-        openFullPanelFn = () => dsh.selectPanel('git-branch-spec');
+        // Navigation hooks (go through the adapter). Leaving the panel cancels
+        // any unconfirmed selection; entering starts from a clean state too.
+        returnToConversationFn = () => {
+          bumpPanelReset();
+          return dsh.selectPanel(null);
+        };
+        openFullPanelFn = () => {
+          bumpPanelReset();
+          return dsh.selectPanel('git-branch-spec');
+        };
 
         // Always-on composer entries: the chip (small button) and its popover
         // (small window). These are NOT gated by the entry-location setting —
