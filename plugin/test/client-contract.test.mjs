@@ -46,7 +46,7 @@ test('applied model uses the same white primary treatment in both surfaces', () 
 });
 
 test('branch card shares one six-column grid so action buttons right-align', () => {
-  assert.match(src, /const BRANCH_GRID = '1\.6fr 0\.8fr 0\.9fr 1\.2fr 0\.7fr 0\.9fr';/);
+  assert.match(src, /const BRANCH_GRID = '1\.5fr 0\.7fr 0\.8fr 1\.1fr 0\.6fr 1\.3fr';/);
   assert.ok((src.match(/gridTemplateColumns: BRANCH_GRID/g) || []).length >= 3);
   assert.match(src, /gridColumn: 6, justifySelf: 'end'/);
   assert.match(src, /justifySelf: 'end'/);
@@ -114,7 +114,8 @@ test('Round 4: tiered button tips and danger confirm styles exist', () => {
   assert.match(src, /const BTN_DANGER_PRIMARY = \{/);
   assert.match(src, /const BTN_TIPS = \{/);
   assert.match(src, /title: tipText\(BTN_TIPS\.audit\)/);
-  assert.match(src, /style: BTN_DANGER_PRIMARY, disabled: busy, title: tipText\(BTN_TIPS\.deleteConfirm\)/);
+  // 行内删除确认现在用展开写法（带 padding），面板与小窗各一处
+  assert.match(src, /style: \{ \.\.\.BTN_DANGER_PRIMARY, padding: '2px 8px' \}, disabled: (?:busy|popBranchBusy), title: tipText\(BTN_TIPS\.deleteConfirm\)/);
   assert.match(src, /style: BTN_DANGER_PRIMARY, disabled: busy, title: tipText\(BTN_TIPS\.clear\)/);
 });
 
@@ -262,7 +263,7 @@ test('Round 9: 切换/合并前预检，并给出先提交、暂存、取消三�
   // 客户端：切换与合并都先问 switch-plan，不再直接裸切
   assert.match(src, /getJson\('\/branch\/switch-plan', \{ \.\.\.base\(\), branch: name \}\)/);
   assert.match(src, /getJson\('\/branch\/switch-plan', \{ cwd, branch: name \}\)/);
-  assert.match(src, /branch: branchSel, mode: mode \|\| ''/);
+  assert.match(src, /branch: target, mode: mode \|\| ''/);
   assert.match(src, /branch: mergeInfo\.branch, into: mergeInfo\.target, mode: mode \|\| ''/);
   // 三条出路
   assert.match(src, /'先提交再切换'/);
@@ -287,4 +288,23 @@ test('Round 9: 服务层提供切换预检与可读错误翻译', async () => {
   assert.match(source, /'stash', 'push', '-u'/);
   assert.match(source, /reset', '--hard', 'HEAD'/);
   assert.match(source, /\n  switchPlan,\n/);
+});
+
+test('Round 10: 分支行改成行内三按钮，取消只关确认、说明块左对齐常驻', () => {
+  // 每行操作列：切换 / 重命名 / 删除 三个按钮同处一格
+  assert.match(src, /\}, '切换'\),\s*\n\s*h\('button', \{ type: 'button', style: \{ \.\.\.BTN, padding: '2px 8px' \}, disabled: busy, title: tipText\(BTN_TIPS\.rename\)/);
+  assert.match(src, /onClick: \(\) => \{ setRowAction\(\{ name: b\.name, kind: 'delete' \}\); setBranchDelAhead\(0\); setBranchMsgP\(''\); \} \}, '删除'\)/);
+  // 当前分支行：切换与删除置灰
+  assert.match(src, /disabled: busy \|\| b\.current, title: b\.current \? '已在当前分支'/);
+  assert.match(src, /disabled: busy \|\| b\.current, title: b\.current \? '不能删除当前分支'/);
+  // 取消只清 rowAction，不再残留“切换到 X”按钮
+  assert.match(src, /onClick: \(\) => \{ setRowAction\(null\); setSwitchPlan\(null\); \} \}, '取消'\)/);
+  assert.doesNotMatch(src, /setBranchConfirm\(true\);\s*loadSwitchPlan\(branchSel\)/);
+  // 说明块常驻、左对齐（不得再出现右对齐版本）
+  assert.match(src, /h\(TipGroup, \{ label: '切换', tip: BTN_TIPS\.switch, first: true \}\)/);
+  assert.doesNotMatch(src, /textAlign: 'right' \},\s*\n\s*h\('div', \{ style: \{ fontWeight: 600 \} \}, '操作说明'\)/);
+  // 小窗：确认切换是独立状态，取消只关确认
+  assert.match(src, /const \[popSwitchConfirm, setPopSwitchConfirm\] = React\.useState\(false\)/);
+  assert.match(src, /setPopSwitchConfirm\(false\); setPopSwitchPlan\(null\); \} \}, '取消'\)/);
+  assert.match(src, /setPopSwitchConfirm\(true\); loadPopSwitchPlan\(popBranchSel\)/);
 });

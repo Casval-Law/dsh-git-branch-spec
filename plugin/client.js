@@ -547,9 +547,9 @@ window.__ModuleLoader__.load({
     const BTN_TIPS = {
       audit: { 功能: '只读检查当前分支命名是否符合已启用模型。', 边界: '不修改任何分支。' },
       cleanup: { 功能: '删除已合并的本地任务分支。', 影响: '先展示待删名单，确认后再执行删除。', 边界: '仅删除本地分支，不丢失提交。' },
-      switch: { 功能: '切换到该分支。', 风险: '未提交的改动将随切换带到该分支。' },
-      rename: { 功能: '仅修改本地分支名称。', 边界: '不改变提交内容。' },
-      delete: { 功能: '仅删除本地分支。', 影响: '未合并分支将再次确认，并显示未合并提交数。', 风险: '删除未合并分支不可恢复。' },
+      switch: { 功能: '切换到该分支。', 风险: '未提交的改动将随切换带到该分支。', 边界: '原分支保留。' },
+      rename: { 功能: '仅修改本地分支名称。', 影响: '仅本地改名，不影响提交历史。', 边界: '不改远端分支。' },
+      delete: { 功能: '仅删除本地分支。', 影响: '未合并分支将再次确认，并显示未合并提交数。', 边界: '不改远端分支。', 风险: '删除未合并分支不可恢复。' },
       merge: { 功能: '切换到目标分支并合入改动。', 边界: '原分支保留。' },
       start: { 功能: '先预览将新建的分支及其起点。', 影响: '确认后再创建并切换。' },
       init: { 功能: '仅初始化时只执行 git init。', 影响: '选择初始化并提交时，将暂存全部文件并完成首次提交。' },
@@ -568,7 +568,7 @@ window.__ModuleLoader__.load({
       风险: '旧分支（如 develop）将变为普通分支。',
     };
     const ROW = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 8px' };
-    const BRANCH_GRID = '1.6fr 0.8fr 0.9fr 1.2fr 0.7fr 0.9fr';
+    const BRANCH_GRID = '1.5fr 0.7fr 0.8fr 1.1fr 0.6fr 1.3fr';
     const CODE = {
       fontFamily: 'var(--dsw-font-mono, ui-monospace, monospace)',
       fontSize: 12,
@@ -827,31 +827,28 @@ window.__ModuleLoader__.load({
       const [modelNote, setModelNote] = React.useState('');
       const [appliedModel, setAppliedModel] = React.useState(null);
       const [confirming, setConfirming] = React.useState(false);
-      const [branchConfirm, setBranchConfirm] = React.useState(false);
       const [clearConfirm, setClearConfirm] = React.useState(false);
+      const [createConfirm, setCreateConfirm] = React.useState(false);
       const [branchList, setBranchList] = React.useState([]);
       const [branchUnborn, setBranchUnborn] = React.useState(false);
-      const [branchSel, setBranchSel] = React.useState(null);
+      // 行内操作：{ name, kind }，kind = switch-confirm | rename | delete。
+      // 不再有全局「选中分支」，取消只清这一个状态即可回到初始。
+      const [rowAction, setRowAction] = React.useState(null);
       const [branchShowAll, setBranchShowAll] = React.useState(false);
       const [branchMsgP, setBranchMsgP] = React.useState('');
       // 切换前预检结果：blocked 时列出会被覆盖的文件，并给出先提交/暂存/取消三条出路。
       const [switchPlan, setSwitchPlan] = React.useState(null);
-      const [branchRenaming, setBranchRenaming] = React.useState(false);
       const [branchRenameVal, setBranchRenameVal] = React.useState('');
-      const [branchDeleting, setBranchDeleting] = React.useState(0); // 0 none, 1 confirm, 2 unmerged confirm
       const [branchDelAhead, setBranchDelAhead] = React.useState(0);
       const [cleanupConfirm, setCleanupConfirm] = React.useState(false);
-      // A newly selected branch must not inherit the previous branch's pending
-      // rename/delete confirmation state.
+      // 换到另一行的操作时，不继承上一行残留的输入/预检结果。
       React.useEffect(() => {
-        setBranchRenaming(false);
         setBranchRenameVal('');
-        setBranchDeleting(0);
         setBranchDelAhead(0);
         setCleanupConfirm(false);
         setMergeConfirm(false);
         setSwitchPlan(null);
-      }, [branchSel]);
+      }, [rowAction && rowAction.name, rowAction && rowAction.kind]);
       const [mergeInfo, setMergeInfo] = React.useState(null);
       const [mergeConfirm, setMergeConfirm] = React.useState(false);
       // 合并要切到目标分支，同样先预检会不会覆盖本地改动。
@@ -871,9 +868,9 @@ window.__ModuleLoader__.load({
       // 守卫脚本 plugin/scripts/check-ui-state.mjs 会在 CI 里强制这一点。
       const TRANSIENT_STATES = [
         'selected', 'busy', 'type', 'name', 'modelNote',
-        'confirming', 'branchConfirm', 'clearConfirm',
-        'branchSel', 'branchMsgP', 'switchPlan',
-        'branchRenaming', 'branchRenameVal', 'branchDeleting', 'branchDelAhead', 'cleanupConfirm',
+        'confirming', 'clearConfirm', 'createConfirm',
+        'rowAction', 'branchMsgP', 'switchPlan',
+        'branchRenameVal', 'branchDelAhead', 'cleanupConfirm',
         'mergeInfo', 'mergeConfirm', 'mergeSwitchPlan', 'repoConfirm',
         'guard', 'guardBusy',
         'migrateOpen', 'migrateName', 'migrateType', 'migrateInclude', 'migrateMsg',
@@ -895,13 +892,11 @@ window.__ModuleLoader__.load({
         setModelNote('');
         setConfirming(false);
         setClearConfirm(false);
+        setCreateConfirm(false);
         setRepoConfirm(false);
-        setBranchSel(null);
-        setBranchConfirm(false);
+        setRowAction(null);
         setBranchMsgP('');
-        setBranchRenaming(false);
         setBranchRenameVal('');
-        setBranchDeleting(0);
         setBranchDelAhead(0);
         setCleanupConfirm(false);
         setMergeConfirm(false);
@@ -1165,52 +1160,49 @@ window.__ModuleLoader__.load({
       }
 
       // 点「切换」时先问服务层：能不能切、会覆盖哪些文件。结果驱动确认块里的选项。
-      async function loadSwitchPlan(name) {
-
-      const tok = req.next();
-                setSwitchPlan(null);
-        if (!name || !cwd) return;
-        try {
-          const r = await getJson('/branch/switch-plan', { ...base(), branch: name });
-          if (req.isStale(tok)) return;
-
-                  const rd = r && (r.data || r);
-          if (r && r.ok !== false) setSwitchPlan(rd && rd.branch ? rd : null);
-        } catch (e) {
+        async function loadSwitchPlan(name) {
+          const tok = req.next();
           setSwitchPlan(null);
-        }
-      }
-
-      async function doSwitchBranch(mode) {
-
-      const tok = req.next();
-                if (!branchSel) return;
-        setBusy(true);
-        setBranchMsgP('');
-        try {
-          const r = await getJson('/branch/switch', { ...base(), branch: branchSel, mode: mode || '' });
-          if (req.isStale(tok)) return;
-
-                  const rd = r && (r.data || r);
-          if (r && r.ok === false) {
-            if (rd && rd.code === 'would-overwrite') {
-              setBranchMsgP('切换会覆盖本地改动：' + ((rd.blockers || []).join('、') || '见确认块') + '；可改选先提交或先暂存。');
-              setSwitchPlan({ branch: branchSel, blocked: true, blockers: rd.blockers || [], dirty: true });
-            } else setBranchMsgP((rd && rd.error) || '切换失败');
-            return;
+          if (!name || !cwd) return;
+          try {
+            const r = await getJson('/branch/switch-plan', { ...base(), branch: name });
+            if (req.isStale(tok)) return;
+            const rd = r && (r.data || r);
+            if (r && r.ok !== false) setSwitchPlan(rd && rd.branch ? rd : null);
+          } catch (e) {
+            setSwitchPlan(null);
           }
-          const tail = rd && rd.stashRestored ? '（改动已随暂存一并恢复）' : rd && rd.carriedChanges ? '（未提交改动已随迁移）' : '';
-          const warn = rd && rd.warning ? '提示：' + rd.warning : '';
-          setBranchMsgP('已切换到 ' + branchSel + tail + (warn ? '；' + warn : ''));
-          setBranchConfirm(false);
-          setBranchSel(null);
-          await detectAt(cwd);
-        } catch (e) {
-          setBranchMsgP(String((e && e.message) || e));
-        } finally {
-          setBusy(false);
         }
-      }
+
+        async function doSwitchBranch(name, mode) {
+          const target = name || (rowAction && rowAction.name);
+          if (!target) return;
+          const tok = req.next();
+          setBusy(true);
+          setBranchMsgP('');
+          try {
+            const r = await getJson('/branch/switch', { ...base(), branch: target, mode: mode || '' });
+            if (req.isStale(tok)) return;
+            const rd = r && (r.data || r);
+            if (r && r.ok === false) {
+              if (rd && rd.code === 'would-overwrite') {
+                setBranchMsgP('切换会覆盖本地改动：' + ((rd.blockers || []).join('、') || '见确认块') + '；可改选先提交或先暂存。');
+                setSwitchPlan({ branch: target, blocked: true, blockers: rd.blockers || [], dirty: true });
+              } else setBranchMsgP((rd && rd.error) || '切换失败');
+              return;
+            }
+            const tail = rd && rd.stashRestored ? '（改动已随暂存一并恢复）' : rd && rd.carriedChanges ? '（未提交改动已随迁移）' : '';
+            const warn = rd && rd.warning ? '提示：' + rd.warning : '';
+            setBranchMsgP('已切换到 ' + target + tail + (warn ? '；' + warn : ''));
+            setRowAction(null);
+            setSwitchPlan(null);
+            await detectAt(cwd);
+          } catch (e) {
+            setBranchMsgP(String((e && e.message) || e));
+          } finally {
+            setBusy(false);
+          }
+        }
 
       // 合并前同样预检：切到目标分支会不会覆盖本地改动。
       async function loadMergeSwitchPlan(target) {
@@ -1278,64 +1270,60 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function doRenameBranch() {
-
-      const tok = req.next();
-                const to = (branchRenameVal || '').trim();
-        if (!branchSel || !to) return;
-        setBusy(true);
-        setBranchMsgP('');
-        try {
-          const r = await getJson('/branch/rename', { ...base(), from: branchSel, to });
-          if (req.isStale(tok)) return;
-
-                  const rd = r && (r.data || r);
-          if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '重命名失败');
-          else {
-            setBranchMsgP('已重命名为 ' + to);
-            setBranchRenaming(false);
-            setBranchRenameVal('');
-            setBranchSel(to);
-          }
-          await detectAt(cwd);
-        } catch (e) {
-          setBranchMsgP(String((e && e.message) || e));
-        } finally {
-          setBusy(false);
-        }
-      }
-
-      async function doDeleteBranch(force) {
-
-      const tok = req.next();
-                if (!branchSel) return;
-        setBusy(true);
-        setBranchMsgP('');
-        try {
-          const r = await getJson('/branch/delete', { ...base(), branch: branchSel, force: force ? '1' : '' });
-          if (req.isStale(tok)) return;
-
-                  const rd = r && (r.data || r);
-          if (r && r.ok === false) {
-            if (rd && rd.needConfirm) {
-              setBranchDelAhead(rd.ahead || 0);
-              setBranchDeleting(2);
-              setBranchMsgP('该分支有 ' + (rd.ahead || 0) + ' 个未合并提交，确认删除将不可逆。');
-            } else {
-              setBranchMsgP(rd && rd.error ? rd.error : '删除失败');
+        async function doRenameBranch(name) {
+          const from = name || (rowAction && rowAction.name);
+          const to = (branchRenameVal || '').trim();
+          if (!from || !to) return;
+          const tok = req.next();
+          setBusy(true);
+          setBranchMsgP('');
+          try {
+            const r = await getJson('/branch/rename', { ...base(), from, to });
+            if (req.isStale(tok)) return;
+            const rd = r && (r.data || r);
+            if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '重命名失败');
+            else {
+              setBranchMsgP('已重命名为 ' + to);
+              setBranchRenameVal('');
+              setRowAction(null);
             }
-          } else {
-            setBranchMsgP('已删除 ' + branchSel);
-            setBranchDeleting(0);
-            setBranchSel(null);
             await detectAt(cwd);
+          } catch (e) {
+            setBranchMsgP(String((e && e.message) || e));
+          } finally {
+            setBusy(false);
           }
-        } catch (e) {
-          setBranchMsgP(String((e && e.message) || e));
-        } finally {
-          setBusy(false);
         }
-      }
+
+        async function doDeleteBranch(name, force) {
+          const target = name || (rowAction && rowAction.name);
+          if (!target) return;
+          const tok = req.next();
+          setBusy(true);
+          setBranchMsgP('');
+          try {
+            const r = await getJson('/branch/delete', { ...base(), branch: target, force: force ? '1' : '' });
+            if (req.isStale(tok)) return;
+            const rd = r && (r.data || r);
+            if (r && r.ok === false) {
+              if (rd && rd.needConfirm) {
+                setBranchDelAhead(rd.ahead || 0);
+                setRowAction({ name: target, kind: 'delete' });
+                setBranchMsgP('该分支有 ' + (rd.ahead || 0) + ' 个未合并提交，确认删除将不可逆。');
+              } else {
+                setBranchMsgP(rd && rd.error ? rd.error : '删除失败');
+              }
+            } else {
+              setBranchMsgP('已删除 ' + target);
+              setRowAction(null);
+              await detectAt(cwd);
+            }
+          } catch (e) {
+            setBranchMsgP(String((e && e.message) || e));
+          } finally {
+            setBusy(false);
+          }
+        }
 
       async function doCleanupMerged() {
 
@@ -1374,7 +1362,7 @@ window.__ModuleLoader__.load({
       const panelType = panelTypes.length === 1 ? panelTypes[0] : (panelTypes.includes(type) ? type : (panelTypes[0] || null));
       const panelPlaceholder = panelTypes.length === 1 ? '分支名，如 login（将加 ' + (TYPE_PREFIX[panelTypes[0]] || '') + ' 前缀）' : panelTypes.length === 0 ? '分支名，如 login（直接建短期分支）' : '分支名，如 login';
       const panelTypeControl = panelTypes.length >= 2
-        ? h('select', { style: INPUT, value: panelType, onChange: (e) => { setType(e.target.value); setBranchConfirm(false); } }, panelTypes.map((t) => h('option', { key: t, value: t }, t)))
+        ? h('select', { style: INPUT, value: panelType, onChange: (e) => { setType(e.target.value); setCreateConfirm(false); } }, panelTypes.map((t) => h('option', { key: t, value: t }, t)))
         : panelTypes.length === 1
           ? h('button', { type: 'button', title: '当前分支模型固定此分支类型', style: { ...INPUT, textAlign: 'left', cursor: 'default' }, onClick: () => {} }, panelTypes[0])
           : h('div', { style: { ...INPUT, display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短期分支（无前缀）');
@@ -1622,9 +1610,25 @@ window.__ModuleLoader__.load({
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, b.startPoint || '—'),
                     h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.mergeTo && b.mergeTo.length ? b.mergeTo.join('、') : '—')),
                     h('span', { style: { color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
-                    b.current
-                      ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, '—')
-                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px', justifySelf: 'end' }, disabled: busy, title: tipText(BTN_TIPS.switch), onClick: () => { setBranchSel(b.name); setBranchConfirm(true); loadSwitchPlan(b.name); } }, '切换')
+                    h('div', { style: { display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'wrap' } },
+                      rowAction && rowAction.name === b.name && rowAction.kind === 'rename'
+                        ? h('div', { style: { display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' } },
+                            h('input', { style: { ...INPUT, minWidth: 140, padding: '2px 6px' }, placeholder: '新分支名', value: branchRenameVal, onChange: (e) => setBranchRenameVal(e.target.value) }),
+                            h('button', { className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '2px 8px' }, disabled: busy || !branchRenameVal.trim(), onClick: () => doRenameBranch(b.name) }, '确认'),
+                            h('button', { style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => { setRowAction(null); setBranchRenameVal(''); } }, '取消')
+                          )
+                        : rowAction && rowAction.name === b.name && rowAction.kind === 'delete'
+                          ? h('div', { style: { display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' } },
+                              h('span', { style: { ...SUB, textAlign: 'right' } }, (branchDelAhead ? '未合并 ' + branchDelAhead + ' 个提交，' : '') + '确认删除？'),
+                              h('button', { style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => { setRowAction(null); setBranchDelAhead(0); setBranchMsgP(''); } }, '取消'),
+                              h('button', { className: 'gbs-primary', style: { ...BTN_DANGER_PRIMARY, padding: '2px 8px' }, disabled: busy, title: tipText(BTN_TIPS.deleteConfirm), onClick: () => doDeleteBranch(b.name, !!branchDelAhead) }, branchDelAhead ? '确认删除（不可恢复）' : '确认删除')
+                            )
+                          : h('div', { style: { display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'wrap' } },
+                              h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy || b.current, title: b.current ? '已在当前分支' : tipText(BTN_TIPS.switch), onClick: () => { setRowAction({ name: b.name, kind: 'switch-confirm' }); loadSwitchPlan(b.name); } }, '切换'),
+                              h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, title: tipText(BTN_TIPS.rename), onClick: () => { setRowAction({ name: b.name, kind: 'rename' }); setBranchRenameVal(b.name); } }, '重命名'),
+                              h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy || b.current, title: b.current ? '不能删除当前分支' : tipText(BTN_TIPS.delete), onClick: () => { setRowAction({ name: b.name, kind: 'delete' }); setBranchDelAhead(0); setBranchMsgP(''); } }, '删除')
+                            )
+                    )
                   )
                 )
               : h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')
@@ -1632,76 +1636,40 @@ window.__ModuleLoader__.load({
           branchUnborn
             ? h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginTop: 6 } }, '当前仓库尚无提交，' + ((branchList[0] && branchList[0].name) || 'main') + ' 尚无实际分支引用。')
             : null,
-          branchSel && branchSel !== (result && result.currentBranch)
-            ? branchConfirm
-              ? h(
-                  'div',
-                  { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
-                  h('div', { style: { fontSize: 13, marginBottom: 4 } }, '切换到分支 ' + branchSel + '？'),
-                  switchPlan && switchPlan.branch === branchSel && switchPlan.blocked
-                    ? h('div', { style: { ...SUB, marginBottom: 8 } },
-                        h(TipLines, { items: [
-                          { 影响: '以下文件的本地改动会被目标分支覆盖：' + (switchPlan.blockers || []).join('、') },
-                          { 下一步: '先提交这些改动再切换，或先暂存、切换后自动恢复。' },
-                        ] }),
-                        h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 } },
-                          (switchPlan.blockers || []).map((f) => h('span', { key: f, style: CODE }, f))
-                        )
-                      )
-                    : h('div', { style: { ...SUB, marginBottom: 8 } }, h(TipText, { text: '风险：当前存在未提交改动时，改动将随切换带到该分支。' })),
-                  h(
-                    'div',
-                    { style: { display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' } },
-                    h('button', { style: BTN, disabled: busy, onClick: () => { setBranchConfirm(false); setSwitchPlan(null); } }, '取消'),
-                    switchPlan && switchPlan.branch === branchSel && switchPlan.blocked
-                      ? h('button', { style: BTN, disabled: busy, onClick: () => doSwitchBranch('commit') }, '先提交再切换')
-                      : null,
-                    switchPlan && switchPlan.branch === branchSel && switchPlan.blocked
-                      ? h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: () => doSwitchBranch('stash') }, '暂存并切换')
-                      : h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: () => doSwitchBranch('') }, '确认切换')
-                  )
-                )
-              : h(
-                  'div',
-                  { style: { marginTop: 8, display: 'flex', justifyContent: 'flex-end', padding: '0 10px' } },
-                  h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, title: tipText(BTN_TIPS.switch), onClick: () => { setBranchConfirm(true); loadSwitchPlan(branchSel); } }, '切换到 ' + branchSel)
-                )
-            : null,
-          branchSel
+          rowAction && rowAction.kind === 'switch-confirm' && rowAction.name !== (result && result.currentBranch)
             ? h(
                 'div',
-                { style: { marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', padding: '0 10px' } },
-                branchRenaming
-                  ? h(
-                      'div',
-                      { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-                      h('input', {
-                        style: { ...INPUT, minWidth: 160 },
-                        placeholder: '新分支名',
-                        value: branchRenameVal,
-                        onChange: (e) => setBranchRenameVal(e.target.value),
-                      }),
-                      h('button', { className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy || !branchRenameVal.trim(), onClick: doRenameBranch }, '确认重命名'),
-                      h('button', { style: BTN, disabled: busy, onClick: () => { setBranchRenaming(false); setBranchRenameVal(''); } }, '取消')
+                { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
+                h('div', { style: { fontSize: 13, marginBottom: 4 } }, '切换到分支 ' + rowAction.name + '？'),
+                switchPlan && switchPlan.branch === rowAction.name && switchPlan.blocked
+                  ? h('div', { style: { ...SUB, marginBottom: 8 } },
+                      h(TipLines, { items: [
+                        { 影响: '以下文件的本地改动会被目标分支覆盖：' + (switchPlan.blockers || []).join('、') },
+                        { 下一步: '先提交这些改动再切换，或先暂存、切换后自动恢复。' },
+                      ] }),
+                      h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 } },
+                        (switchPlan.blockers || []).map((f) => h('span', { key: f, style: CODE }, f))
+                      )
                     )
-                  : h('button', { style: BTN, disabled: busy, title: tipText(BTN_TIPS.rename), onClick: () => { setBranchRenaming(true); setBranchRenameVal(branchSel); } }, '重命名'),
-                branchDeleting
-                  ? h(
-                      'div',
-                      { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-                      h('span', { style: SUB }, '删除分支 ' + branchSel + (branchDeleting === 2 ? '（含 ' + branchDelAhead + ' 个未合并提交，不可恢复）' : '') + '？'),
-                      h('button', { style: BTN, disabled: busy, onClick: () => { setBranchDeleting(0); setBranchMsgP(''); } }, '取消'),
-                      h('button', { className: 'gbs-primary', style: BTN_DANGER_PRIMARY, disabled: busy, title: tipText(BTN_TIPS.deleteConfirm), onClick: () => doDeleteBranch(branchDeleting === 2) }, branchDeleting === 2 ? '确认删除（不可恢复）' : '确认删除')
-                    )
-                  : h('button', { style: BTN, disabled: busy || branchSel === (result && result.currentBranch), title: branchSel === (result && result.currentBranch) ? '不能删除当前分支' : tipText(BTN_TIPS.delete), onClick: () => setBranchDeleting(1) }, '删除')
+                  : h('div', { style: { ...SUB, marginBottom: 8 } }, h(TipText, { text: '风险：当前存在未提交改动时，改动将随切换带到该分支。' })),
+                h(
+                  'div',
+                  { style: { display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' } },
+                  h('button', { style: BTN, disabled: busy, onClick: () => { setRowAction(null); setSwitchPlan(null); } }, '取消'),
+                  switchPlan && switchPlan.branch === rowAction.name && switchPlan.blocked
+                    ? h('button', { style: BTN, disabled: busy, onClick: () => doSwitchBranch(rowAction.name, 'commit') }, '先提交再切换')
+                    : null,
+                  switchPlan && switchPlan.branch === rowAction.name && switchPlan.blocked
+                    ? h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: () => doSwitchBranch(rowAction.name, 'stash') }, '暂存并切换')
+                    : h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: () => doSwitchBranch(rowAction.name, '') }, '确认切换')
+                )
               )
             : null,
-          branchSel ? h('div', { style: { ...SUB, marginTop: 4, padding: '0 10px', textAlign: 'right' } },
-            h('div', { style: { fontWeight: 600 } }, '操作说明'),
+          h('div', { style: { marginTop: 8, padding: '0 10px' } },
             h(TipGroup, { label: '切换', tip: BTN_TIPS.switch, first: true }),
             h(TipGroup, { label: '重命名', tip: BTN_TIPS.rename }),
             h(TipGroup, { label: '删除', tip: BTN_TIPS.delete })
-          ) : null,
+          ),
           mergeInfo
             ? h(
                 'div',
@@ -2019,10 +1987,10 @@ window.__ModuleLoader__.load({
                   'div',
                   { style: { display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' } },
                   fieldCol('分支类型', panelTypeControl, { flex: '0 0 auto' }),
-                  fieldCol('分支名', h('input', { style: { ...INPUT, minWidth: 200 }, placeholder: panelPlaceholder, value: name, onChange: (e) => { setName(e.target.value); setBranchConfirm(false); } }), { flex: '1 1 auto', minWidth: 0 }),
-                  fieldCol('操作', h('button', { style: BTN, disabled: busy || !name, title: tipText(BTN_TIPS.start), onClick: () => setBranchConfirm(true) }, busy ? '处理中…' : '开始'), { flex: '0 0 auto' })
+                  fieldCol('分支名', h('input', { style: { ...INPUT, minWidth: 200 }, placeholder: panelPlaceholder, value: name, onChange: (e) => { setName(e.target.value); setCreateConfirm(false); } }), { flex: '1 1 auto', minWidth: 0 }),
+                  fieldCol('操作', h('button', { style: BTN, disabled: busy || !name, title: tipText(BTN_TIPS.start), onClick: () => setCreateConfirm(true) }, busy ? '处理中…' : '开始'), { flex: '0 0 auto' })
                 ),
-                branchConfirm
+                createConfirm
                   ? h(
                       'div',
                       { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
@@ -2034,10 +2002,10 @@ window.__ModuleLoader__.load({
                         ] })
                       ),
                       h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
-                        h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setBranchConfirm(false) }, '取消'),
+                        h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setCreateConfirm(false) }, '取消'),
                         h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => guarded(async () => {
                           const out = await getJson('/branch/create', { ...base(), model: appliedModel, type: panelType, name: name.trim() });
-                          if (out && out.ok !== false) { setBranchConfirm(false); bumpModelRefresh(); }
+                          if (out && out.ok !== false) { setCreateConfirm(false); bumpModelRefresh(); }
                           return out;
                         }) }, '确认创建'))
                     )
@@ -2283,6 +2251,7 @@ window.__ModuleLoader__.load({
       const [popBranchMsg, setPopBranchMsg] = React.useState('');
       // popover 切换也走同一套预检与三条出路。
       const [popSwitchPlan, setPopSwitchPlan] = React.useState(null);
+      const [popSwitchConfirm, setPopSwitchConfirm] = React.useState(false);
       const [popRenaming, setPopRenaming] = React.useState(false);
       const [popRenameVal, setPopRenameVal] = React.useState('');
       const [popDeleting, setPopDeleting] = React.useState(0);
@@ -2299,7 +2268,7 @@ window.__ModuleLoader__.load({
         'selectedModel', 'busy', 'confirming', 'msg',
         'popClearConfirm', 'branchType', 'branchName', 'branchBusy', 'branchMsg', 'branchConfirm',
         'popBranchOpen', 'popBranchSel', 'popRepoConfirm', 'popBranchBusy', 'popBranchMsg',
-        'popSwitchPlan', 'popRenaming', 'popRenameVal', 'popDeleting', 'popDelAhead',
+        'popSwitchPlan', 'popSwitchConfirm', 'popRenaming', 'popRenameVal', 'popDeleting', 'popDelAhead',
         'popGuard', 'popGuardBusy', 'popMigrateOpen', 'popMigrateName', 'popMigrateMsg',
       ];
       const NON_TRANSIENT_STATES = ['info', 'status', 'popBranches', 'popUnborn'];
@@ -2320,6 +2289,7 @@ window.__ModuleLoader__.load({
         setPopBranchBusy(false);
         setPopBranchMsg('');
         setPopSwitchPlan(null);
+        setPopSwitchConfirm(false);
         setPopRenaming(false);
         setPopRenameVal('');
         setPopDeleting(0);
@@ -2633,6 +2603,7 @@ window.__ModuleLoader__.load({
           setPopBranchMsg('已切换到 ' + popBranchSel + tail + (rd && rd.warning ? '；提示：' + rd.warning : ''));
           await refreshPop();
           setPopBranchSel(null);
+          setPopSwitchConfirm(false);
           setPopSwitchPlan(null);
         } catch (e) {
           setPopBranchMsg(String((e && e.message) || e));
@@ -2678,12 +2649,14 @@ window.__ModuleLoader__.load({
           if (r && r.ok === false) {
             if (rd && rd.needConfirm) {
               setPopDelAhead(rd.ahead || 0);
-              setPopDeleting(2);
+              setPopDeleting(1);
               setPopBranchMsg('该分支有 ' + (rd.ahead || 0) + ' 个未合并提交，确认删除将不可逆。');
             } else setPopBranchMsg(rd && rd.error ? rd.error : '删除失败');
           } else {
             setPopBranchMsg('已删除 ' + popBranchSel);
             setPopDeleting(0);
+            setPopDelAhead(0);
+            setPopSwitchConfirm(false);
             setPopBranchSel(null);
             await refreshPop();
           }
@@ -2812,51 +2785,41 @@ window.__ModuleLoader__.load({
         ))),
         popUnborn ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', margin: '2px 0 0' } }, '（当前仓库尚无提交，尚无实际分支引用）') : null,
         popBranchSel && popBranchSel !== ((info && info.currentBranch) || '')
-          ? h(
-              'div',
-              { style: { display: 'flex', gap: 6, justifyContent: 'flex-end', margin: '4px 0', flexWrap: 'wrap' } },
-              popSwitchPlan && popSwitchPlan.branch === popBranchSel && popSwitchPlan.blocked
-                ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', width: '100%' } },
-                    '以下文件的本地改动会被覆盖：' + (popSwitchPlan.blockers || []).join('、')
+          ? popSwitchConfirm
+            ? h('div', { style: { display: 'flex', gap: 6, justifyContent: 'flex-end', margin: '4px 0', flexWrap: 'wrap' } },
+                popSwitchPlan && popSwitchPlan.branch === popBranchSel && popSwitchPlan.blocked
+                  ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', width: '100%' } }, '以下文件的本地改动会被覆盖：' + (popSwitchPlan.blockers || []).join('、'))
+                  : null,
+                h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopSwitchConfirm(false); setPopSwitchPlan(null); } }, '取消'),
+                popSwitchPlan && popSwitchPlan.branch === popBranchSel && popSwitchPlan.blocked
+                  ? h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => doPopSwitch('commit') }, '先提交再切换')
+                  : null,
+                popSwitchPlan && popSwitchPlan.branch === popBranchSel && popSwitchPlan.blocked
+                  ? h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: popBranchBusy, onClick: () => doPopSwitch('stash') }, '暂存并切换')
+                  : h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: popBranchBusy, onClick: () => doPopSwitch('') }, '确认切换到 ' + popBranchSel)
+              )
+            : popRenaming
+              ? h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', margin: '2px 0' } },
+                  h('input', {
+                    style: { ...INPUT, minWidth: 130, padding: '2px 6px' },
+                    placeholder: '新分支名',
+                    value: popRenameVal,
+                    onChange: (e) => setPopRenameVal(e.target.value),
+                  }),
+                  h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy || !popRenameVal.trim(), onClick: doPopRename }, '确认'),
+                  h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopRenaming(false); setPopRenameVal(''); } }, '取消')
+                )
+              : popDeleting
+                ? h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', margin: '2px 0' } },
+                    h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '删除' + (popDelAhead ? '（未合并 ' + popDelAhead + ' 个提交，不可逆）' : '') + '？'),
+                    h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopDeleting(0); setPopDelAhead(0); setPopBranchMsg(''); } }, '取消'),
+                    h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_DANGER_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy, title: tipText(BTN_TIPS.deleteConfirm), onClick: () => doPopDelete(!!popDelAhead) }, '确认删除')
                   )
-                : null,
-              h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopBranchSel(null); setPopSwitchPlan(null); } }, '取消'),
-              popSwitchPlan && popSwitchPlan.branch === popBranchSel && popSwitchPlan.blocked
-                ? h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => doPopSwitch('commit') }, '先提交再切换')
-                : null,
-              popSwitchPlan && popSwitchPlan.branch === popBranchSel && popSwitchPlan.blocked
-                ? h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: popBranchBusy, onClick: () => doPopSwitch('stash') }, '暂存并切换')
-                : h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: popBranchBusy, onClick: () => doPopSwitch('') }, '确认切换到 ' + popBranchSel)
-            )
-          : null,
-        popBranchSel
-          ? h(
-              'div',
-              { style: { display: 'flex', gap: 6, justifyContent: 'flex-end', margin: '2px 0', flexWrap: 'wrap', alignItems: 'center' } },
-              popRenaming
-                ? h(
-                    'div',
-                    { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-                    h('input', {
-                      style: { ...INPUT, minWidth: 130, padding: '2px 6px' },
-                      placeholder: '新分支名',
-                      value: popRenameVal,
-                      onChange: (e) => setPopRenameVal(e.target.value),
-                    }),
-                    h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy || !popRenameVal.trim(), onClick: doPopRename }, '确认'),
-                    h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopRenaming(false); setPopRenameVal(''); } }, '取消')
+                : h('div', { style: { display: 'flex', gap: 6, justifyContent: 'flex-end', margin: '2px 0', flexWrap: 'wrap' } },
+                    h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, title: tipText(BTN_TIPS.switch), onClick: () => { setPopSwitchConfirm(true); loadPopSwitchPlan(popBranchSel); } }, '切换'),
+                    h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, title: tipText(BTN_TIPS.rename), onClick: () => { setPopRenaming(true); setPopRenameVal(popBranchSel); } }, '重命名'),
+                    h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy || popBranchSel === ((info && info.currentBranch) || ''), title: tipText(BTN_TIPS.delete), onClick: () => { setPopDeleting(1); setPopDelAhead(0); setPopBranchMsg(''); } }, '删除')
                   )
-                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, title: tipText(BTN_TIPS.rename), onClick: () => { setPopRenaming(true); setPopRenameVal(popBranchSel); } }, '重命名'),
-              popDeleting
-                ? h(
-                    'div',
-                    { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-                    h('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, '删除' + (popDeleting === 2 ? '（未合并 ' + popDelAhead + '，不可逆）' : '') + '？'),
-                    h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopDeleting(0); setPopBranchMsg(''); } }, '取消'),
-                    h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_DANGER_PRIMARY, padding: '2px 8px' }, disabled: popBranchBusy, title: tipText(BTN_TIPS.deleteConfirm), onClick: () => doPopDelete(popDeleting === 2) }, popDeleting === 2 ? '确认删除' : '删除')
-                  )
-                : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy || popBranchSel === ((info && info.currentBranch) || ''), title: popBranchSel === ((info && info.currentBranch) || '') ? '不能删除当前分支' : tipText(BTN_TIPS.delete), onClick: () => setPopDeleting(1) }, '删除')
-            )
           : null,
         popBranchMsg ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', textAlign: 'right' } }, popBranchMsg) : null,
         appliedModel && appliedModel !== 'trunk-based'
