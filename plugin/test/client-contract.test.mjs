@@ -36,7 +36,7 @@ test('branch card shares one six-column grid so action buttons right-align', () 
 test('Round 5: merge opens a confirmation and reports 仓库中的提交情况', () => {
   assert.match(src, /'仓库中的提交情况：未提交 ' \+ \(mergeInfo\.uncommittedCount \|\| 0\)/);
   assert.match(src, /disabled: busy \|\| !!mergeInfo\.blockedByUncommitted/);
-  assert.match(src, /onClick: \(\) => setMergeConfirm\(true\)/);
+  assert.match(src, /onClick: \(\) => \{ setMergeConfirm\(true\); loadMergeSwitchPlan\(mergeInfo\.target\); \}/);
   assert.match(src, /'确认合并到 ' \+ mergeInfo\.target/);
   assert.match(src, /setMergeConfirm\(false\)/);
   assert.match(src, /'合并到 ' \+ mergeInfo\.target/);
@@ -135,7 +135,7 @@ test('Round 5: 说明文案分类词统一 600 字重（TipText）', () => {
   assert.match(src, /function TipText\(props\)/);
   assert.match(src, /TIP_LABELS\.indexOf\(text\.slice\(0, i\)\) < 0\) return text/);
   assert.match(src, /h\('span', \{ style: \{ fontWeight: 600 \} \}, text\.slice\(0, i \+ 1\)\)/);
-  assert.equal((src.match(/h\(TipText, \{ text: /g) || []).length, 4);
+  assert.equal((src.match(/h\(TipText, \{ text: /g) || []).length, 5);
   assert.doesNotMatch(src, /h\('div', null, '(功能|影响|边界|风险)：/);
   assert.match(src, /h\('div', null, h\(TipText, \{ text: '影响：未检测到系统 Git，插件无法管理分支。' \}\)\)/);
   assert.match(src, /\{ 风险: '切换分支时，改动可能随工作区带到 ' \+ mergeInfo\.target \+ '。' \}/);
@@ -162,7 +162,7 @@ test('Round 5: 运行结果 与说明文案同一字排（ResultLines）', () =>
   assert.match(src, /columnGap: 6, alignItems: 'baseline'/);
   assert.match(src, /h\('span', \{ key: 'k' \+ n, style: \{ fontWeight: 600 \} \}, line\.slice\(0, i \+ 1\)\)/);
   assert.match(src, /style: \{ whiteSpace: 'pre-line', minWidth: 0 \}/);
-  assert.match(src, /h\(ResultLines, \{ text: fmt\(result\) \|\| '尚无操作结果。' \}\)/);
+  assert.match(src, /h\(ResultLines, \{ text: fmt\(result\) \|\| \(repoMissing \? '尚无操作结果。创建 Git 仓库后可在此查看结果。' : '尚无操作结果。'\) \}\)/);
   assert.match(src, /fontSize: 12,\s+lineHeight: 1\.7,\s+whiteSpace: 'pre-wrap',/);
   assert.match(src, /'var\(--dsw-alias-state-error-primary\)' : 'var\(--dsw-alias-label-secondary\)'/);
   assert.match(src, /line\.trimStart\(\)\.startsWith\('•'\)/);
@@ -217,4 +217,55 @@ test('Round 6.2: 说明块按分类合并，同一分类标签只出现一次（
   assert.match(src, /\{ 边界: '点击后不会立即生效。\\n仅在本地管理分支，不联网、不推送。' \}/);
   assert.match(src, /\{ 影响: '自 ' \+ branchPlan\(appliedModel, panelType, name\)\.start \+ ' 分支分出。' \}/);
   assert.match(src, /BTN_TIPS\.init,/);
+});
+
+test('Round 8: 未建仓库时完整面板照常渲染，各卡为空状态', () => {
+  // 不再有「还不是 Git 仓库」的整页提前 return
+  assert.doesNotMatch(src, /if \(result && !repoDetected\) \{\s*return h\(/);
+  // 统一的派生状态量
+  assert.match(src, /const repoMissing = !!\(result && !repoDetected\)/);
+  // 各卡空状态文案
+  assert.match(src, /当前目录还不是 Git 仓库，需先创建后才能应用分支模型。/);
+  assert.match(src, /当前状态：还不是 Git 仓库/);
+  assert.match(src, /需先创建 Git 仓库，才能应用分支模型。/);
+  assert.match(src, /还没有 Git 仓库，暂无分支可展示。/);
+  assert.match(src, /需先创建 Git 仓库并应用分支模型，再手动新建分支。/);
+  assert.match(src, /尚无操作结果。创建 Git 仓库后可在此查看结果。/);
+  // 模型卡「确认应用」仍按仓库状态禁用，并给出原因
+  assert.match(src, /disabled: busy \|\| !repoDetected,/);
+  assert.match(src, /title: repoMissing \? '需先创建 Git 仓库' : tipText\(BTN_TIPS\.apply\)/);
+  // 初始化统一走「创建 git 仓库」+ 二次确认块，确认块里带当前路径
+  assert.match(src, /onClick: \(\) => setRepoConfirm\(true\)\s*\}, '创建 git 仓库'\)/);
+  assert.match(src, /h\(LeadLabel, \{ text: '当前路径：' \+ \(cwd \|\| '（未选择）'\) \}\)/);
+});
+
+test('Round 9: 切换/合并前预检，并给出先提交、暂存、取消三条出路', () => {
+  // 客户端：切换与合并都先问 switch-plan，不再直接裸切
+  assert.match(src, /getJson\('\/branch\/switch-plan', \{ \.\.\.base\(\), branch: name \}\)/);
+  assert.match(src, /getJson\('\/branch\/switch-plan', \{ cwd, branch: name \}\)/);
+  assert.match(src, /branch: branchSel, mode: mode \|\| ''/);
+  assert.match(src, /branch: mergeInfo\.branch, into: mergeInfo\.target, mode: mode \|\| ''/);
+  // 三条出路
+  assert.match(src, /'先提交再切换'/);
+  assert.match(src, /'暂存并切换'/);
+  assert.match(src, /'先提交再合并'/);
+  assert.match(src, /'暂存并合并'/);
+  // 预检结果里列出会被覆盖的文件
+  assert.match(src, /'以下文件的本地改动会被目标分支覆盖：'/);
+  assert.match(src, /'以下文件的本地改动会被 ' \+ mergeInfo\.target \+ ' 覆盖：'/);
+  // 未提交项被拦住时给的是可读引导，不是内部错误代号
+  assert.match(src, /存在未提交项，合并已被阻止；可在下方未提交表格里「纳入暂不提交」，或先提交再合并。/);
+});
+
+test('Round 9: 服务层提供切换预检与可读错误翻译', async () => {
+  const svc = await import('../src/service.js');
+  assert.equal(typeof svc.createService, 'function');
+  const source = readFileSync(new URL('../src/service.js', import.meta.url), 'utf8');
+  assert.match(source, /async function switchBlockers\(cwd, target\)/);
+  assert.match(source, /async function switchPlan\(cwd, name\)/);
+  assert.match(source, /function humanizeGitError\(raw\)/);
+  assert.match(source, /code: 'would-overwrite'/);
+  assert.match(source, /'stash', 'push', '-u'/);
+  assert.match(source, /reset', '--hard', 'HEAD'/);
+  assert.match(source, /\n  switchPlan,\n/);
 });

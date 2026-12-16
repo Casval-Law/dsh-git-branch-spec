@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -239,5 +239,62 @@ test('中文任务也能提炼分支名，且 hotfix/release 不被 feature 抢�
     const vague = await svc.taskBranchPlan(dir, { intent: '改一下这里' });
     assert.equal(vague.data.suggestion.confidence, 'low');
     assert.equal(vague.data.recommendation.action, 'ask');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('切换前预检列出会被覆盖的文件，并给出先提交/暂存两条出路', async () => {
+  const dir = makeRepo();
+  try {
+    const g = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' });
+    // 目标分支：README.md 内容与 main 不同
+    g('checkout', '-q', '-b', 'other');
+    writeFileSync(join(dir, 'README.md'), 'other\n');
+    g('add', '-A');
+    g('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'other');
+    g('checkout', '-q', 'main');
+    const svc = makeService();
+    // 本地只动没被目标分支改过的文件：不冲突
+    const p0 = await svc.switchPlan(dir, 'other');
+    assert.equal(p0.data.blocked, false);
+    assert.deepEqual(p0.data.blockers, []);
+    // 本地改了 README.md：会被覆盖
+    writeFileSync(join(dir, 'README.md'), 'local\n');
+    const p1 = await svc.switchPlan(dir, 'other');
+    assert.equal(p1.data.blocked, true);
+    assert.deepEqual(p1.data.blockers, ['README.md']);
+    // 默认切换返回结构化错误而不是 git 原文
+    const bad = await svc.switchBranch(dir, 'other');
+    assert.equal(bad.ok, false);
+    assert.equal(bad.code, 'would-overwrite');
+    assert.match(bad.error, /切换会覆盖本地改动/);
+    assert.doesNotMatch(bad.error, /overwritten by checkout/);
+    // 暂存并切换：切过去；恢复冲突时退回干净状态并原样保留 stash
+    const ok = await svc.switchBranch(dir, 'other', { mode: 'stash' });
+    assert.equal(ok.ok, true);
+    assert.equal(execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir }).toString().trim(), 'other');
+    assert.equal(ok.data.stashRestored, false);
+    assert.match(ok.data.warning, /stash/);
+    assert.equal(readFileSync(join(dir, 'README.md'), 'utf8').replace(/\r\n/g, '\n'), 'other\n');
+    assert.match(execFileSync('git', ['stash', 'list'], { cwd: dir }).toString(), /dsh-git-branch-spec/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('切换前选先提交，则改动落地后顺利切换', async () => {
+  const dir = makeRepo();
+  try {
+    const g = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' });
+    g('checkout', '-q', '-b', 'other');
+    writeFileSync(join(dir, 'README.md'), 'other\n');
+    g('add', '-A');
+    g('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'other');
+    g('checkout', '-q', 'main');
+    writeFileSync(join(dir, 'README.md'), 'local\n');
+    const svc = makeService();
+    const ok = await svc.switchBranch(dir, 'other', { mode: 'commit' });
+    assert.equal(ok.ok, true);
+    assert.equal(execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir }).toString().trim(), 'other');
+    // 提交落在 main 上，工作区干净
+    assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: dir }).toString().trim(), '');
+    assert.match(execFileSync('git', ['log', '-1', 'main', '--pretty=%s'], { cwd: dir }).toString(), /切换前提交/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

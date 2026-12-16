@@ -762,6 +762,8 @@ window.__ModuleLoader__.load({
       const [branchSel, setBranchSel] = React.useState(null);
       const [branchShowAll, setBranchShowAll] = React.useState(false);
       const [branchMsgP, setBranchMsgP] = React.useState('');
+      // 切换前预检结果：blocked 时列出会被覆盖的文件，并给出先提交/暂存/取消三条出路。
+      const [switchPlan, setSwitchPlan] = React.useState(null);
       const [branchRenaming, setBranchRenaming] = React.useState(false);
       const [branchRenameVal, setBranchRenameVal] = React.useState('');
       const [branchDeleting, setBranchDeleting] = React.useState(0); // 0 none, 1 confirm, 2 unmerged confirm
@@ -776,9 +778,12 @@ window.__ModuleLoader__.load({
         setBranchDelAhead(0);
         setCleanupConfirm(false);
         setMergeConfirm(false);
+        setSwitchPlan(null);
       }, [branchSel]);
       const [mergeInfo, setMergeInfo] = React.useState(null);
       const [mergeConfirm, setMergeConfirm] = React.useState(false);
+      // 合并要切到目标分支，同样先预检会不会覆盖本地改动。
+      const [mergeSwitchPlan, setMergeSwitchPlan] = React.useState(null);
       const [repoConfirm, setRepoConfirm] = React.useState(false);
 
       async function guarded(fn) {
@@ -930,15 +935,36 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function doSwitchBranch() {
+      // 点「切换」时先问服务层：能不能切、会覆盖哪些文件。结果驱动确认块里的选项。
+      async function loadSwitchPlan(name) {
+        setSwitchPlan(null);
+        if (!name || !cwd) return;
+        try {
+          const r = await getJson('/branch/switch-plan', { ...base(), branch: name });
+          const rd = r && (r.data || r);
+          if (r && r.ok !== false) setSwitchPlan(rd && rd.branch ? rd : null);
+        } catch (e) {
+          setSwitchPlan(null);
+        }
+      }
+
+      async function doSwitchBranch(mode) {
         if (!branchSel) return;
         setBusy(true);
         setBranchMsgP('');
         try {
-          const r = await getJson('/branch/switch', { ...base(), branch: branchSel });
+          const r = await getJson('/branch/switch', { ...base(), branch: branchSel, mode: mode || '' });
           const rd = r && (r.data || r);
-          if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '切换失败');
-          else setBranchMsgP('已切换到 ' + branchSel + (rd && rd.carriedChanges ? '（未提交改动已随迁移）' : ''));
+          if (r && r.ok === false) {
+            if (rd && rd.code === 'would-overwrite') {
+              setBranchMsgP('切换会覆盖本地改动：' + ((rd.blockers || []).join('、') || '见确认块') + '；可改选先提交或先暂存。');
+              setSwitchPlan({ branch: branchSel, blocked: true, blockers: rd.blockers || [], dirty: true });
+            } else setBranchMsgP((rd && rd.error) || '切换失败');
+            return;
+          }
+          const tail = rd && rd.stashRestored ? '（改动已随暂存一并恢复）' : rd && rd.carriedChanges ? '（未提交改动已随迁移）' : '';
+          const warn = rd && rd.warning ? '提示：' + rd.warning : '';
+          setBranchMsgP('已切换到 ' + branchSel + tail + (warn ? '；' + warn : ''));
           setBranchConfirm(false);
           setBranchSel(null);
           await detectAt(cwd);
@@ -949,16 +975,38 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function doMerge() {
+      // 合并前同样预检：切到目标分支会不会覆盖本地改动。
+      async function loadMergeSwitchPlan(target) {
+        setMergeSwitchPlan(null);
+        if (!target || !cwd) return;
+        try {
+          const r = await getJson('/branch/switch-plan', { ...base(), branch: target });
+          const rd = r && (r.data || r);
+          if (r && r.ok !== false) setMergeSwitchPlan(rd && rd.branch ? rd : null);
+        } catch (e) {
+          setMergeSwitchPlan(null);
+        }
+      }
+
+      async function doMerge(mode) {
         if (!mergeInfo) return;
         setMergeConfirm(false);
         setBusy(true);
         setBranchMsgP('');
         try {
-          const r = await getJson('/merge/run', { ...base(), branch: mergeInfo.branch, into: mergeInfo.target });
+          const r = await getJson('/merge/run', { ...base(), branch: mergeInfo.branch, into: mergeInfo.target, mode: mode || '' });
           const rd = r && (r.data || r);
-          if (r && r.ok === false) setBranchMsgP(rd && rd.error ? rd.error : '合并失败');
-          else setBranchMsgP('已合并 ' + (rd && rd.merged) + ' 到 ' + (rd && rd.into) + '，当前在 ' + ((rd && rd.current) || (rd && rd.into)) + '；' + (rd && rd.merged) + ' 仍保留（已合并，可安全删除）');
+          if (r && r.ok === false) {
+            if (rd && rd.code === 'would-overwrite') {
+              setBranchMsgP('切换到 ' + mergeInfo.target + ' 会覆盖本地改动：' + ((rd.blockers || []).join('、') || '') + '；可改选先提交或先暂存再合并。');
+              setMergeSwitchPlan({ branch: mergeInfo.target, blocked: true, blockers: rd.blockers || [], dirty: true });
+              setMergeConfirm(true);
+            } else if (rd && rd.code === 'uncommitted') setBranchMsgP('存在未提交项，合并已被阻止；可在下方未提交表格里「纳入暂不提交」，或先提交再合并。');
+            else setBranchMsgP((rd && rd.error) || '合并失败');
+            return;
+          }
+          const warn = rd && rd.warning ? '提示：' + rd.warning : '';
+          setBranchMsgP('已合并 ' + (rd && rd.merged) + ' 到 ' + (rd && rd.into) + '，当前在 ' + ((rd && rd.current) || (rd && rd.into)) + '；' + (rd && rd.merged) + ' 仍保留（已合并，可安全删除）' + (warn ? '；' + warn : ''));
           await detectAt(cwd);
         } catch (e) {
           setBranchMsgP(String((e && e.message) || e));
@@ -1054,6 +1102,8 @@ window.__ModuleLoader__.load({
       const rawVisible = !!(result && typeof (result.data || result) === 'object' && fmt(result) !== JSON.stringify(result.data || result, null, 2));
       const showNextStep = !!(result && result.ok !== false && result.data && 'createdBranches' in result.data && 'model' in result.data);
       const firstScreen = !appliedModel;
+      // 未建仓库：完整面板照常渲染，各卡以空状态呈现并禁用依赖仓库的操作。
+      const repoMissing = !!(result && !repoDetected);
       const cleanupCandidates = branchList.filter((b) => b.role === 'topic' && b.merged && !b.current).map((b) => b.name);
       const topicUnmerged = branchList.filter((b) => b.role === 'topic' && b.unmerged && b.ahead > 0).length;
       const healthSummary = branchList.length
@@ -1106,36 +1156,6 @@ window.__ModuleLoader__.load({
         );
       }
 
-      if (result && !repoDetected) {
-        return h(
-          'div',
-          { className: 'gbs-root', style: { maxWidth: 860, width: '100%', margin: '0 auto', padding: '16px 24px 48px', fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
-          h(
-            'div',
-            { style: { ...CARD, padding: '22px 20px' } },
-            h('div', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
-            h('p', { style: { ...SUB, fontSize: 14, marginTop: 8 } },
-              h('div', null, '当前目录还不是 Git 仓库。'),
-              h('div', null, h(LeadLabel, { text: '下一步：请先创建一个 Git 仓库，再返回选择分支模型。' }))
-            ),
-            h(
-              'div',
-              { style: ROW },
-              h('input', { style: { ...INPUT, flex: 1, minWidth: 220 }, placeholder: '仓库路径', value: cwd, onChange: (e) => setCwd(e.target.value) }),
-              h('button', { style: BTN, disabled: busy, onClick: chooseDirectory }, '选择目录'),
-              h('button', { style: BTN, disabled: busy || !cwd, onClick: () => guarded(() => detectAt(cwd)) }, '检测')
-            ),
-            h(
-              'div',
-              { style: { display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' } },
-              h('button', { style: BTN, disabled: busy, title: tipText(BTN_TIPS.init), onClick: () => doInitRepo(false) }, '仅初始化'),
-              h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, onClick: () => doInitRepo(true) }, '初始化并提交')
-            ),
-            branchMsgP ? h('div', { style: { marginTop: 8, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, h(LeadLabel, { text: branchMsgP })) : null
-          )
-        );
-      }
-
       return h(
         'div',
         { className: 'gbs-root', style: { maxWidth: 860, width: '100%', margin: '0 auto', padding: '16px 24px 48px', display: 'flex', flexDirection: 'column', gap: 20, fontFamily: 'inherit', color: 'var(--dsw-alias-label-primary)', lineHeight: 1.5, boxSizing: 'border-box' } },
@@ -1156,7 +1176,10 @@ window.__ModuleLoader__.load({
                 h('span', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
                 h(Badge, null, 'v' + version)
               ),
-              h('p', { style: { ...SUB, fontSize: 13, marginTop: 8 } }, '给仓库选一套分支规则——不用装别的东西，改完马上能用。')
+              h('p', { style: { ...SUB, fontSize: 13, marginTop: 8 } }, '给仓库选一套分支规则——不用装别的东西，改完马上能用。'),
+              repoMissing
+                ? h('div', { style: { ...SUB, fontSize: 13, marginTop: 6 } }, h(TipLines, { items: [{ 影响: '当前目录还不是 Git 仓库，需先创建后才能应用分支模型。' }] }))
+                : null
             ),
             h(
               'div',
@@ -1246,12 +1269,16 @@ window.__ModuleLoader__.load({
             { style: { ...SUB, marginTop: 4, wordBreak: 'break-all' } },
             h(LeadLabel, { text: '当前路径：' + (cwd || '（未选择）') + (workspaceCwd ? (followingWorkspace ? ' · 已跟随当前工作区' : ' · 手动指定（当前工作区）') : '') })
           ),
+          repoMissing
+            ? h('div', { style: { ...SUB, marginTop: 4 } }, h(LeadLabel, { text: '当前状态：还不是 Git 仓库' }))
+            : null,
           repoDetected ? h(TipBlock, { tip: BTN_TIPS.audit, style: { marginTop: 4 } }) : null,
           repoConfirm
             ? h(
                 'div',
                 { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
                 h('div', { style: { fontSize: 13, marginBottom: 4 } }, '将在当前路径执行 git init（默认分支为 main）。'),
+                h('div', { style: { ...SUB, marginBottom: 4 } }, h(LeadLabel, { text: '当前路径：' + (cwd || '（未选择）') })),
                 h('div', { style: { ...SUB, marginBottom: 8 } },
                   h(TipLines, { items: [
                     { 影响: '若目录中已有文件，可选择是否一并暂存全部文件并完成首次提交。' },
@@ -1276,8 +1303,15 @@ window.__ModuleLoader__.load({
           'div',
           { style: { ...CARD, ...(firstScreen ? { order: 30 } : {}) } },
           h('div', { style: H_TITLE }, '分支'),
-          healthSummary ? h('div', { style: { ...SUB, marginTop: 4, marginBottom: 6 } }, h(LeadLabel, { text: healthSummary })) : null,
-          cleanupCandidates.length && !cleanupConfirm
+          repoMissing
+            ? h('div', { style: { ...SUB, marginTop: 4 } },
+                h(TipLines, { items: [
+                  { 影响: '还没有 Git 仓库，暂无分支可展示。' },
+                  { 下一步: '在上方「选择仓库」里点「创建 git 仓库」。' },
+                ] })
+              )
+            : healthSummary ? h('div', { style: { ...SUB, marginTop: 4, marginBottom: 6 } }, h(LeadLabel, { text: healthSummary })) : null,
+          !repoMissing && cleanupCandidates.length && !cleanupConfirm
             ? h(
                 'div',
                 { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '0 10px', marginBottom: 4 } },
@@ -1299,10 +1333,12 @@ window.__ModuleLoader__.load({
                 )
               )
             : null,
-          firstScreen && !branchShowAll
+          !repoMissing && firstScreen && !branchShowAll
             ? h('button', { type: 'button', style: BTN, onClick: () => setBranchShowAll(true) }, '展开查看当前分支（可选）')
             : null,
-          h(
+          repoMissing
+            ? null
+            : h(
             'div',
             { style: { display: firstScreen && !branchShowAll ? 'none' : undefined, borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)' } },
             h(
@@ -1327,7 +1363,7 @@ window.__ModuleLoader__.load({
                     h('span', { style: { color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
                     b.current
                       ? h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 } }, '—')
-                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px', justifySelf: 'end' }, disabled: busy, title: tipText(BTN_TIPS.switch), onClick: () => { setBranchSel(b.name); setBranchConfirm(true); } }, '切换')
+                      : h('button', { type: 'button', style: { ...BTN, padding: '2px 8px', justifySelf: 'end' }, disabled: busy, title: tipText(BTN_TIPS.switch), onClick: () => { setBranchSel(b.name); setBranchConfirm(true); loadSwitchPlan(b.name); } }, '切换')
                   )
                 )
               : h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')
@@ -1341,18 +1377,33 @@ window.__ModuleLoader__.load({
                   'div',
                   { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
                   h('div', { style: { fontSize: 13, marginBottom: 4 } }, '切换到分支 ' + branchSel + '？'),
-                  h('div', { style: { ...SUB, marginBottom: 8 } }, h(TipText, { text: '风险：当前存在未提交改动时，改动将随切换带到该分支。' })),
+                  switchPlan && switchPlan.branch === branchSel && switchPlan.blocked
+                    ? h('div', { style: { ...SUB, marginBottom: 8 } },
+                        h(TipLines, { items: [
+                          { 影响: '以下文件的本地改动会被目标分支覆盖：' + (switchPlan.blockers || []).join('、') },
+                          { 下一步: '先提交这些改动再切换，或先暂存、切换后自动恢复。' },
+                        ] }),
+                        h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 } },
+                          (switchPlan.blockers || []).map((f) => h('span', { key: f, style: CODE }, f))
+                        )
+                      )
+                    : h('div', { style: { ...SUB, marginBottom: 8 } }, h(TipText, { text: '风险：当前存在未提交改动时，改动将随切换带到该分支。' })),
                   h(
                     'div',
-                    { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
-                    h('button', { style: BTN, disabled: busy, onClick: () => setBranchConfirm(false) }, '取消'),
-                    h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: doSwitchBranch }, '确认切换')
+                    { style: { display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' } },
+                    h('button', { style: BTN, disabled: busy, onClick: () => { setBranchConfirm(false); setSwitchPlan(null); } }, '取消'),
+                    switchPlan && switchPlan.branch === branchSel && switchPlan.blocked
+                      ? h('button', { style: BTN, disabled: busy, onClick: () => doSwitchBranch('commit') }, '先提交再切换')
+                      : null,
+                    switchPlan && switchPlan.branch === branchSel && switchPlan.blocked
+                      ? h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: () => doSwitchBranch('stash') }, '暂存并切换')
+                      : h('button', { style: { ...BTN, className: 'gbs-primary' }, disabled: busy, onClick: () => doSwitchBranch('') }, '确认切换')
                   )
                 )
               : h(
                   'div',
                   { style: { marginTop: 8, display: 'flex', justifyContent: 'flex-end', padding: '0 10px' } },
-                  h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, title: tipText(BTN_TIPS.switch), onClick: () => setBranchConfirm(true) }, '切换到 ' + branchSel)
+                  h('button', { style: { ...BTN_PRIMARY, className: 'gbs-primary' }, disabled: busy, title: tipText(BTN_TIPS.switch), onClick: () => { setBranchConfirm(true); loadSwitchPlan(branchSel); } }, '切换到 ' + branchSel)
                 )
             : null,
           branchSel
@@ -1422,7 +1473,7 @@ window.__ModuleLoader__.load({
                       style: { ...BTN, className: 'gbs-primary', gridColumn: 6, justifySelf: 'end' },
                       disabled: busy || !!mergeInfo.blockedByUncommitted,
                       title: mergeInfo.blockedByUncommitted ? '影响：有未提交项，合并被拦住。\n下一步：在下方未提交表格里「纳入暂不提交」，或提交后再合并。' : tipText(BTN_TIPS.merge),
-                      onClick: () => setMergeConfirm(true),
+                      onClick: () => { setMergeConfirm(true); loadMergeSwitchPlan(mergeInfo.target); },
                     },
                     '合并到 ' + mergeInfo.target
                   )
@@ -1447,9 +1498,25 @@ window.__ModuleLoader__.load({
                           )
                         : null,
                       h(UncommittedTable, { items: mergeInfo.uncommittedItems, busy, onToggle: toggleKeepUncommitted }),
-                      h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' } },
-                        h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setMergeConfirm(false) }, '取消'),
-                        h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy || !!mergeInfo.blockedByUncommitted, onClick: doMerge }, '确认合并到 ' + mergeInfo.target)
+                      mergeSwitchPlan && mergeSwitchPlan.branch === mergeInfo.target && mergeSwitchPlan.blocked
+                        ? h('div', { style: { ...SUB, marginTop: 6 } },
+                            h(TipLines, { items: [
+                              { 影响: '以下文件的本地改动会被 ' + mergeInfo.target + ' 覆盖：' + (mergeSwitchPlan.blockers || []).join('、') },
+                              { 下一步: '先提交这些改动再合并，或先暂存、合并后自动恢复。' },
+                            ] }),
+                            h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 } },
+                              (mergeSwitchPlan.blockers || []).map((f) => h('span', { key: f, style: CODE }, f))
+                            )
+                          )
+                        : null,
+                      h('div', { style: { display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end', flexWrap: 'wrap' } },
+                        h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => { setMergeConfirm(false); setMergeSwitchPlan(null); } }, '取消'),
+                        mergeSwitchPlan && mergeSwitchPlan.branch === mergeInfo.target && mergeSwitchPlan.blocked
+                          ? h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => doMerge('commit') }, '先提交再合并')
+                          : null,
+                        mergeSwitchPlan && mergeSwitchPlan.branch === mergeInfo.target && mergeSwitchPlan.blocked
+                          ? h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: () => doMerge('stash') }, '暂存并合并')
+                          : h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy || !!mergeInfo.blockedByUncommitted, onClick: () => doMerge('') }, '确认合并到 ' + mergeInfo.target)
                       )
                     )
                   : null
@@ -1462,6 +1529,9 @@ window.__ModuleLoader__.load({
           'div',
           { style: { ...CARD, ...(firstScreen ? { order: 20 } : {}) } },
           h('div', { style: H_TITLE }, (firstScreen ? '第 1 步 · ' : '') + '选择分支模型'),
+          repoMissing
+            ? h('div', { style: { ...SUB, marginTop: -6, marginBottom: 10 } }, h(TipLines, { items: [{ 边界: '需先创建 Git 仓库，才能应用分支模型。' }] }))
+            : null,
           appliedModel
             ? h('div', { style: { ...SUB, marginTop: -6, marginBottom: 10 } }, h(LeadLabel, { text: '当前已启用分支模型：' + appliedLabel }))
             : null,
@@ -1537,7 +1607,7 @@ window.__ModuleLoader__.load({
                     className: 'gbs-primary',
                     style: BTN_PRIMARY,
                     disabled: busy || !repoDetected,
-                    title: tipText(BTN_TIPS.apply),
+                    title: repoMissing ? '需先创建 Git 仓库' : tipText(BTN_TIPS.apply),
                     onClick: () => {
                       if (busy || !sel || !repoDetected) return;
                       // First apply (or same model) writes immediately; switching to a
@@ -1606,7 +1676,9 @@ window.__ModuleLoader__.load({
           'div',
           { style: { ...CARD, ...(firstScreen ? { order: 40 } : {}) } },
           h('div', { style: H_TITLE }, '手动新建分支'),
-          !appliedModel
+          repoMissing
+            ? h('p', { style: { ...SUB, marginTop: 4 } }, h(TipText, { text: '边界：需先创建 Git 仓库并应用分支模型，再手动新建分支。' }))
+            : !appliedModel
             ? h('p', { style: { ...SUB, marginTop: 4 } }, h(TipText, { text: '边界：请先应用分支模型，再手动新建分支。' }))
             : h(
                 'div',
@@ -1666,7 +1738,7 @@ window.__ModuleLoader__.load({
                 wordBreak: 'break-word',
               },
             },
-            busy ? '处理中…' : h(ResultLines, { text: fmt(result) || '尚无操作结果。' })
+            busy ? '处理中…' : h(ResultLines, { text: fmt(result) || (repoMissing ? '尚无操作结果。创建 Git 仓库后可在此查看结果。' : '尚无操作结果。') })
           ),
           showNextStep
             ? h(
@@ -1864,6 +1936,8 @@ window.__ModuleLoader__.load({
       const [popRepoConfirm, setPopRepoConfirm] = React.useState(false);
       const [popBranchBusy, setPopBranchBusy] = React.useState(false);
       const [popBranchMsg, setPopBranchMsg] = React.useState('');
+      // popover 切换也走同一套预检与三条出路。
+      const [popSwitchPlan, setPopSwitchPlan] = React.useState(null);
       const [popRenaming, setPopRenaming] = React.useState(false);
       const [popRenameVal, setPopRenameVal] = React.useState('');
       const [popDeleting, setPopDeleting] = React.useState(0);
@@ -2125,19 +2199,40 @@ window.__ModuleLoader__.load({
       const applyDisabled = busy || !repo || !selectedModel;
       const applyStyle = applyDisabled ? { ...BTN, opacity: 0.5, cursor: 'not-allowed' } : BTN_PRIMARY;
 
-      async function doPopSwitch() {
+      async function loadPopSwitchPlan(name) {
+        setPopSwitchPlan(null);
+        if (!name || !cwd) return;
+        try {
+          const r = await getJson('/branch/switch-plan', { cwd, branch: name });
+          const rd = r && (r.data || r);
+          if (r && r.ok !== false) setPopSwitchPlan(rd && rd.branch ? rd : null);
+        } catch (e) {
+          setPopSwitchPlan(null);
+        }
+      }
+
+      async function doPopSwitch(mode) {
         if (!popBranchSel) return;
         setPopBranchBusy(true);
         setPopBranchMsg('');
         try {
-          const r = await getJson('/branch/switch', { cwd, branch: popBranchSel });
+          const r = await getJson('/branch/switch', { cwd, branch: popBranchSel, mode: mode || '' });
           const rd = r && (r.data || r);
-          if (r && r.ok === false) setPopBranchMsg(rd && rd.error ? rd.error : '切换失败');
-          else {
-            setPopBranchMsg('已切换到 ' + popBranchSel + (rd && rd.carriedChanges ? '（改动随迁移）' : ''));
-            await refreshPop();
+          if (r && r.ok === false) {
+            if (rd && rd.code === 'would-overwrite') {
+              setPopBranchMsg('切换会覆盖本地改动：' + ((rd.blockers || []).join('、') || '') + '；可改选先提交或先暂存。');
+              setPopSwitchPlan({ branch: popBranchSel, blocked: true, blockers: rd.blockers || [] });
+              return;
+            }
+            setPopBranchMsg((rd && rd.error) || '切换失败');
+            setPopBranchSel(null);
+            return;
           }
+          const tail = rd && rd.stashRestored ? '（改动已随暂存恢复）' : rd && rd.carriedChanges ? '（改动随迁移）' : '';
+          setPopBranchMsg('已切换到 ' + popBranchSel + tail + (rd && rd.warning ? '；提示：' + rd.warning : ''));
+          await refreshPop();
           setPopBranchSel(null);
+          setPopSwitchPlan(null);
         } catch (e) {
           setPopBranchMsg(String((e && e.message) || e));
         } finally {
@@ -2259,7 +2354,7 @@ window.__ModuleLoader__.load({
           style: { ...INPUT, width: '100%' },
           value: popBranchSel || ((info && info.currentBranch) || ''),
           disabled: popBranchBusy || !repo,
-          onChange: (e) => { setPopBranchSel(e.target.value); setPopBranchMsg(''); },
+          onChange: (e) => { setPopBranchSel(e.target.value); setPopBranchMsg(''); loadPopSwitchPlan(e.target.value); },
         }, (popBranches.length ? popBranches : (info && info.currentBranch ? [{ name: info.currentBranch, current: true }] : [])).map((b) =>
           h('option', { key: b.name, value: b.name }, b.name + (b.current ? '（当前）' : '') + (b.role === 'longlived' ? ' · 长期' : b.role === 'topic' ? ' · 任务分支' : '') + (b.merged ? ' · 已合并' : ''))
         ))),
@@ -2267,9 +2362,19 @@ window.__ModuleLoader__.load({
         popBranchSel && popBranchSel !== ((info && info.currentBranch) || '')
           ? h(
               'div',
-              { style: { display: 'flex', gap: 6, justifyContent: 'flex-end', margin: '4px 0' } },
-              h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => setPopBranchSel(null) }, '取消'),
-              h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: popBranchBusy, onClick: doPopSwitch }, '确认切换到 ' + popBranchSel)
+              { style: { display: 'flex', gap: 6, justifyContent: 'flex-end', margin: '4px 0', flexWrap: 'wrap' } },
+              popSwitchPlan && popSwitchPlan.branch === popBranchSel && popSwitchPlan.blocked
+                ? h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)', width: '100%' } },
+                    '以下文件的本地改动会被覆盖：' + (popSwitchPlan.blockers || []).join('、')
+                  )
+                : null,
+              h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => { setPopBranchSel(null); setPopSwitchPlan(null); } }, '取消'),
+              popSwitchPlan && popSwitchPlan.branch === popBranchSel && popSwitchPlan.blocked
+                ? h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: popBranchBusy, onClick: () => doPopSwitch('commit') }, '先提交再切换')
+                : null,
+              popSwitchPlan && popSwitchPlan.branch === popBranchSel && popSwitchPlan.blocked
+                ? h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: popBranchBusy, onClick: () => doPopSwitch('stash') }, '暂存并切换')
+                : h('button', { type: 'button', className: 'gbs-primary', style: { ...BTN_PRIMARY, padding: '3px 10px' }, disabled: popBranchBusy, onClick: () => doPopSwitch('') }, '确认切换到 ' + popBranchSel)
             )
           : null,
         popBranchSel

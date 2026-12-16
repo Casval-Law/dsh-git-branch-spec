@@ -28,7 +28,9 @@ export function registerRoutes(adapter, service) {
       if (sub === '/branch/create')
         return jsonResponse(await service.createBranch(cwd, q.get('model'), q.get('type'), q.get('name')));
       if (sub === '/branches') return jsonResponse(await service.listBranches(cwd));
-      if (sub === '/branch/switch') return jsonResponse(await service.switchBranch(cwd, q.get('branch')));
+      if (sub === '/branch/switch')
+        return jsonResponse(await service.switchBranch(cwd, q.get('branch'), { mode: q.get('mode') || '' }));
+      if (sub === '/branch/switch-plan') return jsonResponse(await service.switchPlan(cwd, q.get('branch')));
       if (sub === '/branch/rename')
         return jsonResponse(await service.renameBranch(cwd, q.get('from'), q.get('to')));
       if (sub === '/branch/delete')
@@ -41,7 +43,8 @@ export function registerRoutes(adapter, service) {
       if (sub === '/merge/status') return jsonResponse(await service.mergeStatus(cwd, q.get('branch'), q.get('into')));
       if (sub === '/merge/readiness') return jsonResponse(await service.mergeReadiness(cwd, q.get('branch'), q.get('into')));
       if (sub === '/worktree/keep') return jsonResponse(await service.setKeepUncommitted(cwd, q.get('path'), q.get('on') === '1'));
-      if (sub === '/merge/run') return jsonResponse(await service.mergeBranch(cwd, q.get('branch'), q.get('into')));
+      if (sub === '/merge/run')
+        return jsonResponse(await service.mergeBranch(cwd, q.get('branch'), q.get('into'), { mode: q.get('mode') || '' }));
       if (sub === '/audit') return jsonResponse(await service.audit(cwd));
       if (sub === '/select')
         return jsonResponse(await service.select(cwd, q.get('model'), { shared: q.get('shared') === '1' }));

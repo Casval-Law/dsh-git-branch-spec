@@ -802,16 +802,97 @@ export function createService({ client, adapter, defaultCwd }) {
     return { ok: true, data: { model: model || null, currentBranch: current, branches, unborn } };
   }
 
-  // Switch the working tree to an existing local branch.
-  async function switchBranch(cwd, name) {
-    if (!cwd) return { ok: false, error: 'no workspace' };
+  // 把 git 的英文报错翻成用户能懂的话；无法翻译时保留原文。
+  function humanizeGitError(raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '';
+    if (/would be overwritten by (checkout|merge)/i.test(t)) {
+      const files = t.split('\n').map((s) => s.trim()).filter((s) => s && !/^(error|Please|Aborting)/i.test(s));
+      return '切换会覆盖本地改动' + (files.length ? '：' + files.join('、') : '');
+    }
+    if (/local changes/i.test(t) && /overwritten/i.test(t)) return '切换会覆盖本地改动';
+    if (/did not match any file|unknown revision|not a valid object name/i.test(t)) return '分支不存在';
+    return t;
+  }
+
+  // 切换前预检：哪些本地改动会被目标分支覆盖。算法对齐 git 自己的判断——
+  // 一个文件若「相对 HEAD 被本地改过」且「HEAD 与目标分支内容不同」，切换就会被拒绝。
+  async function switchBlockers(cwd, target) {
+    const headOk = (await git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD'])).ok;
+    const local = new Set();
+    if (headOk) {
+      const d = await git(cwd, ['diff', '--name-only', 'HEAD']);
+      if (d.ok) d.stdout.split('\n').forEach((p) => { if (p.trim()) local.add(p.trim()); });
+    }
+    const un = await git(cwd, ['ls-files', '--others', '--exclude-standard']);
+    const untracked = new Set();
+    if (un.ok) un.stdout.split('\n').forEach((p) => { if (p.trim()) untracked.add(p.trim()); });
+    if (!local.size && !untracked.size) return [];
+    const tgt = await git(cwd, ['ls-tree', '-r', '--name-only', target]);
+    const targetFiles = new Set((tgt.ok ? tgt.stdout : '').split('\n').map((p) => p.trim()).filter(Boolean));
+    const changed = new Set();
+    if (headOk) {
+      const c = await git(cwd, ['diff', '--name-only', 'HEAD', target]);
+      if (c.ok) c.stdout.split('\n').forEach((p) => { if (p.trim()) changed.add(p.trim()); });
+    } else {
+      targetFiles.forEach((p) => changed.add(p));
+    }
+    const out = [];
+    local.forEach((p) => { if (changed.has(p)) out.push(p); });
+    untracked.forEach((p) => { if (targetFiles.has(p)) out.push(p); });
+    return Array.from(new Set(out)).sort();
+  }
+
+  // 只读预检：切换是否安全、会被覆盖哪些文件。界面据此在点击前就给出选项。
+  async function switchPlan(cwd, name) {
+    if (!cwd) return { ok: false, error: '未选择工作区' };
     const n = (name || '').trim();
-    if (!n) return { ok: false, error: 'missing branch name' };
+    if (!n) return { ok: false, error: '未指定分支名' };
     const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + n]);
-    if (!exists.ok) return { ok: false, error: 'branch not found: ' + n };
+    if (!exists.ok) return { ok: false, error: '本地没有分支：' + n };
     const dirty = await isDirty(cwd);
+    const blockers = await switchBlockers(cwd, n);
+    return { ok: true, data: { branch: n, dirty, blocked: blockers.length > 0, blockers } };
+  }
+
+  // 切换工作区到已有本地分支。
+  // mode: ''（默认，冲突出结构化错误）| 'commit'（先提交再切）| 'stash'（暂存后切、切完自动恢复）。
+  async function switchBranch(cwd, name, opts) {
+    const mode = (opts && opts.mode) || '';
+    if (!cwd) return { ok: false, error: '未选择工作区' };
+    const n = (name || '').trim();
+    if (!n) return { ok: false, error: '未指定分支名' };
+    const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + n]);
+    if (!exists.ok) return { ok: false, error: '本地没有分支：' + n };
+    const dirty = await isDirty(cwd);
+    const blockers = await switchBlockers(cwd, n);
+    if (blockers.length) {
+      if (mode === 'commit') {
+        const c = await commitAll(cwd, '切换前提交未完成的改动');
+        if (!c.ok) return { ok: false, code: 'commit-failed', error: '提交失败：' + (c.error || '') };
+      } else if (mode === 'stash') {
+        const sp = await git(cwd, ['stash', 'push', '-u', '-m', 'dsh-git-branch-spec: 切换到 ' + n + ' 前暂存']);
+        if (!sp.ok) return { ok: false, code: 'stash-failed', error: '暂存未提交改动失败：' + humanizeGitError(sp.stderr) };
+        const co = await git(cwd, ['checkout', n]);
+        if (!co.ok) return { ok: false, code: 'checkout-failed', error: humanizeGitError(co.stderr) || '切换分支失败' };
+        const pop = await git(cwd, ['stash', 'pop']);
+        if (!pop.ok) {
+          // 自动恢复冲突：把工作区退回目标分支的干净状态，改动原样留在 stash 里，
+          // 避免用户看到满屏冲突标记却不知所措。
+          await git(cwd, ['reset', '--hard', 'HEAD']);
+          return { ok: true, data: { branch: n, carriedChanges: false, stashRestored: false, warning: '已切换到 ' + n + '；本地改动与目标分支冲突，未能自动恢复，已原样保存在 stash（可用 git stash pop 取出后手动解决）。' } };
+        }
+        return { ok: true, data: { branch: n, carriedChanges: true, stashRestored: true } };
+      } else {
+        return { ok: false, code: 'would-overwrite', error: '切换会覆盖本地改动：' + blockers.join('、'), blockers, dirty: true };
+      }
+    }
     const r = await git(cwd, ['checkout', n]);
-    if (!r.ok) return { ok: false, error: r.stderr.trim() || 'checkout failed' };
+    if (!r.ok) {
+      const again = await switchBlockers(cwd, n).catch(() => []);
+      if (again.length) return { ok: false, code: 'would-overwrite', error: '切换会覆盖本地改动：' + again.join('、'), blockers: again, dirty };
+      return { ok: false, code: 'checkout-failed', error: humanizeGitError(r.stderr) || '切换分支失败' };
+    }
     return { ok: true, data: { branch: n, carriedChanges: dirty } };
   }
 
@@ -895,25 +976,56 @@ export function createService({ client, adapter, defaultCwd }) {
     return { ok: true, data: { ready, clean: !d.dirty, dirty: !!d.dirty, mergeable: !!d.mergeable, target: d.target, branch: d.branch, ahead: d.ahead, blockedByUncommitted: !!d.blockedByUncommitted, uncommittedCount: d.uncommittedCount || 0, deferredCount: d.deferredCount || 0, uncommittedItems: d.uncommittedItems || [], reason } };
   }
 
-  async function mergeBranch(cwd, branch, into) {
+  // mode: ''（默认）| 'commit'（先提交再切）| 'stash'（暂存后切、合并完再恢复）。
+  async function mergeBranch(cwd, branch, into, opts) {
+    const mode = (opts && opts.mode) || '';
     // 未提交项默认拦住合并；用户决议暂不提交的项不影响判定。
     const wt = await worktreeState(cwd);
-    if (wt.blockedByUncommitted) return { ok: false, error: 'worktree-not-clean', dirty: true, blockedByUncommitted: true, uncommittedItems: wt.items.filter((x) => x.category === 'uncommitted'), uncommittedCount: wt.uncommittedCount, deferredCount: wt.deferredCount };
+    if (wt.blockedByUncommitted && mode !== 'commit' && mode !== 'stash') return { ok: false, code: 'uncommitted', error: 'worktree-not-clean', dirty: true, blockedByUncommitted: true, uncommittedItems: wt.items.filter((x) => x.category === 'uncommitted'), uncommittedCount: wt.uncommittedCount, deferredCount: wt.deferredCount };
     const st = await mergeStatus(cwd, branch, into);
     if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown') };
     const target = st.data.target;
     const b = st.data.branch;
     const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const start = head.ok ? head.stdout.trim() : '';
+    // 切到目标分支前预检：有本地改动会被覆盖时，先按用户选择处置，再把选项摆出来。
+    let stashed = false;
+    const blockers = await switchBlockers(cwd, target);
+    if (blockers.length) {
+      if (mode === 'commit') {
+        const c = await commitAll(cwd, '合并前提交未完成的改动');
+        if (!c.ok) return { ok: false, code: 'commit-failed', error: '提交失败：' + (c.error || '') };
+      } else if (mode === 'stash') {
+        const sp = await git(cwd, ['stash', 'push', '-u', '-m', 'dsh-git-branch-spec: 合并到 ' + target + ' 前暂存']);
+        if (!sp.ok) return { ok: false, code: 'stash-failed', error: '暂存未提交改动失败：' + humanizeGitError(sp.stderr) };
+        stashed = true;
+      } else {
+        return { ok: false, code: 'would-overwrite', error: '切换到 ' + target + ' 会覆盖本地改动：' + blockers.join('、'), blockers };
+      }
+    }
     const co = await git(cwd, ['checkout', target]);
-    if (!co.ok) return { ok: false, error: co.stderr.trim() || 'checkout target failed' };
+    if (!co.ok) {
+      if (stashed) await git(cwd, ['stash', 'pop']);
+      const again = await switchBlockers(cwd, target).catch(() => []);
+      if (again.length) return { ok: false, code: 'would-overwrite', error: '切换到 ' + target + ' 会覆盖本地改动：' + again.join('、'), blockers: again };
+      return { ok: false, code: 'checkout-failed', error: humanizeGitError(co.stderr) || '切换到合并目标分支失败' };
+    }
     const m = await git(cwd, ['merge', '--no-ff', b, '-m', 'Merge branch ' + b + ' into ' + target]);
     if (!m.ok) {
       await git(cwd, ['merge', '--abort']);
       if (start && start !== target) await git(cwd, ['checkout', start]);
-      return { ok: false, error: m.stderr.trim() || 'merge failed' };
+      if (stashed) await git(cwd, ['stash', 'pop']);
+      return { ok: false, code: 'merge-failed', error: humanizeGitError(m.stderr) || '合并失败（可能有冲突）' };
     }
-    return { ok: true, data: { merged: b, into: target, current: target, backTo: start && start !== target ? start : null } };
+    let warning = '';
+    if (stashed) {
+      const pop = await git(cwd, ['stash', 'pop']);
+      if (!pop.ok) {
+        await git(cwd, ['reset', '--hard', 'HEAD']);
+        warning = '合并已完成；本地改动与目标分支冲突，未能自动恢复，已原样保存在 stash（可用 git stash pop 取出后手动解决）。';
+      }
+    }
+    return { ok: true, data: { merged: b, into: target, current: target, backTo: start && start !== target ? start : null, stashRestored: stashed, warning } };
   }
 
   // ---- task-driven branch planning -----------------------------------------
@@ -1229,6 +1341,7 @@ export function createService({ client, adapter, defaultCwd }) {
     ensureBranch,
     listBranches,
     switchBranch,
+  switchPlan,
     initRepo,
     commitAll,
     mergeStatus,
