@@ -11,7 +11,7 @@ export function registerTool(adapter, service) {
       properties: {
         action: {
           type: 'string',
-          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge', 'merge-status'],
+          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge', 'merge-status', 'guard', 'migrate-to-topic'],
           description:
             'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide where pending changes belong; task-plan: read-only plan after the user states a task (current branch, unmerged candidates, suggested type/name); when it returns needInput reason "no-model", ask the user whether to select a branch model (see modelChoices) before other work; switch/rename/delete/merge: branch operations (rename/delete/merge need confirmation).',
         },
@@ -38,6 +38,16 @@ export function registerTool(adapter, service) {
         to: { type: 'string', description: 'New branch name for action=rename.' },
         into: { type: 'string', description: 'Target branch override for action=merge / merge-status (e.g. merge a sub-branch back into its task branch).' },
         force: { type: 'boolean', description: 'For action=delete: allow deleting an unmerged branch after the user confirmed.' },
+        guardAction: {
+          type: 'string',
+          enum: ['status', 'install', 'uninstall'],
+          description: 'For action=guard: report, install or remove the main-branch protection git hook.',
+        },
+        includeCommits: {
+          type: 'boolean',
+          description:
+            'For action=migrate-to-topic: also move local unpushed commits off the long-lived branch (rewinds it to its upstream; requires confirm).',
+        },
         intent: {
           type: 'string',
           description: 'Short description of the pending work, for action=task-plan / ensure-branch (helps pick the target branch and suggest a type/name).',
@@ -168,6 +178,29 @@ export function registerTool(adapter, service) {
         }
         case 'merge-status':
           return service.mergeReadiness(cwd, args.name, args.into);
+        case 'guard': {
+          const sub = String(args.guardAction || 'status');
+          if (sub === 'status') return service.hookStatus(cwd);
+          if (sub !== 'install' && sub !== 'uninstall') return { ok: false, error: 'unknown guardAction: ' + sub };
+          if (!args.confirm) {
+            return {
+              ok: false,
+              needConfirm: true,
+              action: sub === 'install' ? 'guard-install' : 'guard-uninstall',
+              effects: sub === 'install' ? '在仓库 .git/hooks 安装主分支保护钩子' : '移除主分支保护钩子',
+              risks: '会写入或改动仓库的 git 钩子（原有钩子会被备份并在之后链式执行）',
+              hint: '确认后带 confirm:true 重新调用。',
+            };
+          }
+          return sub === 'install' ? service.installHooks(cwd) : service.uninstallHooks(cwd);
+        }
+        case 'migrate-to-topic':
+          return service.migrateToTopic(cwd, {
+            name: args.name,
+            type: args.type,
+            intent: args.intent,
+            includeCommits: !!args.includeCommits,
+          });
         case 'merge': {
           const st = await service.mergeStatus(cwd, args.name, args.into);
           if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown'), data: st.data };

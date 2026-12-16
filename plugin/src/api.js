@@ -37,6 +37,18 @@ export function registerRoutes(adapter, service) {
         return jsonResponse(await service.deleteBranch(cwd, q.get('branch'), { force: q.get('force') === '1' }));
       if (sub === '/branch/cleanup') return jsonResponse(await service.cleanupMerged(cwd));
       if (sub === '/task/plan') return jsonResponse(await service.taskBranchPlan(cwd, { intent: q.get('intent') || '' }));
+      if (sub === '/guard/status') return jsonResponse(await service.hookStatus(cwd));
+      if (sub === '/guard/install') return jsonResponse(await service.installHooks(cwd));
+      if (sub === '/guard/uninstall') return jsonResponse(await service.uninstallHooks(cwd));
+      if (sub === '/branch/migrate')
+        return jsonResponse(
+          await service.migrateToTopic(cwd, {
+            name: q.get('name') || '',
+            type: q.get('type') || '',
+            intent: q.get('intent') || '',
+            includeCommits: q.get('includeCommits') === '1',
+          })
+        );
       if (sub === '/repo/init') return jsonResponse(await service.initRepo(cwd));
       if (sub === '/repo/commit')
         return jsonResponse(await service.commitAll(cwd, q.get('message')));

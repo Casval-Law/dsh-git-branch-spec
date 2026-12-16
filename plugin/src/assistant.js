@@ -43,6 +43,8 @@ export const BRANCH_MODEL_SKILL = {
     '- 分支落后（`freshness.stale`）或工作区脏时不要硬塞：用提问工具让用户选（rebase / 子分支 / 新建）。',
     '- 合并：任务完成（改动已提交、工作区干净）且 `action=merge-status` 返回 `ready:true` → 用提问工具提示「可合并到 X」，确认后合并；不自动合并；合并后停在目标分支。',
     '- 任务完成：改动已提交 + 工作区干净 + 助手判断该任务已完成；有未提交改动时不提示合并。',
+    '- 主分支保护有硬保障：应用模型后插件会在仓库 `.git/hooks` 安装受管钩子，在长期分支上的 `git commit` 会被直接拒绝（trunk-based、无模型、`--no-verify`、`DSH_GIT_BRANCH_SPEC_BYPASS=1` 除外）。',
+    '- 若当前已在长期分支且有改动：优先 `action=migrate-to-topic`（带 name/type）把改动迁到新分支；`includeCommits:true` 用于连同未推送提交一起迁移（需确认，会把长期分支回退到上游）。`action=guard` 可查/装/卸该保护。',
     '',
     '## 自动化脚本（插件 `scripts/`）',
     '- `node scripts/branch-model.mjs status`：查看当前仓库模型记录与生效模型。',
@@ -72,4 +74,4 @@ export const SETUP_SKILL = {
 };
 
 export const PROMPT_SECTION_TEXT =
-  '【Git 分支规范】用户发出任务后先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；若返回 needInput:true 且 reason:"no-model"，先用提问工具问用户要不要选分支模型（按 modelChoices 的 label + intro 列出，给「先不选」），同意后 action=select 选型并重新 task-plan，拒绝则停手、不得 action=create；按模型策略与优先级决定在工作分支：有把握直接建/切并告知，拿不准才用提问工具问用户。任务完成且工作区干净时用 action=merge-status 判断，可无冲突合并再询问是否合并。删除/合并/重命名一律先确认。硬规则：每轮任务开始必须先 task-plan，任务完成必须 merge-status 并询问合并，不得静默结束；怀疑失效时运行 `node scripts/selfcheck.mjs` 自检。详细流程见 `git-branch-spec` skill。';
+  '【Git 分支规范】用户发出任务后先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；若返回 needInput:true 且 reason:"no-model"，先用提问工具问用户要不要选分支模型（按 modelChoices 的 label + intro 列出，给「先不选」），同意后 action=select 选型并重新 task-plan，拒绝则停手、不得 action=create；按模型策略与优先级决定在工作分支：有把握直接建/切并告知，拿不准才用提问工具问用户。任务完成且工作区干净时用 action=merge-status 判断，可无冲突合并再询问是否合并。删除/合并/重命名一律先确认。长期分支禁止直接提交：插件已装 git 钩子拦截，若当前在长期分支，先 migrate-to-topic 把改动迁到新分支。硬规则：每轮任务开始必须先 task-plan，任务完成必须 merge-status 并询问合并，不得静默结束；怀疑失效时运行 `node scripts/selfcheck.mjs` 自检。详细流程见 `git-branch-spec` skill。';

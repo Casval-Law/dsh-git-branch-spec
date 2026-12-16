@@ -10,6 +10,7 @@
 import { promises as fsp } from 'node:fs';
 import { join, dirname, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const MODELS = ['git-flow', 'github-flow', 'gitlab-flow', 'trunk-based'];
 
@@ -69,6 +70,34 @@ function hasGit() {
 
 function recordPath(root) {
   return join(root, '.dsh', 'config', 'dsh-git-branch-spec', 'branch-model.json');
+}
+
+// ---- git hook guard -------------------------------------------------------
+// A git hook is the only layer that actually blocks a direct commit on a
+// long-lived branch; the assistant-side advice alone can be skipped.
+const GUARD_BEGIN = '# >>> dsh-git-branch-spec guard';
+const GUARD_END = '# <<< dsh-git-branch-spec guard';
+const GUARD_HOOKS = ['pre-commit', 'pre-merge-commit'];
+
+function guardScriptPath() {
+  return fileURLToPath(new URL('../scripts/guard.mjs', import.meta.url));
+}
+
+function guardBlock(hookName, scriptPath) {
+  const q = scriptPath.replace(/"/g, '\\"');
+  return [
+    GUARD_BEGIN,
+    '# Managed by dsh-git-branch-spec. Toggle it from the plugin panel.',
+    'if command -v node >/dev/null 2>&1; then',
+    '  node "' + q + '" ' + hookName + ' || exit $?',
+    'else',
+    '  echo "dsh-git-branch-spec: node 不在 PATH，无法校验主分支保护；本次按放行处理。" >&2',
+    'fi',
+    'if [ -x "$(dirname "$0")/' + hookName + '.dsh-backup" ]; then',
+    '  "$(dirname "$0")/' + hookName + '.dsh-backup" "$@" || exit $?',
+    'fi',
+    GUARD_END,
+  ].join('\n');
 }
 
 // The repository that actually governs `cwd`. A workspace may be a subdirectory
@@ -501,7 +530,24 @@ export function createService({ client, adapter, defaultCwd }) {
       const meta = await branchMeta(root, name, base);
       return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged && !meta.atBase };
     }));
-    return { ok: true, data: { repo: true, gitAvailable: true, repoRoot: root, currentBranch: current, branches, unborn, effectiveModel: model, record: rec || null, detected: det, source: rec ? 'record' : det ? 'detected' : 'none' } };
+    const currentRole = (branches.find((b) => b.current) || {}).role || 'other';
+    return {
+      ok: true,
+      data: {
+        repo: true,
+        gitAvailable: true,
+        repoRoot: root,
+        currentBranch: current,
+        currentRole,
+        dirty: await isDirty(root),
+        branches,
+        unborn,
+        effectiveModel: model,
+        record: rec || null,
+        detected: det,
+        source: rec ? 'record' : det ? 'detected' : 'none',
+      },
+    };
   }
 
   function capabilities() {
@@ -672,6 +718,213 @@ export function createService({ client, adapter, defaultCwd }) {
     };
   }
 
+  // ---- main-branch protection (git hooks) --------------------------------
+  async function hooksDir(cwd) {
+    const r = await git(cwd, ['rev-parse', '--git-path', 'hooks']);
+    if (!r.ok || !r.stdout.trim()) return '';
+    const p = r.stdout.trim();
+    if (isAbsolute(p)) return p;
+    return join(await gitRoot(cwd), p);
+  }
+
+  function hasGuardBlock(text) {
+    return String(text || '').includes(GUARD_BEGIN);
+  }
+
+  // Install (or refresh) the managed guard block into pre-commit /
+  // pre-merge-commit. An existing third-party hook is preserved as
+  // `<hook>.dsh-backup` and chained after the guard.
+  async function installHooks(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const dd = await detect(cwd);
+    if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
+    const dir = await hooksDir(cwd);
+    if (!dir) return { ok: false, error: 'hooks directory not found' };
+    const scriptPath = guardScriptPath();
+    const installed = [];
+    for (const hook of GUARD_HOOKS) {
+      const file = join(dir, hook);
+      const backup = file + '.dsh-backup';
+      let existing = '';
+      try {
+        existing = await fsp.readFile(file, 'utf8');
+      } catch {}
+      if (existing && !hasGuardBlock(existing)) {
+        // Preserve a hook someone else owns; do not clobber an existing backup.
+        try {
+          await fsp.access(backup);
+        } catch {
+          await fsp.rename(file, backup);
+          try { await fsp.chmod(backup, 0o755); } catch {}
+        }
+      }
+      const body = '#!/bin/sh\n' + guardBlock(hook, scriptPath) + '\n';
+      await fsp.writeFile(file, body, 'utf8');
+      try { await fsp.chmod(file, 0o755); } catch {}
+      installed.push(hook);
+    }
+    return { ok: true, data: { installed, dir, guardScript: scriptPath } };
+  }
+
+  // Remove the managed block; restore a preserved third-party hook when present.
+  async function uninstallHooks(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const dir = await hooksDir(cwd);
+    if (!dir) return { ok: false, error: 'hooks directory not found' };
+    const removed = [];
+    const restored = [];
+    for (const hook of GUARD_HOOKS) {
+      const file = join(dir, hook);
+      const backup = file + '.dsh-backup';
+      let text = '';
+      try {
+        text = await fsp.readFile(file, 'utf8');
+      } catch {
+        continue;
+      }
+      if (!hasGuardBlock(text)) continue;
+      let hasBackup = true;
+      try {
+        await fsp.access(backup);
+      } catch {
+        hasBackup = false;
+      }
+      if (hasBackup) {
+        await fsp.rename(backup, file);
+        try { await fsp.chmod(file, 0o755); } catch {}
+        restored.push(hook);
+      } else {
+        try { await fsp.rm(file, { force: true }); } catch {}
+        removed.push(hook);
+      }
+    }
+    return { ok: true, data: { removed, restored } };
+  }
+
+  async function hookStatus(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const dir = await hooksDir(cwd);
+    const out = { dir: dir || '', enabled: false, hooks: [], guardScript: guardScriptPath(), guardScriptExists: true };
+    try { await fsp.access(out.guardScript); } catch { out.guardScriptExists = false; }
+    for (const hook of GUARD_HOOKS) {
+      let text = '';
+      try {
+        text = await fsp.readFile(join(dir || '.', hook), 'utf8');
+      } catch {}
+      const managed = hasGuardBlock(text);
+      let backup = false;
+      try { await fsp.access(join(dir || '.', hook + '.dsh-backup')); backup = true; } catch {}
+      out.hooks.push({ hook, managed, backup });
+    }
+    out.enabled = out.hooks.some((h) => h.managed);
+    return { ok: true, data: out };
+  }
+
+  // Move work off a long-lived branch onto a fresh topic branch. By default only
+  // uncommitted changes move (via stash). `includeCommits` additionally moves
+  // local unpushed commits, which rewinds the long-lived branch to its upstream
+  // and therefore requires an explicit confirmation.
+  function topicFullName(model, type, name) {
+    const rules = rulesFor(model);
+    const topics = (rules && rules.topicBranches) || [];
+    const t = topics.find((x) => x.type === type) || topics.find((x) => x.type === 'feature');
+    return ((t && t.prefix) || '') + name;
+  }
+
+  async function migrateToTopic(cwd, opts = {}) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const st = await modelStatus(cwd);
+    const model = st.data && st.data.effectiveModel;
+    if (!model) return { ok: true, data: { needInput: true, reason: 'no-model', models: MODELS } };
+    if (model === 'trunk-based') return { ok: true, data: { action: 'noop', reason: 'trunk-based' } };
+    const dd = await detect(cwd);
+    if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
+    const rules = rulesFor(model);
+    const longLived = rules.longLived || [];
+    const current = await headBranch(cwd);
+    if (!current || current === 'HEAD') return { ok: true, data: { needInput: true, reason: 'detached' } };
+    if (!longLived.includes(current)) return { ok: true, data: { action: 'noop', reason: 'already-topic', branch: current } };
+    const dirty = await isDirty(cwd);
+    // Unpushed commits on the long-lived branch.
+    let aheadCommits = 0;
+    const up = await git(cwd, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+    if (up.ok && up.stdout.trim()) {
+      const cnt = await git(cwd, ['rev-list', '--count', '@{u}..HEAD']);
+      if (cnt.ok) aheadCommits = parseInt(cnt.stdout.trim(), 10) || 0;
+    }
+    if (!dirty && aheadCommits === 0) return { ok: true, data: { action: 'noop', reason: 'clean', branch: current } };
+    if (aheadCommits > 0 && !opts.includeCommits) {
+      return {
+        ok: false,
+        needConfirm: true,
+        reason: 'unpushed-commits',
+        branch: current,
+        ahead: aheadCommits,
+        hasUpstream: !!up.stdout.trim(),
+        hint: '长期分支上有 ' + aheadCommits + ' 个未推送提交。确认要连同提交一起迁移吗？迁移会把 ' + current + ' 回退到上游位置。',
+      };
+    }
+    if (aheadCommits > 0 && !up.ok) {
+      return { ok: false, error: 'no-upstream', hint: '无法确定上游分支，无法安全回退 ' + current + '；请手工处理。' };
+    }
+    const name = (opts.name || '').trim();
+    if (!name) {
+      const sug = suggestionFromIntent(opts.intent || opts.type || 'migrate', model, rules);
+      return { ok: true, data: { needInput: true, reason: 'need-branch-name', model, suggestedType: sug.type, suggestedName: sug.name } };
+    }
+    const type = opts.type || 'feature';
+    const full = topicFullName(model, type, name);
+    // 1) Park uncommitted work.
+    let stashed = false;
+    if (dirty) {
+      const s = await git(cwd, ['stash', 'push', '-u', '-m', 'dsh-git-branch-spec migrate']);
+      if (!s.ok) return { ok: false, error: s.stderr.trim() || 'git stash failed' };
+      stashed = true;
+    }
+    // 2) Move unpushed commits (optional): create branch at HEAD, rewind base.
+    let movedCommits = 0;
+    if (aheadCommits > 0 && opts.includeCommits) {
+      const upstream = up.stdout.trim();
+      const mk = await git(cwd, ['branch', '-f', full, 'HEAD']);
+      if (!mk.ok) return { ok: false, error: mk.stderr.trim() || 'branch create failed' };
+      const rs = await git(cwd, ['reset', '--hard', upstream]);
+      if (!rs.ok) return { ok: false, error: rs.stderr.trim() || 'reset failed' };
+      movedCommits = aheadCommits;
+      const co = await git(cwd, ['checkout', full]);
+      if (!co.ok) return { ok: false, error: co.stderr.trim() || 'checkout failed' };
+    } else {
+      // 3) Normal path: let the model create the topic branch (it switches).
+      const created = await createBranch(cwd, model, type, name);
+      if (created && created.ok === false) {
+        if (stashed) await git(cwd, ['stash', 'pop']);
+        return created;
+      }
+    }
+    // 4) Bring parked changes back.
+    let conflict = false;
+    if (stashed) {
+      const pop = await git(cwd, ['stash', 'pop']);
+      if (!pop.ok) {
+        conflict = true;
+      }
+    }
+    const branch = (await headBranch(cwd)) || full;
+    if (conflict) {
+      return {
+        ok: true,
+        data: {
+          action: 'migrated-with-conflict',
+          from: current,
+          branch,
+          movedCommits,
+          stashKept: true,
+          hint: '改动已切到 ' + branch + '，但恢复改动时有冲突；stash 仍保留，请手工处理冲突。',
+        },
+      };
+    }
+    return { ok: true, data: { action: 'migrated', from: current, branch, movedCommits, carriedChanges: stashed } };
+  }
+
   // Apply or convert to a model. Conversion (a different model already applied)
   // is refused unless `convert` is set — the UI gates that behind a confirm.
   async function applyModel(cwd, model, convert, opts = {}) {
@@ -698,7 +951,17 @@ export function createService({ client, adapter, defaultCwd }) {
     const created = await ensureLongLived(cwd, model);
     await writeRecord(cwd, rulesFor(model));
     await ensureExclude(cwd);
-    return { ok: true, data: { model, converted: !!(prev && prev !== model), createdBranches: created, removedConfigs: removed } };
+    const guard = await installHooks(cwd);
+    return {
+      ok: true,
+      data: {
+        model,
+        converted: !!(prev && prev !== model),
+        createdBranches: created,
+        removedConfigs: removed,
+        guard: guard && guard.data ? guard.data.installed : [],
+      },
+    };
   }
 
   // Clear the applied model: remove the plugin-written engine config and the
@@ -715,6 +978,7 @@ export function createService({ client, adapter, defaultCwd }) {
     const root = await gitRoot(cwd);
     try { await fsp.rm(recordPath(root), { force: true }); } catch {}
     try { await fsp.rm(join(root, '.dsh', 'config', 'branch-model.json'), { force: true }); } catch {}
+    await uninstallHooks(cwd);
     return { ok: true, data: { model: null, cleared: model || null, removedConfigs: removed } };
   }
 
@@ -748,6 +1012,7 @@ export function createService({ client, adapter, defaultCwd }) {
       await ensureLongLived(cwd, model);
       await writeRecord(cwd, rulesFor(model));
       await ensureExclude(cwd);
+      await installHooks(cwd);
     }
     let violations = [];
     let branchCount;
@@ -1353,5 +1618,9 @@ export function createService({ client, adapter, defaultCwd }) {
     renameBranch,
     deleteBranch,
     cleanupMerged,
+    installHooks,
+    uninstallHooks,
+    hookStatus,
+    migrateToTopic,
   };
 }
