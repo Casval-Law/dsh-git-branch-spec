@@ -78,12 +78,22 @@ test('tool, command and assistant content are bilingual', () => {
   assert.equal(localizeToolDefinition(base, 'en').description, 'Select and manage');
   assert.match(COMMAND_DESCRIPTION.zh, /当前工作区仓库/);
   assert.match(COMMAND_DESCRIPTION.en, /current workspace repository/);
+  assert.equal(COMMAND_DESCRIPTION.en, 'Show the current workspace repository for Git Branching Spec');
+  assert.equal(
+    translateHostString('下一步：用提问工具问用户要不要用「Git 分支规范」帮他选一个。', 'en'),
+    'Next: use the question tool to ask the user whether they want Git Branching Spec to help them select a branch model.'
+  );
   const z = buildAssistantContent('zh');
   const e = buildAssistantContent('en');
   assert.equal(z.branchModelSkill.name, 'git-branch-spec');
   assert.equal(e.branchModelSkill.name, 'git-branch-spec');
   assert.match(z.branchModelSkill.content, /Git 分支规范/);
-  assert.match(e.branchModelSkill.content, /Git Branch Conventions/);
+  assert.match(e.branchModelSkill.content, /^# Git Branching Spec \(git-branch-spec\)/);
+  assert.match(e.setupSkill.content, /^# Git Branching Spec plugin installation and self-check \(git-branch-spec-setup\)/);
+  assert.match(e.promptSectionText, /^\[Git Branching Spec\]/);
+  for (const text of [e.branchModelSkill.content, e.setupSkill.content, e.promptSectionText]) {
+    assert.doesNotMatch(text, /branch conventions/i);
+  }
   assert.doesNotMatch(e.branchModelSkill.content, /[\u4e00-\u9fff]/);
   assert.doesNotMatch(e.setupSkill.content, /[\u4e00-\u9fff]/);
   assert.doesNotMatch(e.promptSectionText, /[\u4e00-\u9fff]/);
@@ -92,6 +102,8 @@ test('tool, command and assistant content are bilingual', () => {
 
 test('client dictionary covers Chinese strings and locale service drives live language', () => {
   const code = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const enMeta = JSON.parse(readFileSync(new URL('../locale/en.json', import.meta.url), 'utf8'));
+  assert.equal(enMeta.meta.title, 'Git Branching Spec');
   let mod = null;
   const sandbox = {
     window: { __ModuleLoader__: { load(m) { mod = m; } } },
@@ -153,7 +165,10 @@ test('client dictionary covers Chinese strings and locale service drives live la
     assert.doesNotMatch(i18n.tr(s), /[\u4e00-\u9fff]/);
   }
   const nav = slots.find((s) => s.spec.name === 'sidebar.panellist');
-  assert.equal(nav.spec.label(), 'Git Branch Conventions');
+  assert.equal(nav.spec.label(), 'Git Branching Spec');
+  assert.equal(i18n.tr('Git 分支规范化 —— 高效优雅地管理仓库'), 'Git branching model specification — manage repositories efficiently and elegantly');
+  assert.equal(i18n.tr('（该模型无分支规范）'), '(This model defines no branch rules)');
+  assert.equal(i18n.tr('Git 分支规范（main · /x）'), 'Git Branching Spec (main · /x)');
   current = 'zh';
   assert.equal(nav.spec.label(), 'Git 分支规范');
 });

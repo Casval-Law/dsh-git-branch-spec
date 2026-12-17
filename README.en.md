@@ -1,7 +1,7 @@
 <div align="center">
   <img src="./plugin/icon.svg" width="56" height="56" alt="dsh-git-branch-spec icon" />
   <h1>dsh-git-branch-spec</h1>
-  <p><strong>Git branch conventions — manage repositories efficiently and elegantly</strong></p>
+  <p><strong>Git branching model specification — manage repositories efficiently and elegantly</strong></p>
   <p>A task-driven Git branching model specification and automation plugin for DSH.</p>
   <p>Four mainstream branch models · Task-driven · Automated management</p>
   <p>
@@ -24,7 +24,7 @@
 
 
 
-**Git Branch Conventions (dsh-git-branch-spec)** is a community plugin for DeepSeek Harness: choose one of git-flow / GitHub Flow / GitLab Flow / trunk-based for a repository, and the plugin maintains branches **task-driven** according to that model — self-healing configuration when opened, planning branches after the user states a task, and asking you to confirm when a merge is ready.
+**Git Branching Spec (dsh-git-branch-spec)** is a community plugin for DeepSeek Harness: choose one of git-flow / GitHub Flow / GitLab Flow / trunk-based for a repository, and the plugin maintains branches **task-driven** according to that model — self-healing configuration when opened, planning branches after the user states a task, and asking you to confirm when a merge is ready.
 
 The backend is a Rust sidecar (ported from [git-flow-next](https://github.com/gittower/git-flow-next) and [Git Town](https://github.com/gittower/git-town)); the frontend is a JS panel for DSH.
 
@@ -119,7 +119,7 @@ The "Branches" chip on the left of the composer opens a popover: quickly view st
 
 ### Agent Automation
 
-Operations that comply with the branch conventions are handled automatically by the Agent with a short result note; only uncertain decisions — such as whether to create a branch or whether to merge commits — prompt the user with a question.
+Operations that follow the Git branching model specification are handled automatically by the Agent with a short result note; only uncertain decisions — such as whether to create a branch or whether to merge commits — prompt the user with a question.
 
 #### Example 1: whether to create a branch
 
@@ -139,7 +139,7 @@ When changes on the task branch are committed, the working tree is clean and a c
 
 #### Automatic result notes
 
-Compliant operations (for example creating and switching to a task branch for the task and completing a commit) are handled automatically with a single result note, without interrupting the user; only uncertain operations ask a question.
+Operations that follow the specification (for example, creating and switching to a task branch for the task and completing a commit) are handled automatically with a single result note, without interrupting the user; only uncertain operations ask a question.
 
 | Dark mode | Light mode |
 |:---:|:---:|
@@ -216,8 +216,8 @@ Install this repository's `plugin/` directory as the plugin (choose that directo
 | Entry point | Purpose |
 | --- | --- |
 | **Branch icon** button on the left of the composer | Open the popover: view status / current model, select and apply or convert a model, preview and switch branches, create a branch manually, open the full panel |
-| Sidebar **Git Branch Conventions** icon | Open the full panel (entry location is configurable: both / sidebar only / settings only) |
-| **Settings → Git Branch Conventions** | Full panel |
+| Sidebar **Git Branching Spec** icon | Open the full panel (entry location is configurable: both / sidebar only / settings only) |
+| **Settings → Git Branching Spec** | Full panel |
 | Agent tool `git_branch_model` | task-plan / create / switch / rename / delete / merge / merge-status / detect / select / audit / run / ensure-branch |
 
 ### First use
@@ -254,7 +254,7 @@ When the workspace is not a git repository, the full panel still renders every c
 
 ## Settings
 
-Open **Settings → Git Branch Conventions**, or enter the full panel from the sidebar / composer popover. The plugin provides no color, tree-style or other appearance settings; the actual options and defaults are:
+Open **Settings → Git Branching Spec**, or enter the full panel from the sidebar / composer popover. The plugin provides no color, tree-style or other appearance settings; the actual options and defaults are:
 
 | Item | Default | Description |
 | --- | --- | --- |
@@ -354,4 +354,4 @@ The branch model logic is ported from two excellent open-source projects; thanks
 - **[git-flow-next](https://github.com/gittower/git-flow-next)** (BSD-2-Clause) — implementation reference for the git-flow branch model (feature / release / hotfix / support, init/config, etc.); this plugin ports the corresponding command semantics.
 - **[Git Town](https://github.com/gittower/git-town)** (MIT) — implementation reference for GitHub Flow / GitLab Flow / trunk-based and stacked branches (hack / append / prepend / set-parent, etc.); this plugin ports the corresponding command semantics.
 
-Thanks to the authors and communities of both projects for their long-term maintenance, making self-contained branch conventions possible. See `plugin/THIRD-PARTY-NOTICES.md` and `docs/port/PROVENANCE.md` for port provenance, versions and changes.
+Thanks to the authors and communities of both projects for their long-term maintenance, making a self-contained Git branching model specification possible. See `plugin/THIRD-PARTY-NOTICES.md` and `docs/port/PROVENANCE.md` for port provenance, versions and changes.

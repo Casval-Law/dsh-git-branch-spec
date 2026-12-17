@@ -98,7 +98,7 @@ const EN_BRANCH_MODEL_SKILL = {
   whenToUse: BRANCH_MODEL_SKILL.whenToUse,
   source: 'runtime',
   content: [
-    '# Git Branch Conventions (git-branch-spec)',
+    '# Git Branching Spec (git-branch-spec)',
     '',
     'If this repository contains \`.dsh/config/dsh-git-branch-spec/branch-model.json\`, it declares the branch model used by the repository. **Read it before creating branches, merging, or maintaining configuration, and follow its \`model\`, \`longLived\`, \`topicBranches\` (prefix/start point/merge target) and \`naming\` rules.**',
     '',
@@ -146,7 +146,7 @@ const EN_SETUP_SKILL = {
   whenToUse: SETUP_SKILL.whenToUse,
   source: 'runtime',
   content: [
-    '# Git Branch Conventions plugin installation and self-check (git-branch-spec-setup)',
+    '# Git Branching Spec plugin installation and self-check (git-branch-spec-setup)',
     '',
     'After installing the plugin, verify that these artifacts and fields are ready:',
     '1. Prebuilt sidecar: \`bin/dsh-git-branch-spec-core.exe\` (win-x64). If missing, run \`node scripts/build-core.mjs\` (requires the Rust toolchain) or use the prebuilt artifact for your platform.',
@@ -159,7 +159,7 @@ const EN_SETUP_SKILL = {
 };
 
 const EN_PROMPT_SECTION_TEXT =
-  '[Git Branch Conventions] After the user states a task, first call \`git_branch_model\` action=task-plan (with intent) to get candidate branches and suggestions. If it returns needInput:true and reason:"no-model", first use the question tool to ask whether to select a branch model (list modelChoices label + intro, include "Not now"); after agreement use action=select and re-run task-plan; if declined stop and do not call action=create. Choose the working branch by model policy and priority: create/switch directly when confident and tell the user; ask with the question tool only when unsure. When the task is complete and the working tree is clean, use action=merge-status and ask whether to merge if it can merge without conflicts. Always confirm delete/merge/rename first. Change permission is checked against branch-type policy: the plugin installs git hooks; direct commits on long-lived branches and non-compliant merges are blocked. If already on a long-lived branch, first use migrate-to-topic to move changes to a new branch. Hard rules: every task round starts with task-plan; when complete use merge-status and ask about merging; never end silently. If you suspect a failure, run \`node scripts/selfcheck.mjs\`. See the \`git-branch-spec\` skill for the full flow.';
+  '[Git Branching Spec] After the user states a task, first call \`git_branch_model\` action=task-plan (with intent) to get candidate branches and suggestions. If it returns needInput:true and reason:"no-model", first use the question tool to ask whether to select a branch model (list modelChoices label + intro, include "Not now"); after agreement use action=select and re-run task-plan; if declined stop and do not call action=create. Choose the working branch by model policy and priority: create/switch directly when confident and tell the user; ask with the question tool only when unsure. When the task is complete and the working tree is clean, use action=merge-status and ask whether to merge if it can merge without conflicts. Always confirm delete/merge/rename first. Change permission is checked against branch-type policy: the plugin installs git hooks; direct commits on long-lived branches and non-compliant merges are blocked. If already on a long-lived branch, first use migrate-to-topic to move changes to a new branch. Hard rules: every task round starts with task-plan; when complete use merge-status and ask about merging; never end silently. If you suspect a failure, run \`node scripts/selfcheck.mjs\`. See the \`git-branch-spec\` skill for the full flow.';
 
 export function buildAssistantContent(lang) {
   const en = String(lang || '').toLowerCase().startsWith('en');

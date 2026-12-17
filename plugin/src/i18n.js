@@ -12,7 +12,7 @@ export const HOST_EN = {
   '影响：没有找到系统 Git，插件无法管理分支。': 'Impact: system Git was not found; the plugin cannot manage branches.',
   '下一步：安装 Git（git --version 能运行）后重试。': 'Next: install Git (so git --version works) and retry.',
   '功能：这个仓库还没有选过分支模型。': 'Function: no branch model has been selected for this repository yet.',
-  '下一步：用提问工具问用户要不要用「Git 分支规范」帮他选一个。': 'Next: use the question tool to ask the user whether they want to select a Git branch model.',
+  '下一步：用提问工具问用户要不要用「Git 分支规范」帮他选一个。': 'Next: use the question tool to ask the user whether they want Git Branching Spec to help them select a branch model.',
   '下一步：按 modelChoices 的 label + intro 列出四种模型，并给「先不选」选项。': 'Next: list the four models using modelChoices label + intro, and include a "Not now" option.',
   '下一步：用户同意后调用 git_branch_model action=select，成功后再调用 action=task-plan。': 'Next: after the user agrees, call git_branch_model action=select, then action=task-plan.',
   '边界：用户拒绝或未选择则不做任何分支操作。': 'Boundary: if the user declines or does not choose, do not perform any branch operations.',
@@ -250,7 +250,7 @@ export const TOOL_PARAM_ZH = {
 };
 export const COMMAND_DESCRIPTION = {
   zh: '显示当前工作区仓库以用于 Git 分支规范',
-  en: 'Show the current workspace repository for Git branch conventions',
+  en: 'Show the current workspace repository for Git Branching Spec',
 };
 
 export function localizeToolDefinition(def, lang) {
