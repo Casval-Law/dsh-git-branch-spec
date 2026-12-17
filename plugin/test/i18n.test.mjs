@@ -145,6 +145,13 @@ test('client dictionary covers Chinese strings and locale service drives live la
   assert.equal(i18n.tr('Git 仓库：已识别（origin）'), 'Git repository: detected (origin)');
   assert.equal(i18n.tr('Git 仓库：未识别'), 'Git repository: not detected');
   assert.equal(i18n.tr('仓库中的提交情况：未提交 1 项 · 用户决议暂不提交 2 项 · 本分支领先 main 3 个提交。'), 'Commit state in repository: uncommitted 1 items · deferred by user 2 items · this branch is ahead of main by 3 commits.');
+  assert.equal(i18n.tr('main（当前） · 长期'), 'main (current) · long-lived');
+  assert.equal(i18n.tr('feature/demo（当前） · 任务分支'), 'feature/demo (current) · task branch');
+  assert.equal(i18n.tr('old（当前） · 已合并'), 'old (current) · merged');
+  assert.equal(i18n.tr('main（当前）'), 'main (current)');
+  for (const s of ['main（当前） · 长期', 'feature/demo（当前） · 任务分支', 'old（当前） · 已合并', 'main（当前）']) {
+    assert.doesNotMatch(i18n.tr(s), /[\u4e00-\u9fff]/);
+  }
   const nav = slots.find((s) => s.spec.name === 'sidebar.panellist');
   assert.equal(nav.spec.label(), 'Git Branch Conventions');
   current = 'zh';

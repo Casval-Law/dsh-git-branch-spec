@@ -454,6 +454,7 @@ window.__ModuleLoader__.load({
       [/^清理已合并分支（(\d+)）$/, (m) => `Clean up merged branches (${m[1]})`],
       [/^将删除以下已合并分支：(.*)。$/, (m) => `The following merged branches will be deleted: ${m[1].replace(/、/g, ', ')}.`],
       [/^领先 (\d+) · 落后 (\d+)$/, (m) => `ahead ${m[1]} · behind ${m[2]}`],
+      [/^(.+?)（当前）( · 长期| · 任务分支)?( · 已合并)?$/, (m) => `${m[1]} (current)${m[2] ? lookupEn(m[2]) : ''}${m[3] ? lookupEn(m[3]) : ''}`],
       [/^(长期|任务分支|其他分支)( · 已合并)?$/, (m) => `${lookupEn(m[1])}${m[2] ? ' · merged' : ''}`],
       [/^未合并 (\d+) 个提交，确认删除？$/, (m) => `Unmerged ${m[1]} commits, delete?`],
       [/^当前仓库尚无提交，(.*?) 尚无实际分支引用。$/, (m) => `This repository has no commits yet; ${m[1]} has no actual branch refs yet.`],
