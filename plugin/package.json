@@ -48,6 +48,8 @@
     "locale/*.json",
     "docs",
     "icon.svg",
+    "assets",
+    "screenshots.json",
     "bin",
     "scripts",
     "LICENSE",
