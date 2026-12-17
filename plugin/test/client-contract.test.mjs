@@ -336,6 +336,8 @@ test('Round 11: 合并区说明组、按钮文案与无目标状态', () => {
   const block = src.slice(i, j);
   assert.ok(i >= 0 && j > i);
   assert.match(block, /\{ style: \{ marginTop: 30, padding: '0 10px' \} \},/);
+  // 「合并分支」说明组与底部说明组共用 BTN_HELP 排版（12px / secondary / 1.7）
+  assert.match(block, /h\('div', \{ style: \{ \.\.\.BTN_HELP, marginTop: 10 \} \},\s*\n\s*h\(TipGroup, \{ label: '合并分支', tip: BTN_TIPS\.merge, first: true \}\)/);
   const status = block.indexOf("仓库中的提交情况：未提交 ");
   const group = block.indexOf("h(TipGroup, { label: '合并分支', tip: BTN_TIPS.merge, first: true })");
   const table = block.indexOf("h(UncommittedTable, { items: mergeInfo.uncommittedItems, busy, onToggle: toggleKeepUncommitted }),");

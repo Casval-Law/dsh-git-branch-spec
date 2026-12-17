@@ -2211,7 +2211,7 @@ window.__ModuleLoader__.load({
                     mergeActionable ? '合并到 ' + mergeInfo.target : '合并分支'
                   )
                 ),
-                h('div', { style: { marginTop: 10 } },
+                h('div', { style: { ...BTN_HELP, marginTop: 10 } },
                   h(TipGroup, { label: '合并分支', tip: BTN_TIPS.merge, first: true })
                 ),
                 h(UncommittedTable, { items: mergeInfo.uncommittedItems, busy, onToggle: toggleKeepUncommitted }),
