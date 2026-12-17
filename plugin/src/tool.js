@@ -13,9 +13,9 @@ export function registerTool(adapter, service, i18n) {
       properties: {
         action: {
           type: 'string',
-          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge', 'merge-status', 'guard', 'migrate-to-topic'],
+          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge', 'merge-status', 'version-policy', 'guard', 'migrate-to-topic'],
           description:
-            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide where pending changes belong; task-plan: read-only plan after the user states a task (current branch, unmerged candidates, suggested type/name); when it returns needInput reason "no-model", ask the user whether to select a branch model (see modelChoices) before other work; switch/rename/delete/merge: branch operations (rename/delete/merge need confirmation).',
+            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide where pending changes belong; task-plan: read-only plan after the user states a task (current branch, unmerged candidates, suggested type/name); when it returns needInput reason "no-model", ask the user whether to select a branch model (see modelChoices) before other work; merge-status: readiness plus versionAdvice (if status is "needs-policy", ask the user to choose a version rule from versionAdvice.choices, then call version-policy with the chosen id); version-policy: read or save the user-approved version bump rule (versionRule), never assume one before the user chooses; switch/rename/delete/merge: branch operations (rename/delete/merge need confirmation).',
         },
         model: {
           type: 'string',
@@ -53,6 +53,11 @@ export function registerTool(adapter, service, i18n) {
         intent: {
           type: 'string',
           description: 'Short description of the pending work, for action=task-plan / ensure-branch (helps pick the target branch and suggest a type/name).',
+        },
+        versionRule: {
+          type: 'string',
+          enum: ['semver', 'semver-always', 'always-patch', 'manual'],
+          description: 'For action=version-policy: the version bump rule the user explicitly chose from the choices returned in merge-status versionAdvice. Omit to read the current rule.',
         },
         base: { type: 'string', description: 'Optional start point override for a start / create (e.g. fork a sub-branch from the current task branch).' },
         args: {
@@ -180,6 +185,8 @@ export function registerTool(adapter, service, i18n) {
         }
         case 'merge-status':
           return service.mergeReadiness(cwd, args.name, args.into);
+        case 'version-policy':
+          return service.versionPolicy(cwd, args.versionRule);
         case 'guard': {
           const sub = String(args.guardAction || 'status');
           if (sub === 'status') return service.hookStatus(cwd);

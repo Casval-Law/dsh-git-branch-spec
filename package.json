@@ -1,7 +1,7 @@
 {
   "name": "dsh-git-branch-spec-workspace",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A task-driven Git branching model specification and automation plugin for DSH.",
   "type": "module",
   "license": "MIT",

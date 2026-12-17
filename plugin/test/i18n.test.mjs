@@ -44,6 +44,8 @@ test('translateHostString translates static and dynamic messages; English has no
     '已切换到 feat/login；本地改动与目标分支冲突，未能自动恢复，已原样保存在 stash（可用 git stash pop 取出后手动解决）。',
     '长期分支上有 2 个未推送提交。确认要连同提交一起迁移吗？迁移会把 main 回退到上游位置。',
     '影响：当前目录还不是 Git 仓库，插件无法管理分支。\n下一步：在面板点「创建 git 仓库」，或换到 Git 仓库目录后再试。',
+    '功能：这个仓库还没有版本升级规则。\n下一步：用提问工具按 choices 的 label + intro 询问用户采用哪种版本规则，并给「暂不设置」选项。\n下一步：用户选择后调用 git_branch_model action=version-policy 带 versionRule=所选 id，然后重新调用 action=merge-status。\n边界：用户未选择前不要建议或修改版本号。',
+    '建议将版本号从 0.1.1 升级到 0.1.2（patch）。',
   ];
   for (const s of samples) {
     const en = translateHostString(s, 'en');
@@ -52,6 +54,8 @@ test('translateHostString translates static and dynamic messages; English has no
     assert.equal(translateHostString(s, 'zh'), s);
   }
   assert.equal(translateHostString('已切换到 main', 'en'), 'Switched to main');
+  assert.equal(translateHostString('严格语义化版本', 'en'), 'Strict semantic versioning');
+  assert.equal(translateHostString('建议将版本号从 0.1.1 升级到 0.1.2（patch）。', 'en'), 'Suggested version bump: 0.1.1 -> 0.1.2 (patch).');
   assert.equal(translateHostString('未提交', 'zh'), '未提交');
 });
 

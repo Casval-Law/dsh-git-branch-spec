@@ -2,12 +2,13 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createService } from '../src/service.js';
 import { BRANCH_MODEL_SKILL, PROMPT_SECTION_TEXT } from '../src/assistant.js';
+import { registerTool } from '../src/tool.js';
 
 function makeRepo() {
   const dir = mkdtempSync(join(tmpdir(), 'gbs-service-test-'));
@@ -311,4 +312,102 @@ test('capabilities 的 version 是插件版本，sidecar 版本单独放在 core
   assert.equal(caps.coreVersion, '0.1.0');
   assert.equal(caps.protocol, 1);
   assert.equal(caps.name, 'dsh-git-branch-spec-core');
+});
+
+function addVersionManifest(dir) {
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo-pkg', version: '0.1.1' }, null, 2) + '\n');
+  execFileSync('git', ['add', '-A'], { cwd: dir });
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-q', '-m', 'chore: add package manifest'], { cwd: dir });
+}
+
+test('版本升级规则首次询问并持久化，批准后才在 merge-status 给建议', async () => {
+  const dir = makeRepo();
+  try {
+    addVersionManifest(dir);
+    writeModelRecord(dir, 'github-flow');
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'chore: record'], { cwd: dir });
+    execFileSync('git', ['checkout', '-q', '-b', 'feature/topic'], { cwd: dir });
+    writeFileSync(join(dir, 'feature.txt'), 'x\n');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'fix: popover refresh'], { cwd: dir });
+    const svc = makeService();
+    let rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.ready, true);
+    assert.equal(rd.data.versionAdvice.status, 'needs-policy');
+    assert.equal(rd.data.versionAdvice.rule, null);
+    assert.equal(rd.data.versionAdvice.suggestedVersion, null);
+    assert.equal(rd.data.versionAdvice.choices.length, 4);
+    assert.match(rd.data.versionAdvice.hint, /提问/);
+    const policyPath = join(dir, '.dsh', 'config', 'dsh-git-branch-spec', 'version-policy.json');
+    assert.equal(existsSync(policyPath), false);
+    const bad = await svc.versionPolicy(dir, 'auto');
+    assert.equal(bad.ok, false);
+    const set = await svc.versionPolicy(dir, 'semver');
+    assert.equal(set.ok, true);
+    assert.equal(set.data.rule, 'semver');
+    assert.equal(JSON.parse(readFileSync(policyPath, 'utf8')).approved, true);
+    rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.versionAdvice.status, 'suggest');
+    assert.equal(rd.data.versionAdvice.rule, 'semver');
+    assert.equal(rd.data.versionAdvice.bump, 'patch');
+    assert.equal(rd.data.versionAdvice.suggestedVersion, '0.1.2');
+    assert.equal(rd.data.versionAdvice.analysis.fix, 1);
+    const got = await svc.versionPolicy(dir);
+    assert.equal(got.data.rule, 'semver');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('版本建议按用户批准规则计算，已升版本的节点不重复建议', async () => {
+  const dir = makeRepo();
+  try {
+    addVersionManifest(dir);
+    writeModelRecord(dir, 'github-flow');
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'chore: record'], { cwd: dir });
+    execFileSync('git', ['checkout', '-q', '-b', 'feature/topic'], { cwd: dir });
+    writeFileSync(join(dir, 'feature.txt'), 'x\n');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'feat: add version advice'], { cwd: dir });
+    const svc = makeService();
+    await svc.versionPolicy(dir, 'semver');
+    let rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.versionAdvice.bump, 'minor');
+    assert.equal(rd.data.versionAdvice.suggestedVersion, '0.2.0');
+    await svc.versionPolicy(dir, 'always-patch');
+    rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.versionAdvice.bump, 'patch');
+    assert.equal(rd.data.versionAdvice.suggestedVersion, '0.1.2');
+    await svc.versionPolicy(dir, 'manual');
+    rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.versionAdvice.status, 'manual');
+    assert.equal(rd.data.versionAdvice.suggestedVersion, null);
+    await svc.versionPolicy(dir, 'semver');
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo-pkg', version: '0.1.2' }, null, 2) + '\n');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'chore(release): 0.1.2'], { cwd: dir });
+    rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.versionAdvice.status, 'already-bumped');
+    assert.equal(rd.data.versionAdvice.suggestedVersion, null);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('git_branch_model 暴露 version-policy 动作，助手规则包含版本升级建议', async () => {
+  let def;
+  const adapter = { registerTool(d) { def = d; return () => {}; } };
+  const calls = [];
+  const fakeService = { cwdFor: async () => '/tmp/x', versionPolicy: async (cwd, rule) => { calls.push([cwd, rule]); return { ok: true, data: { rule } }; } };
+  registerTool(adapter, fakeService, null);
+  assert.ok(def.parameters.properties.action.enum.includes('version-policy'));
+  assert.ok(def.parameters.properties.versionRule);
+  const out = await def.execute({ action: 'version-policy', versionRule: 'semver', cwd: '/tmp/x' }, {});
+  assert.equal(out.ok, true);
+  assert.deepEqual(calls[0], ['/tmp/x', 'semver']);
+  assert.match(BRANCH_MODEL_SKILL.content, /versionAdvice/);
+  assert.match(BRANCH_MODEL_SKILL.content, /version-policy/);
+  assert.match(PROMPT_SECTION_TEXT, /versionAdvice/);
 });
