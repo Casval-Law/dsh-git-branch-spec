@@ -261,6 +261,7 @@ window.__ModuleLoader__.load({
   "刷新": "Refresh",
   "还没有 Git 仓库，暂无分支可展示。": "No Git repository yet; there are no branches to show.",
   "在上方「选择仓库」里点「创建 git 仓库」。": "Use \"Create git repository\" in \"Select repository\" above.",
+  "清理已合并分支": "Clean up merged branches",
   "清理已合并分支（": "Clean up merged branches (",
   "将删除以下已合并分支：": "The following merged branches will be deleted: ",
   "确认清理": "Confirm cleanup",
@@ -310,6 +311,8 @@ window.__ModuleLoader__.load({
   "工作区干净，可以合并。": "Working tree is clean; ready to merge.",
   "影响：有未提交项，合并被拦住。": "Impact: there are uncommitted items; merge is blocked.",
   "下一步：在下方未提交表格里「纳入暂不提交」，或提交后再合并。": "Next: mark them as \"Decided not to commit yet\" in the uncommitted table below, or commit before merging.",
+  "合并分支": "Merge branch",
+  "当前分支不可合并。": "This branch cannot be merged.",
   "合并到 ": "Merge into ",
   "确认合并到 ": "Confirm merge into ",
   "将把 ": "Will merge ",
@@ -459,6 +462,8 @@ window.__ModuleLoader__.load({
       [/^未合并 (\d+) 个提交，确认删除？$/, (m) => `Unmerged ${m[1]} commits, delete?`],
       [/^当前仓库尚无提交，(.*?) 尚无实际分支引用。$/, (m) => `This repository has no commits yet; ${m[1]} has no actual branch refs yet.`],
       [/^切换到分支 (.*?)？$/, (m) => `Switch to branch ${m[1]}?`],
+      [/^仓库中的提交情况：未提交 (\d+) 项 · 用户决议暂不提交 (\d+) 项 · 本分支领先 (.*?) (\d+) 个提交。当前分支不可合并。$/, (m) => `Commit state in repository: uncommitted ${m[1]} items · deferred by user ${m[2]} items · this branch is ahead of ${m[3]} by ${m[4]} commits. This branch cannot be merged.`],
+      [/^仓库中的提交情况：未提交 (\d+) 项 · 用户决议暂不提交 (\d+) 项。当前分支不可合并。$/, (m) => `Commit state in repository: uncommitted ${m[1]} items · deferred by user ${m[2]} items. This branch cannot be merged.`],
       [/^仓库中的提交情况：未提交 (\d+) 项 · 用户决议暂不提交 (\d+) 项 · 本分支领先 (.*?) (\d+) 个提交。$/, (m) => `Commit state in repository: uncommitted ${m[1]} items · deferred by user ${m[2]} items · this branch is ahead of ${m[3]} by ${m[4]} commits.`],
       [/^切换分支时，改动可能随工作区带到 (.*)。$/, (m) => `When switching branches, changes may be carried to ${m[1]}.`],
       [/^合并到 (.*)$/, (m) => `Merge into ${m[1]}`],
@@ -536,7 +541,7 @@ window.__ModuleLoader__.load({
     const API = '/api/dsh-git-branch-spec';
     const LS_LOC = 'dsh-git-branch-spec.entryLocation';
     const LS_PATH = 'dsh-git-branch-spec.repoPath';
-    const VERSION = '0.1.1';
+    const VERSION = '0.1.3';
     const REPO_URL = 'https://github.com/Casval-Law/dsh-git-branch-spec';
 
     // Hover / focus affordances for the plugin's own buttons (DSH conventions).
@@ -1105,7 +1110,8 @@ window.__ModuleLoader__.load({
       风险: '旧分支（如 develop）将变为普通分支。',
     };
     const ROW = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 8px' };
-    const BRANCH_GRID = '1.5fr 0.7fr 0.8fr 1.1fr 0.6fr 1.3fr';
+    const BRANCH_GRID = 'minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 0.6fr) minmax(0, 1.3fr)';
+    const BRANCH_CELL = { minWidth: 0, overflowWrap: 'anywhere' };
     const CODE = {
       fontFamily: 'var(--dsw-font-mono, ui-monospace, monospace)',
       fontSize: 12,
@@ -1151,9 +1157,9 @@ window.__ModuleLoader__.load({
     // Columns size proportionally so the whole table fits without sideways
     // scrolling.
     function BranchSpec(rules) {
-      const cols = '13% 13% 18% 40% 16%';
+      const cols = 'minmax(0, 13%) minmax(0, 13%) minmax(0, 18%) minmax(0, 40%) minmax(0, 16%)';
       const head = { padding: '10px 10px', fontSize: 12, fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' };
-      const cell = { padding: '10px 10px', fontSize: 12, lineHeight: 1.6, verticalAlign: 'top', color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' };
+      const cell = { padding: '10px 10px', fontSize: 12, lineHeight: 1.6, verticalAlign: 'top', color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere', minWidth: 0 };
       return h(
         'div',
         { style: { borderTop: '2px solid var(--dsw-alias-label-secondary)', borderBottom: '2px solid var(--dsw-alias-label-secondary)', margin: 0 } },
@@ -1196,7 +1202,7 @@ window.__ModuleLoader__.load({
               key: i,
               style: {
                 display: 'grid',
-                gridTemplateColumns: '180px 1fr',
+                gridTemplateColumns: '180px minmax(0, 1fr)',
                 gap: 16,
                 alignItems: 'start',
                 padding: '10px 2px',
@@ -1205,7 +1211,7 @@ window.__ModuleLoader__.load({
               },
             },
             h('span', { style: { color: 'var(--dsw-alias-label-primary)', fontWeight: 600, whiteSpace: 'nowrap' } }, label),
-            h('span', { style: { color: 'var(--dsw-alias-label-primary)' } }, value)
+            h('span', { style: { color: 'var(--dsw-alias-label-primary)', minWidth: 0, overflowWrap: 'anywhere' } }, value)
           )
         )
       );
@@ -1214,9 +1220,9 @@ window.__ModuleLoader__.load({
     function UncommittedTable(props) {
       const items = (props.items || []).slice().sort((a, b) => a.category === b.category ? 0 : a.category === 'uncommitted' ? -1 : 1);
       if (!items.length) return null;
-      const cols = '56px 1.35fr 1.15fr 1.25fr 104px';
+      const cols = '56px minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 104px';
       const head = { padding: '8px 10px', fontSize: 12, fontWeight: 600, color: 'var(--dsw-alias-label-secondary)' };
-      const cell = { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, verticalAlign: 'top', color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' };
+      const cell = { padding: '8px 10px', fontSize: 12, lineHeight: 1.5, verticalAlign: 'top', color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere', minWidth: 0 };
       return h('div', { style: { marginTop: 8 } },
         h('div', { 'aria-hidden': true, style: { height: 16 } }),
         h('div', { style: { fontSize: 12, fontWeight: 600, marginBottom: 3 } }, '未提交表格'),
@@ -1493,7 +1499,7 @@ window.__ModuleLoader__.load({
           const md = m && (m.data || m);
           const next = md && (md.mergeable || md.dirty || md.blockedByUncommitted) ? md : null;
           setMergeInfo(next);
-          if (!next) setMergeConfirm(false);
+          if (!next || !next.mergeable || !next.target || next.blockedByUncommitted) setMergeConfirm(false);
         } catch {
           setMergeInfo(null);
         }
@@ -1837,6 +1843,9 @@ window.__ModuleLoader__.load({
       // 未建仓库：完整面板照常渲染，各卡以空状态呈现并禁用依赖仓库的操作。
       const repoMissing = !!(result && !repoDetected);
       const cleanupCandidates = branchList.filter((b) => b.role === 'topic' && b.merged && !b.current).map((b) => b.name);
+      const cleanupVisible = !repoMissing && cleanupCandidates.length > 0 && !cleanupConfirm;
+      const mergeTargetKnown = !!(mergeInfo && mergeInfo.target);
+      const mergeActionable = !!(mergeInfo && mergeInfo.mergeable && mergeInfo.target);
       const topicUnmerged = branchList.filter((b) => b.role === 'topic' && b.unmerged && b.ahead > 0).length;
       const healthSummary = branchList.length
         ? '分支健康：' + branchList.length + ' 个分支 · ' + cleanupCandidates.length + ' 条已合并可清理 · ' + topicUnmerged + ' 条任务分支有未合并提交'
@@ -2052,28 +2061,6 @@ window.__ModuleLoader__.load({
                 ] })
               )
             : healthSummary ? h('div', { style: { ...SUB, marginTop: 4, marginBottom: 6 } }, h(LeadLabel, { text: healthSummary })) : null,
-          !repoMissing && cleanupCandidates.length && !cleanupConfirm
-            ? h(
-                'div',
-                { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '0 10px', marginBottom: 4 } },
-                h(TipBlock, { tip: BTN_TIPS.cleanup, style: { marginRight: 8, textAlign: 'right', marginTop: 0 } }),
-                h('button', { type: 'button', style: BTN, disabled: busy, title: tipText(BTN_TIPS.cleanup), onClick: () => setCleanupConfirm(true) }, '清理已合并分支（' + cleanupCandidates.length + '）')
-              )
-            : null,
-          cleanupConfirm
-            ? h(
-                'div',
-                { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
-                h('div', { style: { fontSize: 13, marginBottom: 4 } }, h(LeadLabel, { text: '将删除以下已合并分支：' + cleanupCandidates.join('、') + '。' })),
-                h(TipBlock, { tip: BTN_TIPS.cleanup, style: { marginBottom: 8 } }),
-                h(
-                  'div',
-                  { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
-                  h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setCleanupConfirm(false) }, '取消'),
-                  h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: doCleanupMerged }, '确认清理')
-                )
-              )
-            : null,
           !repoMissing && firstScreen && !branchShowAll
             ? h('button', { type: 'button', style: BTN, onClick: () => setBranchShowAll(true) }, '展开查看当前分支（可选）')
             : null,
@@ -2085,24 +2072,19 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { style: { display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, padding: '8px 10px', borderBottom: '1px solid var(--dsw-alias-label-secondary)', fontSize: 12, color: 'var(--dsw-alias-label-secondary)', fontWeight: 600 } },
-              h('span', null, '分支'), h('span', null, '类型'), h('span', null, '起点'), h('span', null, '合并目标'), h('span', null, '当前'), h('span', null, '操作')
+              h('span', { style: { minWidth: 0 } }, '分支'), h('span', { style: { minWidth: 0 } }, '类型'), h('span', { style: { minWidth: 0 } }, '起点'), h('span', { style: { minWidth: 0 } }, '合并目标'), h('span', { style: { minWidth: 0 } }, '当前'), h('span', { style: { minWidth: 0 } }, '操作')
             ),
             branchList.length
               ? branchList.map((b) =>
                   h(
                     'div',
-                    { key: b.name, style: { display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, padding: '8px 10px', alignItems: 'center', fontSize: 13 } },
-                    h(
-                      'div',
-                      null,
-                      h('div', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: b.current ? 'var(--dsw-alias-state-business-primary)' : 'inherit', fontWeight: b.current ? 600 : 400 } }, b.name),
-                      h('div', { style: { fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } }, ['领先 ' + (b.ahead || 0) + ' · 落后 ' + (b.behind || 0), b.lastCommit ? h('span', { key: 'recent' }, ' · ', h('span', { style: { fontWeight: 600 } }, '最近：'), b.lastCommit.subject) : null])
-                    ),
-                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.role === 'longlived' ? '长期' : b.role === 'topic' ? '任务分支' : '其他分支') + (b.merged ? ' · 已合并' : '')),
-                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, b.startPoint || '—'),
-                    h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, (b.mergeTo && b.mergeTo.length ? b.mergeTo.join('、') : '—')),
-                    h('span', { style: { color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
-                    h('div', { style: { display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'wrap' } },
+                    { key: b.name, style: { display: 'grid', gridTemplateColumns: BRANCH_GRID, columnGap: 8, rowGap: 2, padding: '8px 10px', alignItems: 'center', fontSize: 13 } },
+                    h('div', { title: b.name, style: { ...BRANCH_CELL, color: b.current ? 'var(--dsw-alias-state-business-primary)' : 'inherit', fontWeight: b.current ? 600 : 400 } }, b.name),
+                    h('span', { style: { ...BRANCH_CELL, color: 'var(--dsw-alias-label-secondary)' } }, (b.role === 'longlived' ? '长期' : b.role === 'topic' ? '任务分支' : '其他分支') + (b.merged ? ' · 已合并' : '')),
+                    h('span', { style: { ...BRANCH_CELL, color: 'var(--dsw-alias-label-secondary)' } }, b.startPoint || '—'),
+                    h('span', { style: { ...BRANCH_CELL, color: 'var(--dsw-alias-label-secondary)' } }, (b.mergeTo && b.mergeTo.length ? b.mergeTo.join('、') : '—')),
+                    h('span', { style: { ...BRANCH_CELL, color: 'var(--dsw-alias-state-business-primary)' } }, b.current ? '● 当前分支' : ''),
+                    h('div', { style: { ...BRANCH_CELL, display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'wrap' } },
                       rowAction && rowAction.name === b.name && rowAction.kind === 'rename'
                         ? h('div', { style: { display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' } },
                             h('input', { style: { ...INPUT, minWidth: 140, padding: '2px 6px' }, placeholder: '新分支名', value: branchRenameVal, onChange: (e) => setBranchRenameVal(e.target.value) }),
@@ -2115,11 +2097,16 @@ window.__ModuleLoader__.load({
                               h('button', { style: { ...BTN, padding: '2px 8px' }, disabled: busy, onClick: () => { setRowAction(null); setBranchDelAhead(0); setBranchMsgP(''); } }, '取消'),
                               h('button', { className: 'gbs-primary', style: { ...BTN_DANGER_PRIMARY, padding: '2px 8px' }, disabled: busy, title: tipText(BTN_TIPS.deleteConfirm), onClick: () => doDeleteBranch(b.name, !!branchDelAhead) }, branchDelAhead ? '确认删除（不可恢复）' : '确认删除')
                             )
-                          : h('div', { style: { display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'wrap' } },
+                          : h('div', { style: { ...BRANCH_CELL, display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'wrap' } },
                               h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy || b.current, title: b.current ? '已在当前分支' : tipText(BTN_TIPS.switch), onClick: () => { setRowAction({ name: b.name, kind: 'switch-confirm' }); loadSwitchPlan(b.name); } }, '切换'),
                               h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, title: tipText(BTN_TIPS.rename), onClick: () => { setRowAction({ name: b.name, kind: 'rename' }); setBranchRenameVal(b.name); } }, '重命名'),
                               h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy || b.current, title: b.current ? '不能删除当前分支' : tipText(BTN_TIPS.delete), onClick: () => { setRowAction({ name: b.name, kind: 'delete' }); setBranchDelAhead(0); setBranchMsgP(''); } }, '删除')
                             )
+                    ),
+                    h(
+                      'div',
+                      { style: { gridColumn: '1', ...BRANCH_CELL, fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
+                      ['领先 ' + (b.ahead || 0) + ' · 落后 ' + (b.behind || 0), b.lastCommit ? h('span', { key: 'recent' }, ' · ', h('span', { style: { fontWeight: 600 } }, '最近：'), b.lastCommit.subject) : null]
                     )
                   )
                 )
@@ -2157,50 +2144,79 @@ window.__ModuleLoader__.load({
                 )
               )
             : null,
-          h('div', { style: { ...BTN_HELP, padding: '0 10px' } },
-            h(TipGroup, { label: '切换', tip: BTN_TIPS.switch, first: true }),
+          cleanupVisible
+            ? h(
+                'div',
+                { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', padding: '0 10px', marginTop: 10 } },
+                h('button', { type: 'button', style: BTN, disabled: busy, title: tipText(BTN_TIPS.cleanup), onClick: () => setCleanupConfirm(true) }, '清理已合并分支（' + cleanupCandidates.length + '）')
+              )
+            : null,
+          cleanupConfirm
+            ? h(
+                'div',
+                { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
+                h('div', { style: { fontSize: 13, marginBottom: 4 } }, h(LeadLabel, { text: '将删除以下已合并分支：' + cleanupCandidates.join('、') + '。' })),
+                h(TipBlock, { tip: BTN_TIPS.cleanup, style: { marginBottom: 8 } }),
+                h(
+                  'div',
+                  { style: { display: 'flex', gap: 8, justifyContent: 'flex-end' } },
+                  h('button', { type: 'button', style: BTN, disabled: busy, onClick: () => setCleanupConfirm(false) }, '取消'),
+                  h('button', { type: 'button', className: 'gbs-primary', style: BTN_PRIMARY, disabled: busy, onClick: doCleanupMerged }, '确认清理')
+                )
+              )
+            : null,
+          h('div', { style: { ...BTN_HELP, padding: '0 10px', marginTop: cleanupVisible ? 10 : 8 } },
+            cleanupVisible ? h(TipGroup, { label: '清理已合并分支', tip: BTN_TIPS.cleanup, first: true }) : null,
+            h(TipGroup, { label: '切换', tip: BTN_TIPS.switch, first: !cleanupVisible }),
             h(TipGroup, { label: '重命名', tip: BTN_TIPS.rename }),
             h(TipGroup, { label: '删除', tip: BTN_TIPS.delete })
           ),
           mergeInfo
             ? h(
                 'div',
-                { style: { marginTop: 10, padding: '0 10px' } },
+                { style: { marginTop: 30, padding: '0 10px' } },
                 h(
                   'div',
                   { style: { display: 'grid', gridTemplateColumns: BRANCH_GRID, gap: 8, alignItems: 'center' } },
                   h(
                     'div',
-                    { style: { ...SUB, gridColumn: '1 / span 5' } },
-                    h(LeadLabel, { text: '仓库中的提交情况：未提交 ' + (mergeInfo.uncommittedCount || 0) + ' 项 · 用户决议暂不提交 ' + (mergeInfo.deferredCount || 0) + ' 项 · 本分支领先 ' + mergeInfo.target + ' ' + (mergeInfo.ahead || 0) + ' 个提交。' }),
-                    h('div', { style: { marginTop: 2 } },
-                      h(TipLines, { items: [
-                        mergeInfo.blockedByUncommitted
-                          ? { 影响: '存在未提交项，合并已被阻止。' }
-                          : mergeInfo.deferredCount
-                            ? { 影响: '用户决议暂不提交项不影响合并判定。' }
-                            : null,
-                        mergeInfo.dirty ? { 影响: '未提交项不会计入合并提交。' } : null,
-                        mergeInfo.dirty ? { 风险: '切换分支时，改动可能随工作区带到 ' + mergeInfo.target + '。' } : null,
-                      ] }),
-                      mergeInfo.blockedByUncommitted
-                        ? h(LeadLabel, { text: '下一步：在下方未提交表格中「纳入暂不提交」，或提交后再合并。' })
-                        : (!mergeInfo.dirty && !mergeInfo.deferredCount ? '工作区干净，可以合并。' : null)
-                    )
+                    { style: { ...SUB, minWidth: 0, overflowWrap: 'anywhere', gridColumn: '1 / span 5' } },
+                    h(LeadLabel, { text: '仓库中的提交情况：未提交 ' + (mergeInfo.uncommittedCount || 0) + ' 项 · 用户决议暂不提交 ' + (mergeInfo.deferredCount || 0) + ' 项' + (mergeTargetKnown
+                      ? ' · 本分支领先 ' + mergeInfo.target + ' ' + (mergeInfo.ahead || 0) + ' 个提交。' + (!mergeActionable ? '当前分支不可合并。' : '')
+                      : '。' + (!mergeActionable ? '当前分支不可合并。' : '')) }),
+                    mergeActionable
+                      ? h('div', { style: { marginTop: 2 } },
+                          h(TipLines, { items: [
+                            mergeInfo.blockedByUncommitted
+                              ? { 影响: '存在未提交项，合并已被阻止。' }
+                              : mergeInfo.deferredCount
+                                ? { 影响: '用户决议暂不提交项不影响合并判定。' }
+                                : null,
+                            mergeInfo.dirty ? { 影响: '未提交项不会计入合并提交。' } : null,
+                            mergeInfo.dirty ? { 风险: '切换分支时，改动可能随工作区带到 ' + mergeInfo.target + '。' } : null,
+                          ] }),
+                          mergeInfo.blockedByUncommitted
+                            ? h(LeadLabel, { text: '下一步：在下方未提交表格中「纳入暂不提交」，或提交后再合并。' })
+                            : (!mergeInfo.dirty && !mergeInfo.deferredCount ? '工作区干净，可以合并。' : null)
+                        )
+                      : null
                   ),
                   h(
                     'button',
                     {
                       style: { ...BTN, className: 'gbs-primary', gridColumn: 6, justifySelf: 'end' },
-                      disabled: busy || !!mergeInfo.blockedByUncommitted,
-                      title: mergeInfo.blockedByUncommitted ? '影响：有未提交项，合并被拦住。\n下一步：在下方未提交表格里「纳入暂不提交」，或提交后再合并。' : tipText(BTN_TIPS.merge),
-                      onClick: () => { setMergeConfirm(true); loadMergeSwitchPlan(mergeInfo.target); },
+                      disabled: busy || !mergeActionable || !!mergeInfo.blockedByUncommitted,
+                      title: mergeActionable && mergeInfo.blockedByUncommitted ? '影响：有未提交项，合并被拦住。\n下一步：在下方未提交表格里「纳入暂不提交」，或提交后再合并。' : tipText(BTN_TIPS.merge),
+                      onClick: () => { if (!mergeActionable || mergeInfo.blockedByUncommitted) return; setMergeConfirm(true); loadMergeSwitchPlan(mergeInfo.target); },
                     },
-                    '合并到 ' + mergeInfo.target
+                    mergeActionable ? '合并到 ' + mergeInfo.target : '合并分支'
                   )
                 ),
+                h('div', { style: { ...BTN_HELP, marginTop: 10 } },
+                  h(TipGroup, { label: '合并分支', tip: BTN_TIPS.merge, first: true })
+                ),
                 h(UncommittedTable, { items: mergeInfo.uncommittedItems, busy, onToggle: toggleKeepUncommitted }),
-                mergeConfirm
+                mergeConfirm && mergeActionable && !mergeInfo.blockedByUncommitted
                   ? h(
                       'div',
                       { style: { marginTop: 8, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: 10, background: 'var(--dsw-alias-bg-layer-2)' } },
@@ -2744,6 +2760,9 @@ window.__ModuleLoader__.load({
             setSelectedModel(appliedFrom(dd, st));
             setPopBranches(dd.branches || []);
             setPopUnborn(!!dd.unborn);
+            // 小窗打开时已读到最新分支，通知输入框按钮同步刷新，
+            // 避免外部 git switch 后小窗已是新分支、按钮仍显示旧分支名。
+            bumpBranchRefresh();
           } catch {
             if (alive) { setInfo(null); setStatus(null); setPopBranches([]); setPopUnborn(false); }
           }

@@ -1,24 +1,16 @@
-<div align="center">
-  <img src="https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/plugin/icon.svg" width="56" height="56" alt="dsh-git-branch-spec icon" />
-  <h1>dsh-git-branch-spec</h1>
-  <p><strong>Git 分支规范化 —— 高效优雅地管理仓库</strong></p>
-  <p>面向 DSH 的任务驱动型 Git 分支模型规范与自动化插件。</p>
-  <p>四种主流分支模型 · 任务驱动 · 自动化管理</p>
-  <p>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.md"><img src="https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-B85645.svg" alt="简体中文" /></a>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.en.md"><img src="https://img.shields.io/badge/lang-English-3771A4.svg" alt="English" /></a>
-  </p>
-  <p>
-    <a href="https://www.npmjs.com/package/dsh-git-branch-spec"><img src="https://img.shields.io/npm/v/dsh-git-branch-spec.svg?label=version&amp;color=B56C43" alt="npm 版本" /></a>
-    <a href="https://www.npmjs.com/package/dsh-git-branch-spec"><img src="https://img.shields.io/npm/dm/dsh-git-branch-spec.svg?label=downloads&amp;color=8A674F" alt="npm 月下载量" /></a>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml"><img src="https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/stargazers"><img src="https://img.shields.io/github/stars/Casval-Law/dsh-git-branch-spec.svg?label=stars&amp;color=3B77A1" alt="GitHub 星标数" /></a>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-478164.svg" alt="MIT 许可证" /></a>
-    <a href="https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.2%2B-4d6bfe" alt="支持的 DSH 版本：&gt;=0.3.0-rc.2 &lt;0.4.0" /></a>
-  </p>
-</div>
+# dsh-git-branch-spec
 
+![dsh-git-branch-spec icon](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/plugin/icon.svg)
 
+**Git 分支规范化 —— 高效优雅地管理仓库**
+
+面向 DSH 的任务驱动型 Git 分支模型规范与自动化插件。
+
+四种主流分支模型 · 任务驱动 · 自动化管理
+
+[![简体中文](https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-B85645.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.md) [![English](https://img.shields.io/badge/lang-English-3771A4.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.en.md)
+
+[![npm 版本](https://img.shields.io/npm/v/dsh-git-branch-spec.svg?label=version&color=B56C43)](https://www.npmjs.com/package/dsh-git-branch-spec) [![npm 月下载量](https://img.shields.io/npm/dm/dsh-git-branch-spec.svg?label=downloads&color=8A674F)](https://www.npmjs.com/package/dsh-git-branch-spec) [![CI](https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml) [![GitHub 星标数](https://img.shields.io/github/stars/Casval-Law/dsh-git-branch-spec.svg?label=stars&color=3B77A1)](https://github.com/Casval-Law/dsh-git-branch-spec/stargazers) [![MIT 许可证](https://img.shields.io/badge/license-MIT-478164.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/LICENSE) [![支持的 DSH 版本：>=0.3.0-rc.2 <0.4.0](https://img.shields.io/badge/DSH-0.3.0--rc.2%2B-4d6bfe)](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)
 
 ---
 
@@ -159,7 +151,8 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 - **分支预览与切换预检**：完整面板与输入框小窗列出本地分支及角色、起点、合并目标、领先 / 落后与最近提交；切换前先预检，会被目标分支覆盖的本地改动会逐个列出，并给出「先提交再切换」「暂存并切换」「取消」三条出路；暂存后若恢复冲突，改动原样留在 stash 并提示。
 - **可合并时确认，本地完成**：topic 分支与父分支可无冲突合并时提示「合并到 X」，二次确认框列出仓库提交情况；确认后只在本地合并，不推送、不删除已合并分支（被合并分支保留并标注「已合并」）；未提交项可逐项「纳入暂不提交」白名单，仅未提交项会拦住合并。
 - **分支健康与一键清理**：分支卡顶部汇总「N 个分支 · M 条已合并可清理 · K 条任务分支有未合并提交」，可一次清理已合并的 topic 分支（先列名单确认，只删本地分支，不碰长期分支）；重命名、删除等操作同样先确认，删除未合并分支会二次提示不可逆。
-- ** Agent 协同与受管钩子**：注册 `git_branch_model` 工具、`git-branch-spec` 技能与提示词；应用模型后在仓库 `.git/hooks` 安装受管校验（`pre-commit` 管直接提交、`commit-msg` 管合并），按模型策略拦截长期分支直接提交与不合规合并，并提示应合到哪条分支或如何临时绕过（`DSH_GIT_BRANCH_SPEC_BYPASS=1` 或 `--no-verify`）；trunk-based 允许直接提交 `main`；原有钩子会备份并在之后继续执行，停用模型可完整还原。
+- **Agent 协同与受管钩子**：注册 `git_branch_model` 工具、`git-branch-spec` 技能与提示词；应用模型后在仓库 `.git/hooks` 安装受管校验（`pre-commit` 管直接提交、`commit-msg` 管合并），按模型策略拦截长期分支直接提交与不合规合并，并提示应合到哪条分支或如何临时绕过（`DSH_GIT_BRANCH_SPEC_BYPASS=1` 或 `--no-verify`）；trunk-based 允许直接提交 `main`；原有钩子会备份并在之后继续执行，停用模型可完整还原。
+- **版本升级建议**：任务完成、准备合并时，`git_branch_model` 的 `merge-status` 在 `versionAdvice` 中给出当前版本、建议版本与依据；首次先按 `versionAdvice.choices` 询问用户选择版本规则（严格语义化 / 语义化并始终升级 / 始终只升 patch / 不自动建议），用户批准后保存到仓库本地 `.dsh/config/dsh-git-branch-spec/version-policy.json`，之后按该规则提示；插件只给建议，不会未经确认自动改版本号。
 - **可逆与安全边界**：面板与小窗都提供「停用分支模型」，只清除插件配置与模型记录，不删分支、不提交改动；所有仓库操作只在本机完成，不推送、不建远端。
 
 界面上的分支列表、健康摘要、合并提示与运行结果都来自本地仓库的实时读取，不是预设示意；模型记录与暂不提交白名单只写入仓库本地配置，不会随仓库提交。未纳入管理的分支放行但会标记。
@@ -188,8 +181,8 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 # 安装最新版到 Web profile
 dsh plugin --profile web add dsh-git-branch-spec@latest
 
-# 或安装固定版本（当前已发布 0.1.1）
-dsh plugin --profile web add dsh-git-branch-spec@0.1.1
+# 或安装固定版本（当前已发布 0.1.3）
+dsh plugin --profile web add dsh-git-branch-spec@0.1.3
 
 # 更新到最新版
 dsh plugin --profile web update dsh-git-branch-spec@latest
@@ -218,7 +211,7 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 | 输入框左侧 **分支图标** 按钮 | 打开小窗：查看状态 / 当前模型、选择并应用或转换模型、预览并切换分支、手动新建分支、打开完整面板 |
 | 侧边栏 **Git 分支规范** 图标 | 打开完整面板（入口展示位置可切换：两边显示 / 仅侧边栏 / 仅设置） |
 | **设置 → Git 分支规范** | 完整面板 |
-| Agent 工具 `git_branch_model` | task-plan / create / switch / rename / delete / merge / merge-status / detect / select / audit / run / ensure-branch |
+| Agent 工具 `git_branch_model` | task-plan / create / switch / rename / delete / merge / merge-status / version-policy / detect / select / audit / run / ensure-branch |
 
 ### 第一次使用
 

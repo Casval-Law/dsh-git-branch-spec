@@ -1,7 +1,7 @@
 {
   "name": "dsh-git-branch-spec-workspace",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.3",
   "description": "A task-driven Git branching model specification and automation plugin for DSH.",
   "type": "module",
   "license": "MIT",
@@ -17,7 +17,8 @@
     "check:dsh-compat": "node scripts/check-dsh-compat.mjs",
     "test:plugin": "node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs plugin/test/client-contract.test.mjs plugin/test/i18n.test.mjs",
     "check:ui-state": "node plugin/scripts/check-ui-state.mjs",
-    "check:async-stale": "node plugin/scripts/check-async-stale.mjs"
+    "check:async-stale": "node plugin/scripts/check-async-stale.mjs",
+    "check:release": "node scripts/check-release-workflow.mjs"
   },
   "devDependencies": {
     "@semantic-release/changelog": "^6.0.3",

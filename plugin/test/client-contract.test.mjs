@@ -46,7 +46,7 @@ test('applied model uses the same white primary treatment in both surfaces', () 
 });
 
 test('branch card shares one six-column grid so action buttons right-align', () => {
-  assert.match(src, /const BRANCH_GRID = '1\.5fr 0\.7fr 0\.8fr 1\.1fr 0\.6fr 1\.3fr';/);
+  assert.ok(src.includes("const BRANCH_GRID = 'minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 0.6fr) minmax(0, 1.3fr)';"));
   assert.ok((src.match(/gridTemplateColumns: BRANCH_GRID/g) || []).length >= 3);
   assert.match(src, /gridColumn: 6, justifySelf: 'end'/);
   assert.match(src, /justifySelf: 'end'/);
@@ -54,11 +54,12 @@ test('branch card shares one six-column grid so action buttons right-align', () 
 
 test('Round 5: merge opens a confirmation and reports 仓库中的提交情况', () => {
   assert.match(src, /'仓库中的提交情况：未提交 ' \+ \(mergeInfo\.uncommittedCount \|\| 0\)/);
-  assert.match(src, /disabled: busy \|\| !!mergeInfo\.blockedByUncommitted/);
-  assert.match(src, /onClick: \(\) => \{ setMergeConfirm\(true\); loadMergeSwitchPlan\(mergeInfo\.target\); \}/);
+  assert.match(src, /disabled: busy \|\| !mergeActionable \|\| !!mergeInfo\.blockedByUncommitted/);
+  assert.match(src, /if \(!mergeActionable \|\| mergeInfo\.blockedByUncommitted\) return;/);
+  assert.match(src, /setMergeConfirm\(true\); loadMergeSwitchPlan\(mergeInfo\.target\)/);
   assert.match(src, /'确认合并到 ' \+ mergeInfo\.target/);
   assert.match(src, /setMergeConfirm\(false\)/);
-  assert.match(src, /'合并到 ' \+ mergeInfo\.target/);
+  assert.match(src, /mergeActionable \? '合并到 ' \+ mergeInfo\.target : '合并分支'/);
   assert.match(src, /本分支领先 ' \+ mergeInfo\.target \+ ' ' \+ \(mergeInfo\.ahead \|\| 0\) \+ ' 个提交/);
   assert.match(src, /工作区干净，可以合并。/);
   assert.doesNotMatch(src, /'合并到 main'/);
@@ -140,7 +141,8 @@ test('Round 5: help blocks use 「 」 button headings, blank-line gaps, and no 
   assert.match(src, /function TipGroup\(props\)/);
   assert.match(src, /'「 ' \+ tr\(props\.label\) \+ ' 」'/);
   assert.match(src, /marginTop: props\.first \? 0 : 10/);
-  assert.match(src, /h\(TipGroup, \{ label: '切换', tip: BTN_TIPS\.switch, first: true \}\)/);
+  assert.match(src, /h\(TipGroup, \{ label: '清理已合并分支', tip: BTN_TIPS\.cleanup, first: true \}\)/);
+  assert.match(src, /h\(TipGroup, \{ label: '切换', tip: BTN_TIPS\.switch, first: !cleanupVisible \}\)/);
   assert.match(src, /h\(TipGroup, \{ label: '纳入暂不提交', tip: BTN_TIPS\.keepUncommitted, first: true \}\)/);
   assert.match(src, /const CONVERT_TIPS = \{/);
   assert.ok(src.includes("影响: '按新模型补建长期分支。\\n仅修改配置与分支引用。'"));
@@ -194,7 +196,7 @@ test('Round 6: 详细规则 分段卡片与版式令牌', () => {
   assert.match(src, /const SECTION_TITLE = \{ fontSize: 13, fontWeight: 600, margin: '0 0 8px'/);
   assert.match(src, /const SECTION_GAP = 12;/);
   assert.match(src, /padding: '20px 22px',\n      marginBottom: 16,/);
-  assert.match(src, /const cols = '13% 13% 18% 40% 16%';/);
+  assert.match(src, /const cols = 'minmax\(0, 13%\) minmax\(0, 13%\) minmax\(0, 18%\) minmax\(0, 40%\) minmax\(0, 16%\)';/);
   assert.match(src, /lineHeight: 1\.6, verticalAlign: 'top'/);
   assert.match(src, /h\('div', \{ style: SECTION_TITLE \}, '模型概览'\)/);
   assert.match(src, /h\('div', \{ style: SECTION_TITLE \}, '分支规则'\)/);
@@ -301,10 +303,102 @@ test('Round 10: 分支行改成行内三按钮，取消只关确认、说明块�
   assert.match(src, /onClick: \(\) => \{ setRowAction\(null\); setSwitchPlan\(null\); \} \}, '取消'\)/);
   assert.doesNotMatch(src, /setBranchConfirm\(true\);\s*loadSwitchPlan\(branchSel\)/);
   // 说明块常驻、左对齐（不得再出现右对齐版本）
-  assert.match(src, /h\(TipGroup, \{ label: '切换', tip: BTN_TIPS\.switch, first: true \}\)/);
+  assert.match(src, /h\(TipGroup, \{ label: '清理已合并分支', tip: BTN_TIPS\.cleanup, first: true \}\)/);
+  assert.match(src, /h\(TipGroup, \{ label: '切换', tip: BTN_TIPS\.switch, first: !cleanupVisible \}\)/);
   assert.doesNotMatch(src, /textAlign: 'right' \},\s*\n\s*h\('div', \{ style: \{ fontWeight: 600 \} \}, '操作说明'\)/);
   // 小窗：确认切换是独立状态，取消只关确认
   assert.match(src, /const \[popSwitchConfirm, setPopSwitchConfirm\] = React\.useState\(false\)/);
   assert.match(src, /setPopSwitchConfirm\(false\); setPopSwitchPlan\(null\); \} \}, '取消'\)/);
   assert.match(src, /setPopSwitchConfirm\(true\); loadPopSwitchPlan\(popBranchSel\)/);
+});
+
+test('Round 11: 清理按钮、确认面板与说明组移到表格下方、切换说明之前', () => {
+  const i = src.indexOf("// ---- branch preview / selector ----");
+  const j = src.indexOf("// ---- model selection (education-first) ----", i);
+  const card = src.slice(i, j);
+  assert.ok(i >= 0 && j > i);
+  // 顶部旧清理按钮行与右对齐说明块已移除
+  assert.doesNotMatch(card, /marginRight: 8, textAlign: 'right', marginTop: 0/);
+  const tableEnd = card.indexOf("'无分支'");
+  const cleanupBtn = card.indexOf("'清理已合并分支（' + cleanupCandidates.length + '）'");
+  const cleanupConfirm = card.indexOf("'将删除以下已合并分支：'");
+  const cleanupGroup = card.indexOf("h(TipGroup, { label: '清理已合并分支', tip: BTN_TIPS.cleanup, first: true })");
+  const switchGroup = card.indexOf("h(TipGroup, { label: '切换', tip: BTN_TIPS.switch, first: !cleanupVisible })");
+  assert.ok(tableEnd > 0 && cleanupBtn > tableEnd && cleanupConfirm > cleanupBtn && cleanupGroup > cleanupConfirm && switchGroup > cleanupGroup);
+  assert.match(src, /const cleanupVisible = !repoMissing && cleanupCandidates\.length > 0 && !cleanupConfirm;/);
+  assert.match(card, /cleanupVisible \? h\(TipGroup, \{ label: '清理已合并分支', tip: BTN_TIPS\.cleanup, first: true \}\) : null/);
+  assert.match(card, /h\('div', \{ style: \{ \.\.\.BTN_HELP, padding: '0 10px', marginTop: cleanupVisible \? 10 : 8 \} \},/);
+});
+
+test('Round 11: 合并区说明组、按钮文案与无目标状态', () => {
+  const i = src.indexOf("          mergeInfo\n            ? h(");
+  const j = src.indexOf("// ---- model selection (education-first) ----", i);
+  const block = src.slice(i, j);
+  assert.ok(i >= 0 && j > i);
+  assert.match(block, /\{ style: \{ marginTop: 30, padding: '0 10px' \} \},/);
+  // 「合并分支」说明组与底部说明组共用 BTN_HELP 排版（12px / secondary / 1.7）
+  assert.match(block, /h\('div', \{ style: \{ \.\.\.BTN_HELP, marginTop: 10 \} \},\s*\n\s*h\(TipGroup, \{ label: '合并分支', tip: BTN_TIPS\.merge, first: true \}\)/);
+  const status = block.indexOf("仓库中的提交情况：未提交 ");
+  const group = block.indexOf("h(TipGroup, { label: '合并分支', tip: BTN_TIPS.merge, first: true })");
+  const table = block.indexOf("h(UncommittedTable, { items: mergeInfo.uncommittedItems, busy, onToggle: toggleKeepUncommitted }),");
+  assert.ok(status > 0 && group > status && table > group);
+  assert.match(block, /mergeActionable \? '合并到 ' \+ mergeInfo\.target : '合并分支'/);
+  assert.match(block, /disabled: busy \|\| !mergeActionable \|\| !!mergeInfo\.blockedByUncommitted/);
+  assert.match(block, /mergeConfirm && mergeActionable && !mergeInfo\.blockedByUncommitted/);
+  assert.match(block, /!mergeActionable \? '当前分支不可合并。' : ''/);
+  assert.match(src, /const mergeActionable = !!\(mergeInfo && mergeInfo\.mergeable && mergeInfo\.target\);/);
+  assert.match(src, /if \(!next \|\| !next\.mergeable \|\| !next\.target \|\| next\.blockedByUncommitted\) setMergeConfirm\(false\);/);
+  // 不可合并时只保留未提交统计，不渲染“可以合并”等仅适用于合并动作的提示
+  assert.match(block, /mergeActionable\s*\? h\('div', \{ style: \{ marginTop: 2 \} \},/);
+});
+
+test('Round 11: 小窗打开读到最新分支后通知输入框按钮刷新', () => {
+  assert.match(src, /setPopUnborn\(!!dd\.unborn\);\s*\n\s*\/\/ 小窗打开时已读到最新分支[\s\S]{0,220}?bumpBranchRefresh\(\);/);
+  assert.match(src, /function ComposerChip\(props\)[\s\S]*?const rb = useBranchRefresh\(\);/);
+});
+
+
+test('Round 12: 完整面板表格列轨零下限，长文本自动换行，辅助信息在分支列', () => {
+  // BRANCH_GRID 的每个 fr 轨道都有 minmax(0, …) 下限，每行独立 grid 不再被长内容撑宽
+  assert.equal(src.split("const BRANCH_GRID = 'minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 0.6fr) minmax(0, 1.3fr)';").length - 1, 1);
+  assert.equal(src.split('const BRANCH_CELL = { minWidth: 0, overflowWrap: \'anywhere\' };').length - 1, 1);
+  // 同类完整面板表也加 minmax(0) 下限
+  assert.ok(src.includes("const cols = 'minmax(0, 13%) minmax(0, 13%) minmax(0, 18%) minmax(0, 40%) minmax(0, 16%)';"));
+  assert.ok(src.includes("const cols = '56px minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 104px';"));
+  assert.ok(src.includes("gridTemplateColumns: '180px minmax(0, 1fr)',"));
+  // 分支名不再 nowrap/ellipsis，改 title + anywhere；辅助信息为第 7 个子项只在分支列（gridColumn 1）
+  const i = src.indexOf('branchList.length');
+  const j = src.indexOf(": h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')", i);
+  assert.ok(i >= 0 && j > i);
+  const block = src.slice(i, j);
+  assert.match(block, /h\('div', \{ title: b\.name, style: \{ \.\.\.BRANCH_CELL,/);
+  assert.doesNotMatch(block, /textOverflow: 'ellipsis'|whiteSpace: 'nowrap'/);
+  assert.match(block, /columnGap: 8, rowGap: 2/);
+  assert.match(block, /gridColumn: '1', \.\.\.BRANCH_CELL/);
+  assert.doesNotMatch(block, /gridColumn: '1 \/ -1'/);
+  assert.match(block, /\['领先 ' \+ \(b\.ahead \|\| 0\) \+ ' · 落后 ' \+ \(b\.behind \|\| 0\)/);
+  // 合并摘要区的跨列摘要格也不得被长内容撑开
+  assert.match(src, /style: \{ \.\.\.SUB, minWidth: 0, overflowWrap: 'anywhere', gridColumn: '1 \/ span 5' \}/);
+});
+
+
+test('Round 12.1: 辅助信息 h 位于分支行 grid 的直接子项层（不落进操作列 flex）', () => {
+  const i = src.indexOf('branchList.length');
+  const j = src.indexOf(": h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')", i);
+  const block = src.slice(i, j);
+  const depthAt = (at) => {
+    let d = 0, q = null, esc = false;
+    for (let k = 0; k < at; k++) {
+      const c = block[k];
+      if (q) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === q) q = null; }
+      else if (c === "'" || c === '"') q = c;
+      else if (c === '(') d++;
+      else if (c === ')') d--;
+    }
+    return d;
+  };
+  const nameAt = block.indexOf("h('div', { title: b.name");
+  const metaAt = block.lastIndexOf('h(', block.indexOf("gridColumn: '1'"));
+  assert.ok(nameAt >= 0 && metaAt > 0);
+  assert.equal(depthAt(metaAt), depthAt(nameAt));
 });

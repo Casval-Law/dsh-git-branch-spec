@@ -27,6 +27,15 @@ const MODEL_CHOICES = [
   { id: 'trunk-based', label: 'Trunk-Based', recommended: false, intro: 'Trunk-Based：只保留 main（唯一主干），用短期分支或直接提交，高频集成。' },
 ];
 
+// 版本升级规则由用户首次在任务完成时选择并持久化到仓库本地配置；插件不预设默认规则。
+const VERSION_RULES = ['semver', 'semver-always', 'always-patch', 'manual'];
+const VERSION_RULE_CHOICES = [
+  { id: 'semver', label: '严格语义化版本', intro: '有不兼容变更升 major，有 feat 升 minor，有 fix/perf 升 patch；仅文档、杂务等不升级。' },
+  { id: 'semver-always', label: '语义化并始终升级', intro: '有不兼容变更升 major，有 feat 升 minor；其余任何提交都升 patch。' },
+  { id: 'always-patch', label: '始终只升 patch', intro: '只要任务分支相对目标分支有新提交，就建议 patch 版本加一。' },
+  { id: 'manual', label: '不自动建议', intro: '只报告当前版本，不自动建议升级；需要时由你手动决定版本号。' },
+];
+
 function notRepoNeedInput() {
   return {
     ok: true,
@@ -192,6 +201,103 @@ async function writeRecord(cwd, data) {
   const p = recordPath(root);
   await fsp.mkdir(dirname(p), { recursive: true });
   await fsp.writeFile(p, JSON.stringify(data, null, 2) + '\n', 'utf8');
+}
+
+// 用户批准的版本升级规则单独存放，避免切换分支模型重写 branch-model.json 时丢失。
+function versionPolicyPath(root) {
+  return join(root, '.dsh', 'config', 'dsh-git-branch-spec', 'version-policy.json');
+}
+
+async function readVersionPolicy(cwd, rootOverride) {
+  const root = rootOverride || (await gitRoot(cwd));
+  try {
+    const rec = JSON.parse(await fsp.readFile(versionPolicyPath(root), 'utf8'));
+    if (rec && rec.approved === true && VERSION_RULES.includes(rec.rule)) return { rule: rec.rule };
+  } catch {}
+  return null;
+}
+
+async function writeVersionPolicy(cwd, rule) {
+  const root = await gitRoot(cwd);
+  const p = versionPolicyPath(root);
+  await fsp.mkdir(dirname(p), { recursive: true });
+  await fsp.writeFile(p, JSON.stringify({ schema: 1, rule, approved: true }, null, 2) + '\n', 'utf8');
+}
+
+function parseVersion(v) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(String(v || '').trim());
+  if (!m) return null;
+  return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre: m[4] || '' };
+}
+
+function compareVersions(a, b) {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  if (!pa || !pb) return 0;
+  for (const k of ['major', 'minor', 'patch']) {
+    if (pa[k] !== pb[k]) return pa[k] > pb[k] ? 1 : -1;
+  }
+  if (pa.pre === pb.pre) return 0;
+  if (!pa.pre) return 1;
+  if (!pb.pre) return -1;
+  return pa.pre > pb.pre ? 1 : -1;
+}
+
+function bumpVersion(version, kind) {
+  const v = parseVersion(version);
+  if (!v) return null;
+  if (kind === 'major') return (v.major + 1) + '.0.0';
+  if (kind === 'minor') return v.major + '.' + (v.minor + 1) + '.0';
+  if (kind === 'patch') return v.major + '.' + v.minor + '.' + (v.patch + 1);
+  return null;
+}
+
+async function readVersionManifest(root, rel, ref) {
+  let pkg;
+  if (ref) {
+    const r = await git(root, ['show', ref + ':' + rel]);
+    if (!r.ok) return null;
+    try { pkg = JSON.parse(r.stdout); } catch { return null; }
+  } else {
+    try { pkg = JSON.parse(await fsp.readFile(join(root, ...rel.split('/')), 'utf8')); } catch { return null; }
+  }
+  if (!pkg || typeof pkg.version !== 'string' || !parseVersion(pkg.version)) return null;
+  return { rel, name: typeof pkg.name === 'string' ? pkg.name : '', version: pkg.version.trim() };
+}
+
+async function findVersionManifest(root) {
+  for (const rel of ['package.json', 'plugin/package.json']) {
+    const m = await readVersionManifest(root, rel);
+    if (m) return m;
+  }
+  return null;
+}
+
+async function commitsBetween(cwd, target, branch) {
+  if (!target || !branch) return [];
+  const r = await git(cwd, ['log', '--format=%s%x1f%b%x1e', target + '..' + branch]);
+  if (!r.ok) return [];
+  return r.stdout
+    .split('\x1e')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((rec) => {
+      const i = rec.indexOf('\x1f');
+      return i >= 0 ? { subject: rec.slice(0, i).trim(), body: rec.slice(i + 1).trim() } : { subject: rec.trim(), body: '' };
+    });
+}
+
+function analyzeCommits(commits) {
+  const out = { total: commits.length, breaking: 0, feat: 0, fix: 0, other: 0, subjects: commits.slice(0, 20).map((c) => c.subject) };
+  for (const c of commits) {
+    const subject = c.subject;
+    const breaking = /^[A-Za-z]+(?:\([^)]*\))?!:/i.test(subject) || /(^|\n)BREAKING[ -]CHANGE:/i.test(c.body);
+    if (breaking) out.breaking += 1;
+    else if (/^feat(?:\([^)]*\))?!?:/i.test(subject)) out.feat += 1;
+    else if (/^(?:fix|perf)(?:\([^)]*\))?!?:/i.test(subject)) out.fix += 1;
+    else out.other += 1;
+  }
+  return out;
 }
 
 async function ensureExclude(cwd) {
@@ -1282,13 +1388,88 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     return { ok: true, data: { ...base, mergeable: clean, target, branch: b, ahead, reason: clean ? 'clean' : 'conflict' } };
   }
 
+  // 读取或设置用户批准的版本升级规则；不传 rule 只读取，不设默认值。
+  async function versionPolicy(cwd, rule) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const dd = await detect(cwd);
+    if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
+    if (rule !== undefined && rule !== null && String(rule).trim() !== '') {
+      const r = String(rule).trim();
+      if (!VERSION_RULES.includes(r)) return { ok: false, error: 'unknown version rule: ' + r, choices: VERSION_RULE_CHOICES };
+      await writeVersionPolicy(cwd, r);
+      await ensureExclude(cwd);
+      const choice = VERSION_RULE_CHOICES.find((c) => c.id === r);
+      return { ok: true, data: { rule: r, approved: true, label: choice.label, choices: VERSION_RULE_CHOICES } };
+    }
+    const policy = await readVersionPolicy(cwd);
+    return { ok: true, data: { rule: policy ? policy.rule : null, approved: !!policy, choices: VERSION_RULE_CHOICES } };
+  }
+
+  // 任务完成、准备合并时的版本升级建议：规则未获用户批准前只返回询问协议，不给建议版本。
+  async function versionAdviceFor(cwd, target, branch) {
+    const root = await gitRoot(cwd);
+    const manifest = await findVersionManifest(root);
+    if (!manifest) return { status: 'unavailable', reason: 'no-version-manifest' };
+    const policy = await readVersionPolicy(cwd, root);
+    const base = { manifest: manifest.rel, packageName: manifest.name || null, currentVersion: manifest.version };
+    if (!policy) {
+      return {
+        ...base,
+        status: 'needs-policy',
+        reason: 'no-version-policy',
+        rule: null,
+        suggestedVersion: null,
+        bump: null,
+        choices: VERSION_RULE_CHOICES,
+        next: { action: 'ask-user', afterSet: 'action=merge-status' },
+        hint: '功能：这个仓库还没有版本升级规则。\n下一步：用提问工具按 choices 的 label + intro 询问用户采用哪种规则，并给「暂不设置」选项。\n下一步：用户选择后调用 git_branch_model action=version-policy 带 versionRule=所选 id，然后重新调用 action=merge-status。\n边界：用户未选择前不要建议或修改版本号。',
+      };
+    }
+    const rule = policy.rule;
+    const ruleChoice = VERSION_RULE_CHOICES.find((c) => c.id === rule);
+    const targetManifest = target ? await readVersionManifest(root, manifest.rel, target) : null;
+    const targetVersion = targetManifest ? targetManifest.version : null;
+    const info = { ...base, rule, ruleLabel: ruleChoice ? ruleChoice.label : rule, targetVersion };
+    if (targetVersion && compareVersions(manifest.version, targetVersion) > 0) {
+      return { ...info, status: 'already-bumped', reason: 'version-already-ahead', bump: null, suggestedVersion: null, message: '当前版本 ' + manifest.version + ' 已高于目标分支的 ' + targetVersion + '，无需再次升级。' };
+    }
+    if (rule === 'manual') {
+      return { ...info, status: 'manual', reason: 'manual-rule', bump: null, suggestedVersion: null, message: '当前版本 ' + manifest.version + '；已批准的规则为「不自动建议」，不自动建议升级。' };
+    }
+    const commits = await commitsBetween(cwd, target, branch);
+    const analysis = analyzeCommits(commits);
+    if (!commits.length) {
+      return { ...info, status: 'no-change', reason: 'no-commits', bump: null, suggestedVersion: null, analysis, message: '相对目标分支没有新提交，无需升级版本。' };
+    }
+    let bump = null;
+    if (rule === 'always-patch') bump = 'patch';
+    else if (rule === 'semver-always') bump = analysis.breaking ? 'major' : analysis.feat ? 'minor' : 'patch';
+    else if (rule === 'semver') bump = analysis.breaking ? 'major' : analysis.feat ? 'minor' : analysis.fix ? 'patch' : null;
+    if (!bump) {
+      return { ...info, status: 'no-bump', reason: 'no-release-worthy-commits', bump: null, suggestedVersion: null, analysis, message: '按已批准的规则，本任务没有不兼容变更、feat 或 fix/perf 提交，无需升级版本。' };
+    }
+    const suggestedVersion = bumpVersion(manifest.version, bump);
+    return {
+      ...info,
+      status: 'suggest',
+      reason: 'commits-since-target',
+      bump,
+      suggestedVersion,
+      analysis,
+      message: '建议将版本号从 ' + manifest.version + ' 升级到 ' + suggestedVersion + '（' + bump + '）。',
+      hint: '功能：版本升级建议（依据已批准的规则）。\n下一步：在询问是否合并前，先用提问工具向用户说明当前版本、建议版本与依据，并询问是否按建议升级；用户确认后再修改版本文件并同步。\n边界：插件只给建议，不要未经用户确认自动改版本号。',
+    };
+  }
+
   async function mergeReadiness(cwd, branch, into) {
     const st = await mergeStatus(cwd, branch, into);
     const d = (st && st.data) || {};
     const ready = !!d.mergeable && !d.blockedByUncommitted;
     let reason = d.reason;
     if (d.mergeable && d.blockedByUncommitted) reason = 'uncommitted';
-    return { ok: true, data: { ready, clean: !d.dirty, dirty: !!d.dirty, mergeable: !!d.mergeable, target: d.target, branch: d.branch, ahead: d.ahead, blockedByUncommitted: !!d.blockedByUncommitted, uncommittedCount: d.uncommittedCount || 0, deferredCount: d.deferredCount || 0, uncommittedItems: d.uncommittedItems || [], reason } };
+    const data = { ready, clean: !d.dirty, dirty: !!d.dirty, mergeable: !!d.mergeable, target: d.target, branch: d.branch, ahead: d.ahead, blockedByUncommitted: !!d.blockedByUncommitted, uncommittedCount: d.uncommittedCount || 0, deferredCount: d.deferredCount || 0, uncommittedItems: d.uncommittedItems || [], reason };
+    if (ready) data.versionAdvice = await versionAdviceFor(cwd, d.target, d.branch);
+    return { ok: true, data };
   }
 
   // mode: ''（默认）| 'commit'（先提交再切）| 'stash'（暂存后切、合并完再恢复）。
@@ -1662,6 +1843,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     mergeStatus,
     mergeBranch,
     mergeReadiness,
+    versionPolicy,
     worktreeState,
     setKeepUncommitted,
     taskBranchPlan,

@@ -96,6 +96,23 @@ export const HOST_EN = {
   '边界：不推送，不删除分支。': 'Boundary: no pushing, no branch deletion.',
   '影响：有 ': 'Impact: there are ',
   ' 项用户决议暂不提交，不会进入合并。': ' items the user decided not to commit yet; they are not included in the merge.',
+  '严格语义化版本': 'Strict semantic versioning',
+  '语义化并始终升级': 'Semantic, always bump',
+  '始终只升 patch': 'Always patch',
+  '不自动建议': 'No automatic suggestion',
+  '有不兼容变更升 major，有 feat 升 minor，有 fix/perf 升 patch；仅文档、杂务等不升级。': 'Breaking change -> major; feat -> minor; fix/perf -> patch; docs/chores alone -> no bump.',
+  '有不兼容变更升 major，有 feat 升 minor；其余任何提交都升 patch。': 'Breaking change -> major; feat -> minor; any other commit -> patch.',
+  '只要任务分支相对目标分支有新提交，就建议 patch 版本加一。': 'Suggest a patch bump whenever the task branch has new commits over the target branch.',
+  '只报告当前版本，不自动建议升级；需要时由你手动决定版本号。': 'Only report the current version; no automatic bump suggestion; decide the version manually when needed.',
+  '功能：这个仓库还没有版本升级规则。': 'Function: this repository has no version bump rule yet.',
+  '下一步：用提问工具按 choices 的 label + intro 询问用户采用哪种版本规则，并给「暂不设置」选项。': 'Next: use the question tool to ask which version rule to adopt using choices label + intro, and include a "Not now" option.',
+  '下一步：用户选择后调用 git_branch_model action=version-policy 带 versionRule=所选 id，然后重新调用 action=merge-status。': 'Next: after the user chooses, call git_branch_model action=version-policy with versionRule=<chosen id>, then call action=merge-status again.',
+  '边界：用户未选择前不要建议或修改版本号。': 'Boundary: before the user chooses, do not suggest or change any version number.',
+  '功能：版本升级建议（依据已批准的规则）。': 'Function: version bump advice (using the approved rule).',
+  '下一步：在询问是否合并前，先用提问工具向用户说明当前版本、建议版本与依据，并询问是否按建议升级；用户确认后再修改版本文件并同步。': 'Next: before asking whether to merge, use the question tool to explain the current version, suggested version and reason, and ask whether to bump as suggested; change and sync the version files only after user confirmation.',
+  '边界：插件只给建议，不要未经用户确认自动改版本号。': 'Boundary: the plugin only advises; do not change the version without user confirmation.',
+  '相对目标分支没有新提交，无需升级版本。': 'No new commits over the target branch; no version bump needed.',
+  '按已批准的规则，本任务没有不兼容变更、feat 或 fix/perf 提交，无需升级版本。': 'Under the approved rule this task has no breaking change, feat or fix/perf commit; no version bump needed.',
 };
 
 const HOST_PATTERNS = [
@@ -114,6 +131,9 @@ const HOST_PATTERNS = [
   [/^影响：有 (\d+) 项用户决议暂不提交，不会进入合并。$/, (m) => 'Impact: there are ' + m[1] + ' items the user decided not to commit yet; they are not included in the merge.'],
   [/^已切换到 (.*)$/, (m) => 'Switched to ' + m[1]],
   [/^已删除 (.*)$/, (m) => 'Deleted ' + m[1]],
+  [/^当前版本 (.*) 已高于目标分支的 (.*)，无需再次升级。$/, (m) => 'Current version ' + m[1] + ' is already ahead of the target branch version ' + m[2] + '; no further bump needed.'],
+  [/^当前版本 (.*)；已批准的规则为「不自动建议」，不自动建议升级。$/, (m) => 'Current version ' + m[1] + '; the approved rule is "No automatic suggestion", so no bump is suggested.'],
+  [/^建议将版本号从 (.*) 升级到 (.*)（(major|minor|patch)）。$/, (m) => 'Suggested version bump: ' + m[1] + ' -> ' + m[2] + ' (' + m[3] + ').'],
 ];
 
 export function normalizeLanguage(tag) {
@@ -229,7 +249,7 @@ export function wrapService(service, i18n) {
 
 export const TOOL_DESCRIPTION_ZH = '为当前仓库选择并管理 Git 分支模型：检测当前生效的模型/配置，选择模型（git-flow / GitHub Flow / GitLab Flow / trunk-based），按模型审计分支命名，执行分支命令，并为待处理改动决定工作分支。所有引擎均已本地移植（Rust），不需要外部 git-town/git-flow CLI。';
 export const TOOL_PARAM_ZH = {
-  action: 'detect：检查仓库/配置；select：应用分支模型；audit：检查分支命名；run：执行分支命令；ensure-branch：为待处理改动决定工作分支；task-plan：用户发出任务后的只读规划（当前分支、未合并候选、建议的类型/名称）；返回 needInput 且 reason 为 "no-model" 时，先问用户要不要选分支模型（见 modelChoices）再做其他操作；switch/rename/delete/merge：分支操作（rename/delete/merge 需要确认）。',
+  action: 'detect：检查仓库/配置；select：应用分支模型；audit：检查分支命名；run：执行分支命令；ensure-branch：为待处理改动决定工作分支；task-plan：用户发出任务后的只读规划（当前分支、未合并候选、建议的类型/名称）；返回 needInput 且 reason 为 "no-model" 时，先问用户要不要选分支模型（见 modelChoices）再做其他操作；merge-status：可合并性及 versionAdvice（status 为 "needs-policy" 时，先按 versionAdvice.choices 的 label + intro 用提问工具问用户采用哪种版本规则，再调用 action=version-policy 带所选 id）；version-policy：读取或保存用户明确选择的版本升级规则（versionRule），用户未选择前不得假定默认规则；switch/rename/delete/merge：分支操作（rename/delete/merge 需要确认）。',
   model: 'action=select 时使用的模型。',
   engine: 'action=run 时使用的引擎。',
   command: "action=run 的命令，例如 'feature.start'、'release.finish'、'feature.list'，或 engine=gittown 的 git-town 命令。",
@@ -241,6 +261,7 @@ export const TOOL_PARAM_ZH = {
   guardAction: 'action=guard：查询、安装或移除主分支保护 git 钩子。',
   includeCommits: 'action=migrate-to-topic：同时把本地未推送提交迁离长期分支（会回退到上游；需要 confirm）。',
   intent: '待处理任务的简短描述，用于 action=task-plan / ensure-branch（帮助选择目标分支并建议类型/名称）。',
+  versionRule: 'action=version-policy：用户在 versionAdvice.choices 中明确选择的版本升级规则 id；省略则读取当前规则。',
   base: '可选的起点覆盖，用于 start / create（例如从当前任务分支分叉子分支）。',
   args: 'engine=gittown 命令的参数（例如分支名、父分支）。',
   worktree: '在隔离的 worktree 中启动新分支（git-flow start）。',

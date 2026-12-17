@@ -7,7 +7,19 @@ This file is intended to be generated automatically by
 [Conventional Commits](https://www.conventionalcommits.org/) once the project is
 published. Until then it is maintained manually.
 
-## [Unreleased]
+## [0.1.3] - 2026-12-18
+
+- 修复插件详情页的 Markdown 显示：`README.md` 的「** Agent 协同与受管钩子**」星号后多了空格，CommonMark 不识别为加粗、星号原样显示，改为 `**Agent 协同与受管钩子**`；`sync-detail.mjs` 为 `DETAIL.md` / `DETAIL.en.md` 生成纯 Markdown 头（标题、简介、徽章），避开 DSH 详情 `omitHtml` 隐藏 README HTML hero 的问题。
+- 修复发布工作流「Verify npm source commit and provenance」误失败：npm publish 成功后 registry 的 0.1.2 元数据传播延迟超过原 24 秒重试窗口，校验脚本误判为失败；`verify-npm-source.mjs` 默认重试窗口改为 180 × 5 秒（约 15 分钟），并记录该等待原因。
+- 修复完整面板分支表列错位：`BRANCH_GRID` 六列轨道改 `minmax(0, Xfr)`（原比例不变），文本列 `minWidth:0` + `overflowWrap:anywhere` 自动换行，分支名改 `title` 显示全名不再截断；「领先 / 落后 / 最近」移为每行下方 `gridColumn: 1` 的分支列内辅助行；BranchSpec、UncommittedTable、InfoTable 列轨一并加 `minmax(0)` 下限。
+
+## [0.1.2] - 2026-12-18
+
+- 分支面板说明归位与合并文案修复：清理按钮、二次确认与说明组整体下移到表格下方、「切换」说明之前，补「 清理已合并分支 」说明头并与切换等块对齐；合并区与上方说明组留出 30px 间距，内部状态行下方补「 合并分支 」说明组；合并按钮仅在可合并且有目标时显示「合并到 <目标>」，无目标或不可合并时显示「合并分支」并置灰，状态行不再出现 undefined 并标注「当前分支不可合并。」；小窗打开读到最新分支后同步刷新输入框按钮文案。
+- 发布溯源加固：`release.yml` 只由 `v*` 标签 push 触发，在 `plugin` 目录用 OIDC 执行 `npm publish`，发布后运行 `verify-npm-source.mjs` 校验 registry 的 `gitHead`、SLSA provenance 的 `gitCommit`、来源仓库与工作流引用；新增 `check:release` 静态守卫并接入 CI；`plugin/package.json` 补充 `repository.directory`。已核查 npm 上 0.1.1 的 `gitHead`、provenance 与标签提交一致，页面提示属 npm 侧瞬时抓取超时，已发布版本不回写。
+- 合并分支说明组标题排版统一：合并区「 合并分支 」说明组外层补用 `BTN_HELP`，标题与底部「 清理已合并分支 」「 切换 」「 重命名 」「 删除 」说明组同为 12px、secondary 颜色、1.7 行高、600 字重，不再继承默认正文字号与主色。
+
+- 版本升级建议：任务完成准备合并时 `merge-status` 返回 `versionAdvice`；首次必须询问用户选择版本规则（严格语义化 / 语义化并始终升级 / 始终只升 patch / 不自动建议），用户批准后保存到仓库本地 `.dsh/config/dsh-git-branch-spec/version-policy.json`，之后按该规则对比目标分支与提交给出建议版本，已升版本不重复建议；新增 `git_branch_model` 的 `version-policy` 动作与双语 skill / prompt 规则。
 
 ## [0.1.1] - 2026-12-17
 

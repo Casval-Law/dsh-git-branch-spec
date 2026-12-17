@@ -160,6 +160,7 @@ Operations that follow the specification (for example, creating and switching to
 - **Confirm when mergeable, complete locally**: when a topic branch can merge cleanly into its parent, the plugin offers "Merge into X" and a confirmation dialog lists the repository commit state; merging happens locally only, without pushing or deleting the merged branch (it is kept and marked "merged"); uncommitted items can be individually marked "Decided not to commit yet", and only uncommitted items block merging.
 - **Branch health and one-click cleanup**: the branch card summarizes "N branches · M merged and ready to clean · K task branches with unmerged commits" and can clean up merged topic branches at once (shows the list first, deletes local branches only, never touches long-lived branches); rename and delete also require confirmation, and deleting an unmerged branch warns twice that it is irreversible.
 - **Agent collaboration and managed hooks**: registers the `git_branch_model` tool, the `git-branch-spec` skill and a prompt section; after applying a model it installs managed checks in `.git/hooks` (`pre-commit` for direct commits, `commit-msg` for merges), blocks direct commits on long-lived branches and non-compliant merges according to model policy, and explains which branch to merge into or how to temporarily bypass (`DSH_GIT_BRANCH_SPEC_BYPASS=1` or `--no-verify`); trunk-based allows direct commits to `main`; existing hooks are backed up and chained afterwards, and disabling the model restores everything.
+- **Version bump advice**: when the task is complete and preparing to merge, `git_branch_model` `merge-status` returns `versionAdvice` with the current version, suggested version and reason; the first time it asks the user to choose a version rule from `versionAdvice.choices` (Strict semantic versioning / Semantic, always bump / Always patch / No automatic suggestion) and saves the approved rule to the local repository file `.dsh/config/dsh-git-branch-spec/version-policy.json`, then advises by that rule; the plugin only advises and never changes versions without confirmation.
 - **Reversible and safe boundaries**: both the panel and popover offer "Disable branch model", which clears only plugin config and the model record — no branch deletion, no commits; all repository operations happen locally, with no pushing and no remote creation.
 
 The branch list, health summary, merge prompts and results in the UI all come from live reads of the local repository, not presets; the model record and deferred whitelist are written only to local repository config and are never committed. Branches outside management are allowed but marked.
@@ -188,8 +189,8 @@ In the desktop app's "Add plugin" dialog, enter `dsh-git-branch-spec`, choose an
 # Install the latest version into the web profile
 dsh plugin --profile web add dsh-git-branch-spec@latest
 
-# Or install a fixed version (currently released: 0.1.1)
-dsh plugin --profile web add dsh-git-branch-spec@0.1.1
+# Or install a fixed version (currently released: 0.1.3)
+dsh plugin --profile web add dsh-git-branch-spec@0.1.3
 
 # Update to the latest version
 dsh plugin --profile web update dsh-git-branch-spec@latest
@@ -218,7 +219,7 @@ Install this repository's `plugin/` directory as the plugin (choose that directo
 | **Branch icon** button on the left of the composer | Open the popover: view status / current model, select and apply or convert a model, preview and switch branches, create a branch manually, open the full panel |
 | Sidebar **Git Branching Spec** icon | Open the full panel (entry location is configurable: both / sidebar only / settings only) |
 | **Settings → Git Branching Spec** | Full panel |
-| Agent tool `git_branch_model` | task-plan / create / switch / rename / delete / merge / merge-status / detect / select / audit / run / ensure-branch |
+| Agent tool `git_branch_model` | task-plan / create / switch / rename / delete / merge / merge-status / version-policy / detect / select / audit / run / ensure-branch |
 
 ### First use
 
