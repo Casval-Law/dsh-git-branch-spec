@@ -83,7 +83,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 ## 效果预览
 
-以下截图来自实际运行的桌面端界面，按深色 / 浅色主题成对展示；点击图片可查看原图。
+以下截图来自实际运行的中文桌面端界面，按深色 / 浅色主题成对展示；点击图片可查看原图。
 
 ### 完整面板
 
@@ -91,7 +91,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
-| [![深色模式完整面板：插件入口、选择仓库、分支、选择分支模型、手动新建分支与运行结果](./docs/images/full-dark.png)](./docs/images/full-dark.png) | [![浅色模式完整面板：同一组卡片与状态](./docs/images/full-light.png)](./docs/images/full-light.png) |
+| [![深色模式完整面板：插件入口、选择仓库、分支、选择分支模型、手动新建分支与运行结果](./docs/images/zh/full-dark.png)](./docs/images/zh/full-dark.png) | [![浅色模式完整面板：同一组卡片与状态](./docs/images/zh/full-light.png)](./docs/images/zh/full-light.png) |
 
 ### 选择分支模型
 
@@ -99,7 +99,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
-| [![深色模式选择分支模型：四种模型按钮、GitHub Flow 介绍、停用/取消选择与确认应用](./docs/images/select-dark.png)](./docs/images/select-dark.png) | [![浅色模式选择分支模型：同一组模型与说明](./docs/images/select-light.png)](./docs/images/select-light.png) |
+| [![深色模式选择分支模型：四种模型按钮、GitHub Flow 介绍、停用/取消选择与确认应用](./docs/images/zh/select-dark.png)](./docs/images/zh/select-dark.png) | [![浅色模式选择分支模型：同一组模型与说明](./docs/images/zh/select-light.png)](./docs/images/zh/select-light.png) |
 
 ### 分支管理
 
@@ -107,7 +107,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
-| [![深色模式分支卡：分支健康摘要、分支表、切换/重命名/删除说明与合并到 main](./docs/images/branch-dark.png)](./docs/images/branch-dark.png) | [![浅色模式分支卡：同一组分支与操作说明](./docs/images/branch-light.png)](./docs/images/branch-light.png) |
+| [![深色模式分支卡：分支健康摘要、分支表、切换/重命名/删除说明与合并到 main](./docs/images/zh/branch-dark.png)](./docs/images/zh/branch-dark.png) | [![浅色模式分支卡：同一组分支与操作说明](./docs/images/zh/branch-light.png)](./docs/images/zh/branch-light.png) |
 
 ### 输入框小窗
 
@@ -115,7 +115,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
-| [![深色模式输入框小窗：状态、当前分支、分支下拉与模型按钮](./docs/images/small-dark.png)](./docs/images/small-dark.png) | [![浅色模式输入框小窗：同一组状态与操作](./docs/images/small-light.png)](./docs/images/small-light.png) |
+| [![深色模式输入框小窗：状态、当前分支、分支下拉与模型按钮](./docs/images/zh/small-dark.png)](./docs/images/zh/small-dark.png) | [![浅色模式输入框小窗：同一组状态与操作](./docs/images/zh/small-light.png)](./docs/images/zh/small-light.png) |
 
 ### Agent 自动化管理
 
@@ -127,7 +127,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
-| [![深色模式新建分支提问：当前在 main 长期分支，是否建立新分支用于管理修改](./docs/images/ask-newbranch-dark.png)](./docs/images/ask-newbranch-dark.png) | [![浅色模式新建分支提问：同一组问题与选项](./docs/images/ask-newbranch-light.png)](./docs/images/ask-newbranch-light.png) |
+| [![深色模式新建分支提问：当前在 main 长期分支，是否建立新分支用于管理修改](./docs/images/zh/ask-newbranch-dark.png)](./docs/images/zh/ask-newbranch-dark.png) | [![浅色模式新建分支提问：同一组问题与选项](./docs/images/zh/ask-newbranch-light.png)](./docs/images/zh/ask-newbranch-light.png) |
 
 #### 例 2：是否合并提交
 
@@ -135,7 +135,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
-| [![深色模式合并提交提问：任务分支改动已提交、可无冲突合并到 main，是否合并提交](./docs/images/ask-merge-dark.png)](./docs/images/ask-merge-dark.png) | [![浅色模式合并提交提问：同一组问题与选项](./docs/images/ask-merge-light.png)](./docs/images/ask-merge-light.png) |
+| [![深色模式合并提交提问：任务分支改动已提交、可无冲突合并到 main，是否合并提交](./docs/images/zh/ask-merge-dark.png)](./docs/images/zh/ask-merge-dark.png) | [![浅色模式合并提交提问：同一组问题与选项](./docs/images/zh/ask-merge-light.png)](./docs/images/zh/ask-merge-light.png) |
 
 #### 自动处理时的文字提示
 
@@ -143,7 +143,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
-| [![深色模式自动处理提示：已自动创建并切换到任务分支并完成本次提交（未推送）](./docs/images/tip-dark.png)](./docs/images/tip-dark.png) | [![浅色模式自动处理提示：同一句结果提示](./docs/images/tip-light.png)](./docs/images/tip-light.png) |
+| [![深色模式自动处理提示：已自动创建并切换到任务分支并完成本次提交（未推送）](./docs/images/zh/tip-dark.png)](./docs/images/zh/tip-dark.png) | [![浅色模式自动处理提示：同一句结果提示](./docs/images/zh/tip-light.png)](./docs/images/zh/tip-light.png) |
 
 ---
 
@@ -178,7 +178,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
-| [![深色模式桌面端「添加插件」弹窗：输入 dsh-git-branch-spec 并选择安装源](./docs/images/desktop-install-dark.png)](./docs/images/desktop-install-dark.png) | [![浅色模式桌面端「添加插件」弹窗：同一安装界面](./docs/images/desktop-install-light.png)](./docs/images/desktop-install-light.png) |
+| [![深色模式桌面端「添加插件」弹窗：输入 dsh-git-branch-spec 并选择安装源](./docs/images/zh/desktop-install-dark.png)](./docs/images/zh/desktop-install-dark.png) | [![浅色模式桌面端「添加插件」弹窗：同一安装界面](./docs/images/zh/desktop-install-light.png)](./docs/images/zh/desktop-install-light.png) |
 
 桌面端在「添加插件」弹窗输入 `dsh-git-branch-spec`，选择安装源（如「中国大陆镜像源」）后点击 **安装**。
 

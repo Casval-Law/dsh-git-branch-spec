@@ -83,7 +83,7 @@ Restart the corresponding DSH instance after installing; the desktop app can use
 
 ## Preview
 
-The screenshots below come from the actual running desktop UI, shown in dark / light theme pairs; click an image to view the full-size original. (The English README reuses the current Chinese UI screenshots; English UI screenshots may be added later.)
+The screenshots below come from the actual running English desktop UI, shown in dark / light theme pairs; click an image to view the full-size original.
 
 ### Full Panel
 
@@ -91,7 +91,7 @@ The full panel is organized as "Plugin entry → Select repository → Branches 
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode full panel: plugin entry, repository selector, branches, branch model selector, manual branch creation and result](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/full-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/full-dark.png) | [![Light-mode full panel: the same cards and states](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/full-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/full-light.png) |
+| [![Dark-mode full panel: plugin entry, repository selector, branches, branch model selector, manual branch creation and result](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/full-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/full-dark.png) | [![Light-mode full panel: the same cards and states](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/full-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/full-light.png) |
 
 ### Select Branch Model
 
@@ -99,7 +99,7 @@ Each of the four models has a plain-language introduction and a collapsible deta
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode branch model selection: four model buttons, GitHub Flow introduction, disable/deselect and confirm apply](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/select-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/select-dark.png) | [![Light-mode branch model selection: the same models and descriptions](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/select-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/select-light.png) |
+| [![Dark-mode branch model selection: four model buttons, GitHub Flow introduction, disable/deselect and confirm apply](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/select-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/select-dark.png) | [![Light-mode branch model selection: the same models and descriptions](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/select-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/select-light.png) |
 
 ### Branch Management
 
@@ -107,7 +107,7 @@ The branch card lists local branches by "Branch / Type / Start point / Merge tar
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode branch card: branch health summary, branch table, switch/rename/delete guidance and merge into main](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/branch-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/branch-dark.png) | [![Light-mode branch card: the same branches and action guidance](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/branch-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/branch-light.png) |
+| [![Dark-mode branch card: branch health summary, branch table, switch/rename/delete guidance and merge into main](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/branch-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/branch-dark.png) | [![Light-mode branch card: the same branches and action guidance](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/branch-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/branch-light.png) |
 
 ### Composer Popover
 
@@ -115,7 +115,7 @@ The "Branches" chip on the left of the composer opens a popover: quickly view st
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode composer popover: status, current branch, branch dropdown and model buttons](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/small-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/small-dark.png) | [![Light-mode composer popover: the same status and actions](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/small-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/small-light.png) |
+| [![Dark-mode composer popover: status, current branch, branch dropdown and model buttons](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/small-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/small-dark.png) | [![Light-mode composer popover: the same status and actions](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/small-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/small-light.png) |
 
 ### Agent Automation
 
@@ -127,7 +127,7 @@ When the user's task lands on a long-lived branch (such as `main`) and the curre
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode new-branch question: currently on long-lived main; whether to create a new branch for the change](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/ask-newbranch-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/ask-newbranch-dark.png) | [![Light-mode new-branch question: the same question and options](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/ask-newbranch-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/ask-newbranch-light.png) |
+| [![Dark-mode new-branch question: currently on long-lived main; whether to create a new branch for the change](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/ask-newbranch-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/ask-newbranch-dark.png) | [![Light-mode new-branch question: the same question and options](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/ask-newbranch-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/ask-newbranch-light.png) |
 
 #### Example 2: whether to merge commits
 
@@ -135,7 +135,7 @@ When changes on the task branch are committed, the working tree is clean and a c
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode merge question: task branch changes are committed and can merge cleanly into main; whether to merge](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/ask-merge-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/ask-merge-dark.png) | [![Light-mode merge question: the same question and options](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/ask-merge-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/ask-merge-light.png) |
+| [![Dark-mode merge question: task branch changes are committed and can merge cleanly into main; whether to merge](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/ask-merge-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/ask-merge-dark.png) | [![Light-mode merge question: the same question and options](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/ask-merge-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/ask-merge-light.png) |
 
 #### Automatic result notes
 
@@ -143,7 +143,7 @@ Compliant operations (for example creating and switching to a task branch for th
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode automatic note: created and switched to the task branch and completed the commit (not pushed)](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/tip-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/tip-dark.png) | [![Light-mode automatic note: the same result note](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/tip-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/tip-light.png) |
+| [![Dark-mode automatic note: created and switched to the task branch and completed the commit (not pushed)](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/tip-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/tip-dark.png) | [![Light-mode automatic note: the same result note](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/tip-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/tip-light.png) |
 
 ---
 
@@ -178,7 +178,7 @@ Search for `dsh-git-branch-spec` in the **Add plugin** wizard and click **Instal
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode desktop "Add plugin" dialog: entering dsh-git-branch-spec and choosing an install source](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/desktop-install-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/desktop-install-dark.png) | [![Light-mode desktop "Add plugin" dialog: the same install screen](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/desktop-install-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/desktop-install-light.png) |
+| [![Dark-mode desktop "Add plugin" dialog: entering dsh-git-branch-spec and choosing an install source](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/desktop-install-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/desktop-install-dark.png) | [![Light-mode desktop "Add plugin" dialog: the same install screen](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/en/desktop-install-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/en/desktop-install-light.png) |
 
 In the desktop app's "Add plugin" dialog, enter `dsh-git-branch-spec`, choose an install source (such as "Mainland China mirror") and click **Install**.
 

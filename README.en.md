@@ -83,7 +83,7 @@ Restart the corresponding DSH instance after installing; the desktop app can use
 
 ## Preview
 
-The screenshots below come from the actual running desktop UI, shown in dark / light theme pairs; click an image to view the full-size original. (The English README reuses the current Chinese UI screenshots; English UI screenshots may be added later.)
+The screenshots below come from the actual running English desktop UI, shown in dark / light theme pairs; click an image to view the full-size original.
 
 ### Full Panel
 
@@ -91,7 +91,7 @@ The full panel is organized as "Plugin entry → Select repository → Branches 
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode full panel: plugin entry, repository selector, branches, branch model selector, manual branch creation and result](./docs/images/full-dark.png)](./docs/images/full-dark.png) | [![Light-mode full panel: the same cards and states](./docs/images/full-light.png)](./docs/images/full-light.png) |
+| [![Dark-mode full panel: plugin entry, repository selector, branches, branch model selector, manual branch creation and result](./docs/images/en/full-dark.png)](./docs/images/en/full-dark.png) | [![Light-mode full panel: the same cards and states](./docs/images/en/full-light.png)](./docs/images/en/full-light.png) |
 
 ### Select Branch Model
 
@@ -99,7 +99,7 @@ Each of the four models has a plain-language introduction and a collapsible deta
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode branch model selection: four model buttons, GitHub Flow introduction, disable/deselect and confirm apply](./docs/images/select-dark.png)](./docs/images/select-dark.png) | [![Light-mode branch model selection: the same models and descriptions](./docs/images/select-light.png)](./docs/images/select-light.png) |
+| [![Dark-mode branch model selection: four model buttons, GitHub Flow introduction, disable/deselect and confirm apply](./docs/images/en/select-dark.png)](./docs/images/en/select-dark.png) | [![Light-mode branch model selection: the same models and descriptions](./docs/images/en/select-light.png)](./docs/images/en/select-light.png) |
 
 ### Branch Management
 
@@ -107,7 +107,7 @@ The branch card lists local branches by "Branch / Type / Start point / Merge tar
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode branch card: branch health summary, branch table, switch/rename/delete guidance and merge into main](./docs/images/branch-dark.png)](./docs/images/branch-dark.png) | [![Light-mode branch card: the same branches and action guidance](./docs/images/branch-light.png)](./docs/images/branch-light.png) |
+| [![Dark-mode branch card: branch health summary, branch table, switch/rename/delete guidance and merge into main](./docs/images/en/branch-dark.png)](./docs/images/en/branch-dark.png) | [![Light-mode branch card: the same branches and action guidance](./docs/images/en/branch-light.png)](./docs/images/en/branch-light.png) |
 
 ### Composer Popover
 
@@ -115,7 +115,7 @@ The "Branches" chip on the left of the composer opens a popover: quickly view st
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode composer popover: status, current branch, branch dropdown and model buttons](./docs/images/small-dark.png)](./docs/images/small-dark.png) | [![Light-mode composer popover: the same status and actions](./docs/images/small-light.png)](./docs/images/small-light.png) |
+| [![Dark-mode composer popover: status, current branch, branch dropdown and model buttons](./docs/images/en/small-dark.png)](./docs/images/en/small-dark.png) | [![Light-mode composer popover: the same status and actions](./docs/images/en/small-light.png)](./docs/images/en/small-light.png) |
 
 ### Agent Automation
 
@@ -127,7 +127,7 @@ When the user's task lands on a long-lived branch (such as `main`) and the curre
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode new-branch question: currently on long-lived main; whether to create a new branch for the change](./docs/images/ask-newbranch-dark.png)](./docs/images/ask-newbranch-dark.png) | [![Light-mode new-branch question: the same question and options](./docs/images/ask-newbranch-light.png)](./docs/images/ask-newbranch-light.png) |
+| [![Dark-mode new-branch question: currently on long-lived main; whether to create a new branch for the change](./docs/images/en/ask-newbranch-dark.png)](./docs/images/en/ask-newbranch-dark.png) | [![Light-mode new-branch question: the same question and options](./docs/images/en/ask-newbranch-light.png)](./docs/images/en/ask-newbranch-light.png) |
 
 #### Example 2: whether to merge commits
 
@@ -135,7 +135,7 @@ When changes on the task branch are committed, the working tree is clean and a c
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode merge question: task branch changes are committed and can merge cleanly into main; whether to merge](./docs/images/ask-merge-dark.png)](./docs/images/ask-merge-dark.png) | [![Light-mode merge question: the same question and options](./docs/images/ask-merge-light.png)](./docs/images/ask-merge-light.png) |
+| [![Dark-mode merge question: task branch changes are committed and can merge cleanly into main; whether to merge](./docs/images/en/ask-merge-dark.png)](./docs/images/en/ask-merge-dark.png) | [![Light-mode merge question: the same question and options](./docs/images/en/ask-merge-light.png)](./docs/images/en/ask-merge-light.png) |
 
 #### Automatic result notes
 
@@ -143,7 +143,7 @@ Compliant operations (for example creating and switching to a task branch for th
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode automatic note: created and switched to the task branch and completed the commit (not pushed)](./docs/images/tip-dark.png)](./docs/images/tip-dark.png) | [![Light-mode automatic note: the same result note](./docs/images/tip-light.png)](./docs/images/tip-light.png) |
+| [![Dark-mode automatic note: created and switched to the task branch and completed the commit (not pushed)](./docs/images/en/tip-dark.png)](./docs/images/en/tip-dark.png) | [![Light-mode automatic note: the same result note](./docs/images/en/tip-light.png)](./docs/images/en/tip-light.png) |
 
 ---
 
@@ -178,7 +178,7 @@ Search for `dsh-git-branch-spec` in the **Add plugin** wizard and click **Instal
 
 | Dark mode | Light mode |
 |:---:|:---:|
-| [![Dark-mode desktop "Add plugin" dialog: entering dsh-git-branch-spec and choosing an install source](./docs/images/desktop-install-dark.png)](./docs/images/desktop-install-dark.png) | [![Light-mode desktop "Add plugin" dialog: the same install screen](./docs/images/desktop-install-light.png)](./docs/images/desktop-install-light.png) |
+| [![Dark-mode desktop "Add plugin" dialog: entering dsh-git-branch-spec and choosing an install source](./docs/images/en/desktop-install-dark.png)](./docs/images/en/desktop-install-dark.png) | [![Light-mode desktop "Add plugin" dialog: the same install screen](./docs/images/en/desktop-install-light.png)](./docs/images/en/desktop-install-light.png) |
 
 In the desktop app's "Add plugin" dialog, enter `dsh-git-branch-spec`, choose an install source (such as "Mainland China mirror") and click **Install**.
 
