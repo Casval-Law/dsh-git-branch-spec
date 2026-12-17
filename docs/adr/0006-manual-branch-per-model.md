@@ -17,7 +17,7 @@
 ## Consequences
 
 - 手动创建的分支名符合所属模型的规范，避免裸名导致的体检违规。
-- Trunk-Based 仍可创建临时短分支；ensure-branch 的既有行为不受影响。
+- Trunk-Based 仍可创建临时短期分支；ensure-branch 的既有行为不受影响。
 - 面板与小窗共用同一套类型/前缀推导（`branchTypesFor` / `branchPlan`）。
 
 ## Considered Options

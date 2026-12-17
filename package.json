@@ -1,8 +1,8 @@
 {
   "name": "dsh-git-branch-spec-workspace",
   "private": true,
-  "version": "0.0.34",
-  "description": "Workspace for the dsh-git-branch-spec DSH plugin: Rust core (ported git-flow / Git Town) + web panel bundle.",
+  "version": "0.1.0",
+  "description": "A task-driven Git branching model specification and automation plugin for DSH.",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -11,7 +11,13 @@
     "test:core": "cargo test --manifest-path core/Cargo.toml",
     "pack:plugin": "pnpm --dir plugin pack",
     "sync:detail": "node plugin/scripts/sync-detail.mjs",
-    "check:detail": "node plugin/scripts/sync-detail.mjs --check"
+    "check:detail": "node plugin/scripts/sync-detail.mjs --check",
+    "sync:version": "node scripts/sync-version.mjs",
+    "check:version": "node scripts/sync-version.mjs --check",
+    "check:dsh-compat": "node scripts/check-dsh-compat.mjs",
+    "test:plugin": "node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs plugin/test/client-contract.test.mjs plugin/test/i18n.test.mjs",
+    "check:ui-state": "node plugin/scripts/check-ui-state.mjs",
+    "check:async-stale": "node plugin/scripts/check-async-stale.mjs"
   },
   "devDependencies": {
     "@semantic-release/changelog": "^6.0.3",

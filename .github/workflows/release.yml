@@ -28,7 +28,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.22.3
           registry-url: 'https://registry.npmjs.org'
 
       - uses: dtolnay/rust-toolchain@stable
@@ -46,6 +46,13 @@ jobs:
           $tag = $env:GITHUB_REF -replace '^refs/tags/v', ''
           $ver = node -p "require('./plugin/package.json').version"
           if ($tag -ne $ver) { Write-Error "tag v$tag != plugin version $ver"; exit 1 }
+
+      - name: Check DSH compatibility (blocking)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/sync-version.mjs --check
+          node scripts/check-dsh-compat.mjs
 
       - name: Check whether this version is already on npm
         id: npmversion

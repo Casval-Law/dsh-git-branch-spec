@@ -9,7 +9,7 @@ function jsonResponse(value, status = 200) {
   });
 }
 
-export function registerRoutes(ctx, service) {
+export function registerRoutes(adapter, service) {
   const resource = async (request) => {
     const url = new URL(request.url, 'http://localhost');
     const q = url.searchParams;
@@ -28,18 +28,35 @@ export function registerRoutes(ctx, service) {
       if (sub === '/branch/create')
         return jsonResponse(await service.createBranch(cwd, q.get('model'), q.get('type'), q.get('name')));
       if (sub === '/branches') return jsonResponse(await service.listBranches(cwd));
-      if (sub === '/branch/switch') return jsonResponse(await service.switchBranch(cwd, q.get('branch')));
+      if (sub === '/branch/switch')
+        return jsonResponse(await service.switchBranch(cwd, q.get('branch'), { mode: q.get('mode') || '' }));
+      if (sub === '/branch/switch-plan') return jsonResponse(await service.switchPlan(cwd, q.get('branch')));
       if (sub === '/branch/rename')
         return jsonResponse(await service.renameBranch(cwd, q.get('from'), q.get('to')));
       if (sub === '/branch/delete')
         return jsonResponse(await service.deleteBranch(cwd, q.get('branch'), { force: q.get('force') === '1' }));
+      if (sub === '/branch/cleanup') return jsonResponse(await service.cleanupMerged(cwd));
       if (sub === '/task/plan') return jsonResponse(await service.taskBranchPlan(cwd, { intent: q.get('intent') || '' }));
+      if (sub === '/guard/status') return jsonResponse(await service.hookStatus(cwd));
+      if (sub === '/guard/install') return jsonResponse(await service.installHooks(cwd));
+      if (sub === '/guard/uninstall') return jsonResponse(await service.uninstallHooks(cwd));
+      if (sub === '/branch/migrate')
+        return jsonResponse(
+          await service.migrateToTopic(cwd, {
+            name: q.get('name') || '',
+            type: q.get('type') || '',
+            intent: q.get('intent') || '',
+            includeCommits: q.get('includeCommits') === '1',
+          })
+        );
       if (sub === '/repo/init') return jsonResponse(await service.initRepo(cwd));
       if (sub === '/repo/commit')
         return jsonResponse(await service.commitAll(cwd, q.get('message')));
       if (sub === '/merge/status') return jsonResponse(await service.mergeStatus(cwd, q.get('branch'), q.get('into')));
       if (sub === '/merge/readiness') return jsonResponse(await service.mergeReadiness(cwd, q.get('branch'), q.get('into')));
-      if (sub === '/merge/run') return jsonResponse(await service.mergeBranch(cwd, q.get('branch'), q.get('into')));
+      if (sub === '/worktree/keep') return jsonResponse(await service.setKeepUncommitted(cwd, q.get('path'), q.get('on') === '1'));
+      if (sub === '/merge/run')
+        return jsonResponse(await service.mergeBranch(cwd, q.get('branch'), q.get('into'), { mode: q.get('mode') || '' }));
       if (sub === '/audit') return jsonResponse(await service.audit(cwd));
       if (sub === '/select')
         return jsonResponse(await service.select(cwd, q.get('model'), { shared: q.get('shared') === '1' }));
@@ -65,7 +82,7 @@ export function registerRoutes(ctx, service) {
     }
   };
 
-  return ctx.webServer.register({
+  return adapter.registerWebRoute({
     kind: 'prefix',
     path: '/api/dsh-git-branch-spec',
     resource,

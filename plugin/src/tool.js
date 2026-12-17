@@ -1,6 +1,8 @@
 // The `git_branch_model` agent tool. One operation set, shared with the panel.
 
-export function registerTool(ctx, service) {
+import { localizeDeep, localizeToolDefinition, translateHostString } from './i18n.js';
+
+export function registerTool(adapter, service, i18n) {
   const definition = {
     name: 'git_branch_model',
     description:
@@ -11,9 +13,9 @@ export function registerTool(ctx, service) {
       properties: {
         action: {
           type: 'string',
-          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge', 'merge-status'],
+          enum: ['detect', 'select', 'audit', 'run', 'ensure-branch', 'task-plan', 'create', 'switch', 'rename', 'delete', 'merge', 'merge-status', 'guard', 'migrate-to-topic'],
           description:
-            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide where pending changes belong; task-plan: read-only plan after the user states a task (current branch, unmerged candidates, suggested type/name); switch/rename/delete/merge: branch operations (rename/delete/merge need confirmation).',
+            'detect: inspect repo/config; select: apply a branch model; audit: check branch names; run: execute a branch command; ensure-branch: decide where pending changes belong; task-plan: read-only plan after the user states a task (current branch, unmerged candidates, suggested type/name); when it returns needInput reason "no-model", ask the user whether to select a branch model (see modelChoices) before other work; switch/rename/delete/merge: branch operations (rename/delete/merge need confirmation).',
         },
         model: {
           type: 'string',
@@ -38,6 +40,16 @@ export function registerTool(ctx, service) {
         to: { type: 'string', description: 'New branch name for action=rename.' },
         into: { type: 'string', description: 'Target branch override for action=merge / merge-status (e.g. merge a sub-branch back into its task branch).' },
         force: { type: 'boolean', description: 'For action=delete: allow deleting an unmerged branch after the user confirmed.' },
+        guardAction: {
+          type: 'string',
+          enum: ['status', 'install', 'uninstall'],
+          description: 'For action=guard: report, install or remove the main-branch protection git hook.',
+        },
+        includeCommits: {
+          type: 'boolean',
+          description:
+            'For action=migrate-to-topic: also move local unpushed commits off the long-lived branch (rewinds it to its upstream; requires confirm).',
+        },
         intent: {
           type: 'string',
           description: 'Short description of the pending work, for action=task-plan / ensure-branch (helps pick the target branch and suggest a type/name).',
@@ -89,9 +101,9 @@ export function registerTool(ctx, service) {
               action: 'select',
               from: cur,
               to: args.model,
-              effects: '清除旧引擎配置、写入新模型配置、按新模型补建必需的长期分支',
-              risks: '不删除任何旧分支（如 develop 变为普通分支）；只改配置与分支引用，不提交工作区改动',
-              hint: '这是模型转换。请先用提问工具向用户确认；用户同意后带 confirm:true 重新调用。',
+              effects: '功能：清除旧引擎配置，写入新模型配置，按新模型补建必需的长期分支。',
+              risks: '边界：不删除任何旧分支（如 develop 变为普通分支）。\n影响：只改配置与分支引用，不提交工作区改动。',
+              hint: '功能：这是模型转换。\n下一步：先用提问工具向用户确认。\n下一步：用户同意后带 confirm:true 重新调用。',
             };
           }
           return service.select(cwd, args.model, { shared: args.shared });
@@ -107,9 +119,9 @@ export function registerTool(ctx, service) {
               needConfirm: true,
               action: 'run',
               command: cmd,
-              effects: '执行收尾/合并（可能合并到上级分支、删除或改写分支引用）',
-              risks: '会改变分支结构且不易撤销；建议确认后执行',
-              hint: '这是收尾/合并类高危命令。请先用提问工具向用户确认；同意后带 confirm:true 重新调用。',
+              effects: '功能：执行收尾/合并。\n影响：可能合并到上级分支、删除或改写分支引用。',
+              risks: '风险：会改变分支结构且不易撤销。\n下一步：确认后执行。',
+              hint: '功能：这是收尾/合并类高危命令。\n下一步：先用提问工具向用户确认。\n下一步：同意后带 confirm:true 重新调用。',
             };
           }
           return service.run(
@@ -142,7 +154,7 @@ export function registerTool(ctx, service) {
               from: args.name,
               to: args.to,
               effects: '重命名本地分支',
-              risks: '改名会改变分支引用名；不改变提交历史',
+              risks: '风险：改名会改变分支引用名。\n边界：不改变提交历史。',
               hint: '确认后带 confirm:true 重新调用。',
             };
           }
@@ -156,8 +168,8 @@ export function registerTool(ctx, service) {
               action: 'delete',
               branch: args.name,
               effects: '删除本地分支',
-              risks: '不可逆；未合并分支会丢失其提交',
-              hint: '确认后带 confirm:true 重新调用；若服务返回未合并提示，再带 force:true。',
+              risks: '风险：不可逆。\n影响：未合并分支会丢失其提交。',
+              hint: '下一步：确认后带 confirm:true 重新调用。\n下一步：若服务返回未合并提示，再带 force:true。',
             };
           }
           const r = await service.deleteBranch(cwd, args.name, { force: !!args.force });
@@ -168,10 +180,36 @@ export function registerTool(ctx, service) {
         }
         case 'merge-status':
           return service.mergeReadiness(cwd, args.name, args.into);
+        case 'guard': {
+          const sub = String(args.guardAction || 'status');
+          if (sub === 'status') return service.hookStatus(cwd);
+          if (sub !== 'install' && sub !== 'uninstall') return { ok: false, error: 'unknown guardAction: ' + sub };
+          if (!args.confirm) {
+            return {
+              ok: false,
+              needConfirm: true,
+              action: sub === 'install' ? 'guard-install' : 'guard-uninstall',
+              effects: sub === 'install' ? '在仓库 .git/hooks 安装主分支保护钩子' : '移除主分支保护钩子',
+              risks: '会写入或改动仓库的 git 钩子（原有钩子会被备份并在之后链式执行）',
+              hint: '确认后带 confirm:true 重新调用。',
+            };
+          }
+          return sub === 'install' ? service.installHooks(cwd) : service.uninstallHooks(cwd);
+        }
+        case 'migrate-to-topic':
+          return service.migrateToTopic(cwd, {
+            name: args.name,
+            type: args.type,
+            intent: args.intent,
+            includeCommits: !!args.includeCommits,
+          });
         case 'merge': {
           const st = await service.mergeStatus(cwd, args.name, args.into);
           if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown'), data: st.data };
-          if (st.data.dirty) return { ok: false, error: 'worktree-not-clean', hint: '工作区有未提交改动，请先提交或暂存后再合并。', data: st.data };
+          if (st.data.blockedByUncommitted) {
+            const list = (st.data.uncommittedItems || []).filter((x) => x.category === 'uncommitted').map((x) => x.path).join('、');
+            return { ok: false, error: 'worktree-not-clean', hint: '影响：有未提交项' + (list ? '：' + list : '') + '，合并被拦住。\n下一步：在面板的未提交表格里「纳入暂不提交」，或先提交后再合并。', data: st.data };
+          }
           if (!args.confirm) {
             return {
               ok: false,
@@ -180,7 +218,7 @@ export function registerTool(ctx, service) {
               branch: st.data.branch,
               into: st.data.target,
               effects: '把该分支本地合并到 ' + st.data.target,
-              risks: '会改变目标分支历史；不推送、不删除分支',
+              risks: '风险：会改变目标分支历史。\n边界：不推送，不删除分支。' + (st.data.deferredCount ? '\n影响：有 ' + st.data.deferredCount + ' 项用户决议暂不提交，不会进入合并。' : ''),
               hint: '确认后带 confirm:true 重新调用。',
             };
           }
@@ -191,5 +229,19 @@ export function registerTool(ctx, service) {
       }
     },
   };
-  return ctx.tools.register(definition);
+  if (!i18n) return adapter.registerTool(definition);
+  const rawExecute = definition.execute;
+  const localized = localizeToolDefinition(definition, i18n.lang());
+  localized.execute = async (...args) => {
+    try {
+      const result = await rawExecute.apply(definition, args);
+      return localizeDeep(result, i18n.lang());
+    } catch (e) {
+      if (e && typeof e === 'object' && typeof e.message === 'string') {
+        try { e.message = translateHostString(e.message, i18n.lang()); } catch {}
+      }
+      throw e;
+    }
+  };
+  return adapter.registerTool(localized);
 }

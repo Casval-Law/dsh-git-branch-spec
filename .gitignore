@@ -19,3 +19,6 @@ acl-recovery-*/
 # OS
 Thumbs.db
 .DS_Store
+
+# User settings
+git-town.toml

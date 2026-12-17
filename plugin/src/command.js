@@ -3,10 +3,13 @@
 // reads the session's durable cwd (agent.session.header.cwd), so it always
 // reflects the workspace the user is actually in (not a global guess).
 
-export function registerCommand(ctx, service) {
-  return ctx.commands.register({
+import { COMMAND_DESCRIPTION, translateHostString } from './i18n.js';
+
+export function registerCommand(adapter, service, i18n) {
+  const lang = i18n ? i18n.lang() : 'en';
+  return adapter.registerCommand({
     name: 'git-branch-spec',
-    description: 'Show the current workspace repository for Git branch conventions',
+    description: COMMAND_DESCRIPTION[lang] || COMMAND_DESCRIPTION.en,
     recordInput: false,
     handler: async ({ agent }) => {
       const cwd = agent && agent.session && agent.session.header ? agent.session.header.cwd : undefined;
@@ -17,7 +20,8 @@ export function registerCommand(ctx, service) {
         const d = await service.detect(cwd);
         return { kind: 'success', text: JSON.stringify(d) };
       } catch (e) {
-        return { kind: 'error', text: String((e && e.message) || e) };
+        const text = String((e && e.message) || e);
+        return { kind: 'error', text: i18n ? translateHostString(text, i18n.lang()) : text };
       }
     },
   });

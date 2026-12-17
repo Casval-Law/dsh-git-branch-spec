@@ -1,9 +1,9 @@
 {
   "name": "dsh-git-branch-spec",
-  "version": "0.0.34",
+  "version": "0.1.0",
   "private": false,
   "type": "module",
-  "description": "Select and standardize a Git branch model (git-flow / GitHub Flow / GitLab Flow / trunk-based) in DeepSeek Harness, backed by a Rust core ported from git-flow-next and Git Town.",
+  "description": "A task-driven Git branching model specification and automation plugin for DSH.",
   "license": "MIT",
   "author": {
     "name": "Casval-Law",
@@ -28,7 +28,8 @@
     "workflow"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=24.22.3",
+    "dsh": ">=0.3.0-rc.2 <0.4.0"
   },
   "publishConfig": {
     "access": "public"
@@ -60,7 +61,7 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-locale"]
     }
   }
 }

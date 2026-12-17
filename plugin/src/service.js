@@ -7,22 +7,100 @@
 // fallback), `applyModel` applies or converts a model (config-level swap +
 // required long-lived branches), and `reconcile` repairs drift on panel open.
 
-import { promises as fsp } from 'node:fs';
+import { promises as fsp, readFileSync } from 'node:fs';
 import { join, dirname, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { canCommit as policyCanCommit, classify as policyClassify } from '../scripts/branch-policy.mjs';
+import { wrapService } from './i18n.js';
 
 const MODELS = ['git-flow', 'github-flow', 'gitlab-flow', 'trunk-based'];
+const PLUGIN_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+// Human-readable choices for the no-model question (same labels / intros as
+// the panel's MODELS). A no-model response must be self-describing so the
+// assistant can ask the user in plain words instead of guessing a model id.
+const MODEL_CHOICES = [
+  { id: 'git-flow', label: 'Git Flow', recommended: true, intro: '经典 Git Flow：用长期分支与多类临时分支，支撑「定期版本发布」的中大型项目。' },
+  { id: 'github-flow', label: 'GitHub Flow', recommended: false, intro: 'GitHub Flow：只有一条长期 main 和短期的 feature 分支，合并即发布，适合持续部署。' },
+  { id: 'gitlab-flow', label: 'GitLab Flow', recommended: false, intro: 'GitLab Flow：以 main 为基线，叠加环境分支（staging/production）或发布分支，环境驱动交付。' },
+  { id: 'trunk-based', label: 'Trunk-Based', recommended: false, intro: 'Trunk-Based：只保留 main（唯一主干），用短期分支或直接提交，高频集成。' },
+];
+
+function notRepoNeedInput() {
+  return {
+    ok: true,
+    data: { needInput: true, reason: 'not-repo', hint: '影响：当前目录还不是 Git 仓库，插件无法管理分支。\n下一步：在面板点「创建 git 仓库」，或换到 Git 仓库目录后再试。' },
+  };
+}
+
+function noGitNeedInput() {
+  return {
+    ok: true,
+    data: { needInput: true, reason: 'no-git', hint: '影响：没有找到系统 Git，插件无法管理分支。\n下一步：安装 Git（git --version 能运行）后重试。' },
+  };
+}
+
+function noModelNeedInput() {
+  return {
+    ok: true,
+    data: {
+      needInput: true,
+      reason: 'no-model',
+      models: MODELS,
+      modelChoices: MODEL_CHOICES,
+      next: { action: 'ask-user', afterSelect: 'action=task-plan' },
+      hint: '功能：这个仓库还没有选过分支模型。\n下一步：用提问工具问用户要不要用「Git 分支规范」帮他选一个。\n下一步：按 modelChoices 的 label + intro 列出四种模型，并给「先不选」选项。\n下一步：用户同意后调用 git_branch_model action=select，成功后再调用 action=task-plan。\n边界：用户拒绝或未选择则不做任何分支操作。',
+    },
+  };
+}
 
 function git(cwd, args) {
   return new Promise((resolve) => {
     execFile('git', args, { cwd }, (err, stdout, stderr) => {
-      resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || '') });
+      resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || ''), error: err ? String(err.message || err) : '' });
     });
+  });
+}
+
+// Probe the system git binary without depending on a repository: a missing
+// binary must be surfaced as its own state, not folded into "no repo".
+function hasGit() {
+  return new Promise((resolve) => {
+    execFile('git', ['--version'], (err) => resolve(!err));
   });
 }
 
 function recordPath(root) {
   return join(root, '.dsh', 'config', 'dsh-git-branch-spec', 'branch-model.json');
+}
+
+// ---- git hook guard -------------------------------------------------------
+// A git hook is the only layer that actually blocks a direct commit on a
+// long-lived branch; the assistant-side advice alone can be skipped.
+const GUARD_BEGIN = '# >>> dsh-git-branch-spec guard';
+const GUARD_END = '# <<< dsh-git-branch-spec guard';
+const GUARD_HOOKS = ['pre-commit', 'commit-msg'];
+
+function guardScriptPath() {
+  return fileURLToPath(new URL('../scripts/guard.mjs', import.meta.url));
+}
+
+function guardBlock(hookName, scriptPath) {
+  const q = scriptPath.replace(/"/g, '\\"');
+  return [
+    GUARD_BEGIN,
+    '# Managed by dsh-git-branch-spec. Toggle it from the plugin panel.',
+    'if command -v node >/dev/null 2>&1; then',
+    '  node "' + q + '" ' + hookName + ' || exit $?',
+    'else',
+    '  echo "dsh-git-branch-spec: node 不在 PATH，无法校验主分支保护；本次按放行处理。" >&2',
+    'fi',
+    'if [ -x "$(dirname "$0")/' + hookName + '.dsh-backup" ]; then',
+    '  "$(dirname "$0")/' + hookName + '.dsh-backup" "$@" || exit $?',
+    'fi',
+    GUARD_END,
+  ].join('\n');
 }
 
 // The repository that actually governs `cwd`. A workspace may be a subdirectory
@@ -140,6 +218,11 @@ function rulesFor(model) {
     model,
     naming: '临时分支 = 前缀 + kebab-case',
     notes: '切换模型时按新模型重写本文件，并清理旧引擎配置；不删除旧分支。',
+    // 改动许可按「分支所属类型」判定，而不是写死某个分支名。
+    // longLived/topic/unknown 三类的直接提交许可；promotions 是长期分支之间
+    // 允许的晋级合流（例如 git-flow 的 develop → main）。
+    commitPolicy: { longLived: 'deny', topic: 'allow', unknown: 'allow' },
+    promotions: [],
   };
   switch (model) {
     case 'git-flow':
@@ -155,6 +238,7 @@ function rulesFor(model) {
           { type: 'hotfix', prefix: 'hotfix/', startPoint: 'main', mergeTo: ['main', 'develop'] },
           { type: 'support', prefix: 'support/', startPoint: 'main', mergeTo: [] },
         ],
+        promotions: [['develop', 'main']],
         notes: 'feature 从 develop 出；release/hotfix 分别回合 main 与 develop；不删除旧分支。',
       };
     case 'github-flow':
@@ -164,6 +248,7 @@ function rulesFor(model) {
         mainBranch: 'main',
         longLived: ['main'],
         topicBranches: [{ type: 'feature', prefix: 'feature/', startPoint: 'main', mergeTo: ['main'] }],
+        promotions: [],
         notes: '只有 main；feature 从 main 出、PR 合并回 main 即部署；不删除旧分支。',
       };
     case 'gitlab-flow':
@@ -176,6 +261,7 @@ function rulesFor(model) {
           { type: 'feature', prefix: 'feature/', startPoint: 'main', mergeTo: ['main'] },
           { type: 'hotfix', prefix: 'hotfix/', startPoint: 'main', mergeTo: ['main'] },
         ],
+        promotions: [['main', 'staging'], ['staging', 'production']],
         notes: 'main 为基线，按环境逐级 promote 到 staging → production；不删除旧分支。',
       };
     case 'trunk-based':
@@ -185,7 +271,9 @@ function rulesFor(model) {
         mainBranch: 'main',
         longLived: ['main'],
         topicBranches: [{ type: 'short', prefix: '', startPoint: 'main', mergeTo: ['main'] }],
-        notes: '只有 main；用极短命分支或直接提交，高频合入；不删除旧分支。',
+        commitPolicy: { longLived: 'allow', topic: 'allow', unknown: 'allow' },
+        promotions: [],
+        notes: '只有 main；用短期分支或直接提交，高频合入；不删除旧分支。',
       };
     default:
       return { ...base, label: model };
@@ -207,6 +295,82 @@ async function mainRef(cwd) {
 async function isDirty(cwd) {
   const r = await git(cwd, ['status', '--porcelain']);
   return r.ok && r.stdout.trim().length > 0;
+}
+
+function keepUncommittedPath(root) {
+  return join(root, '.dsh', 'config', 'dsh-git-branch-spec', 'keep-uncommitted.json');
+}
+function normalizeStatusPath(p) {
+  return String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+}
+function worktreeReason(code) {
+  if (code === '??') return '未跟踪';
+  if (code === '!!') return '已忽略';
+  if (code.indexOf('U') >= 0) return '冲突未解决';
+  if (code[0] === 'R') return '已重命名';
+  if (code[0] === 'C') return '已复制';
+  if (code.indexOf('D') >= 0) return '已删除';
+  if (code[0] !== ' ' && code[1] !== ' ') return '已暂存待提交（又有修改）';
+  if (code[0] !== ' ') return '已暂存待提交';
+  if (code[1] === 'M') return '已修改未暂存';
+  return '未提交';
+}
+function isKeptPath(paths, p) {
+  for (const k of paths || []) {
+    if (k.endsWith('/') ? (p === k.slice(0, -1) || p.startsWith(k)) : p === k) return true;
+  }
+  return false;
+}
+async function readKeepUncommitted(root) {
+  try {
+    const j = JSON.parse(await fsp.readFile(keepUncommittedPath(root), 'utf8'));
+    const list = Array.isArray(j) ? j : Array.isArray(j && j.paths) ? j.paths : [];
+    return list.map(normalizeStatusPath).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+async function writeKeepUncommitted(root, paths) {
+  const p = keepUncommittedPath(root);
+  await fsp.mkdir(dirname(p), { recursive: true });
+  await fsp.writeFile(p, JSON.stringify({ schema: 1, paths }, null, 2) + '\n', 'utf8');
+}
+async function worktreeState(cwd) {
+  const root = await gitRoot(cwd);
+  const r = await git(cwd, ['status', '--porcelain']);
+  if (!r.ok) return { items: [], uncommittedCount: 0, deferredCount: 0, blockedByUncommitted: false };
+  const keep = await readKeepUncommitted(root);
+  const items = [];
+  for (const line of r.stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const code = line.slice(0, 2);
+    let p = line.slice(3).trim();
+    const arrow = p.lastIndexOf(' -> ');
+    if (arrow >= 0) p = p.slice(arrow + 4);
+    if (p.startsWith('"') && p.endsWith('"')) p = p.slice(1, -1);
+    p = normalizeStatusPath(p);
+    let isDir = p.endsWith('/');
+    if (!isDir) { try { isDir = (await fsp.stat(join(root, p))).isDirectory(); } catch {} }
+    items.push({ path: p, type: isDir ? 'directory' : 'file', reason: worktreeReason(code), category: isKeptPath(keep, p) ? 'userDeferred' : 'uncommitted' });
+  }
+  items.sort((a, b) => a.category === b.category ? a.path.localeCompare(b.path) : a.category === 'uncommitted' ? -1 : 1);
+  const uncommittedCount = items.filter((x) => x.category === 'uncommitted').length;
+  const deferredCount = items.length - uncommittedCount;
+  return { items, uncommittedCount, deferredCount, blockedByUncommitted: uncommittedCount > 0 };
+}
+async function setKeepUncommitted(cwd, p, on) {
+  const root = await gitRoot(cwd);
+  await ensureExclude(cwd);
+  const target = normalizeStatusPath(p);
+  if (!target) return { ok: false, error: '缺少 path' };
+  const w = await worktreeState(cwd);
+  if (!w.items.some((x) => x.path === target)) return { ok: false, error: '未找到这个未提交项：' + target };
+  let paths = await readKeepUncommitted(root);
+  if (on) { if (!paths.includes(target)) paths.push(target); }
+  else paths = paths.filter((x) => x !== target);
+  paths = Array.from(new Set(paths)).sort();
+  await writeKeepUncommitted(root, paths);
+  return { ok: true, data: { paths } };
 }
 
 // Per-branch facts used by the task planner and the branch lists.
@@ -306,13 +470,11 @@ async function dropGittownConfig(cwd) {
   return had;
 }
 
-export function createService({ client, ctx, defaultCwd }) {
+export function createService({ client, adapter, defaultCwd, i18n }) {
   async function cwdFor(agent) {
     try {
-      const wd = ctx.get('workingDirectory');
-      if (agent && wd && typeof wd.ensure === 'function') {
-        return await wd.ensure(agent);
-      }
+      const ensured = await adapter.ensureWorkingDirectory(agent);
+      if (ensured !== undefined) return ensured;
     } catch {
       /* ignore */
     }
@@ -321,6 +483,7 @@ export function createService({ client, ctx, defaultCwd }) {
 
   async function detect(cwd) {
     const d = await client.call('detect', { cwd });
+    const gitAvailable = await hasGit();
     let root = '';
     if (d && d.repo) {
       root = await gitRoot(cwd);
@@ -330,7 +493,7 @@ export function createService({ client, ctx, defaultCwd }) {
       if (hb) d.currentBranch = hb;
       else if (d.currentBranch === 'HEAD' || !d.currentBranch) d.currentBranch = '';
     }
-    return { ...(d || {}), repoRoot: root };
+    return { ...(d || {}), repo: !!(d && d.repo) && gitAvailable, repoRoot: root, gitAvailable };
   }
 
   // Fast summary for the settings UI: derive repo / current branch / branches
@@ -339,9 +502,13 @@ export function createService({ client, ctx, defaultCwd }) {
   // The Rust detector is still used once for heuristic model detection when no
   // record exists.
   async function overview(cwd) {
+    const gitAvailable = await hasGit();
+    if (!gitAvailable) {
+      return { ok: true, data: { repo: false, gitAvailable: false, repoRoot: '', currentBranch: '', branches: [], unborn: false, effectiveModel: null, detected: null, source: 'none', record: null } };
+    }
     const rr = await resolveRepo(cwd);
     if (!rr) {
-      return { ok: true, data: { repo: false, repoRoot: '', currentBranch: '', branches: [], unborn: false, effectiveModel: null, detected: null, source: 'none', record: null } };
+      return { ok: true, data: { repo: false, gitAvailable: true, repoRoot: '', currentBranch: '', branches: [], unborn: false, effectiveModel: null, detected: null, source: 'none', record: null } };
     }
     const root = rr.root;
     const rec = await readRecord(cwd, root);
@@ -376,11 +543,29 @@ export function createService({ client, ctx, defaultCwd }) {
       const meta = await branchMeta(root, name, base);
       return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged && !meta.atBase };
     }));
-    return { ok: true, data: { repo: true, repoRoot: root, currentBranch: current, branches, unborn, effectiveModel: model, record: rec || null, detected: det, source: rec ? 'record' : det ? 'detected' : 'none' } };
+    const currentRole = (branches.find((b) => b.current) || {}).role || 'other';
+    return {
+      ok: true,
+      data: {
+        repo: true,
+        gitAvailable: true,
+        repoRoot: root,
+        currentBranch: current,
+        currentRole,
+        dirty: await isDirty(root),
+        branches,
+        unborn,
+        effectiveModel: model,
+        record: rec || null,
+        detected: det,
+        source: rec ? 'record' : det ? 'detected' : 'none',
+      },
+    };
   }
 
-  function capabilities() {
-    return client.call('capabilities', {});
+  async function capabilities() {
+    const core = (await client.call('capabilities', {})) || {};
+    return { ...core, version: PLUGIN_VERSION, coreVersion: core.version };
   }
 
   // Best-guess current repository path: probe registered workspaces (and the
@@ -388,13 +573,7 @@ export function createService({ client, ctx, defaultCwd }) {
   async function defaultRepo() {
     const candidates = [];
     try {
-      const reg = ctx.get('workspaceRegistry');
-      if (reg && typeof reg.list === 'function') {
-        for (const w of reg.list() || []) {
-          const p = w && (w.path || w.directory);
-          if (p) candidates.push(p);
-        }
-      }
+      for (const p of adapter.listWorkspacePaths()) candidates.push(p);
     } catch {}
     if (defaultCwd) candidates.push(defaultCwd);
     const seen = new Set();
@@ -420,7 +599,18 @@ export function createService({ client, ctx, defaultCwd }) {
   async function select(cwd, model, opts = {}) {
     const r = await applyModel(cwd, model, true, { shared: !!opts.shared });
     if (r && r.ok) {
-      return { ok: true, message: null, data: { model, configFile: model === 'git-flow' ? '.gitflow' : 'git-town.toml' } };
+      const d = r.data || {};
+      return {
+        ok: true,
+        message: null,
+        data: {
+          model,
+          configFile: model === 'git-flow' ? '.gitflow' : 'git-town.toml',
+          createdBranches: d.createdBranches || [],
+          removedConfigs: d.removedConfigs || [],
+          converted: !!d.converted,
+        },
+      };
     }
     return { ok: false, error: (r && r.error) || 'select failed' };
   }
@@ -472,11 +662,12 @@ export function createService({ client, ctx, defaultCwd }) {
   // create decision, or needInput so the agent can ask the user before acting.
   async function ensureBranch(cwd, opts = {}) {
     if (!cwd) return { ok: false, error: 'no workspace' };
+    const dd = await detect(cwd);
+    if (dd && dd.gitAvailable === false) return noGitNeedInput();
+    if (!dd || !dd.repo) return notRepoNeedInput();
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    if (!model) return { ok: true, data: { needInput: true, reason: 'no-model', models: MODELS } };
-    const dd = await detect(cwd);
-    if (!dd || !dd.repo) return { ok: true, data: { needInput: true, reason: 'not-repo' } };
+    if (!model) return noModelNeedInput();
     const current = dd.currentBranch || '';
     // `git rev-parse --abbrev-ref HEAD` returns "HEAD" (not empty) when detached.
     if (!current || current === 'HEAD') return { ok: true, data: { needInput: true, reason: 'detached', model } };
@@ -534,10 +725,254 @@ export function createService({ client, ctx, defaultCwd }) {
         effectiveModel,
         source: rec ? 'record' : detected ? 'detected' : 'none',
         repo: !!(dd && dd.repo),
+        gitAvailable: !!(dd && dd.gitAvailable),
         repoRoot: dd && dd.repoRoot,
         currentBranch: dd && dd.currentBranch,
       },
     };
+  }
+
+  // ---- main-branch protection (git hooks) --------------------------------
+  async function hooksDir(cwd) {
+    const r = await git(cwd, ['rev-parse', '--git-path', 'hooks']);
+    if (!r.ok || !r.stdout.trim()) return '';
+    const p = r.stdout.trim();
+    if (isAbsolute(p)) return p;
+    return join(await gitRoot(cwd), p);
+  }
+
+  function hasGuardBlock(text) {
+    return String(text || '').includes(GUARD_BEGIN);
+  }
+
+  // Install (or refresh) the managed guard block into pre-commit /
+  // pre-merge-commit. An existing third-party hook is preserved as
+  // `<hook>.dsh-backup` and chained after the guard.
+  async function installHooks(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const dd = await detect(cwd);
+    if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
+    const dir = await hooksDir(cwd);
+    if (!dir) return { ok: false, error: 'hooks directory not found' };
+    const scriptPath = guardScriptPath();
+    const installed = [];
+    for (const hook of GUARD_HOOKS) {
+      const file = join(dir, hook);
+      const backup = file + '.dsh-backup';
+      let existing = '';
+      try {
+        existing = await fsp.readFile(file, 'utf8');
+      } catch {}
+      if (existing && !hasGuardBlock(existing)) {
+        // Preserve a hook someone else owns; do not clobber an existing backup.
+        try {
+          await fsp.access(backup);
+        } catch {
+          await fsp.rename(file, backup);
+          try { await fsp.chmod(backup, 0o755); } catch {}
+        }
+      }
+      const body = '#!/bin/sh\n' + guardBlock(hook, scriptPath) + '\n';
+      await fsp.writeFile(file, body, 'utf8');
+      try { await fsp.chmod(file, 0o755); } catch {}
+      installed.push(hook);
+    }
+    // Clean up a legacy managed hook from earlier versions (pre-merge-commit is
+    // no longer used: it cannot see MERGE_HEAD, so merges are validated in
+    // commit-msg instead).
+    for (const legacy of ['pre-merge-commit']) {
+      const file = join(dir, legacy);
+      let text = '';
+      try {
+        text = await fsp.readFile(file, 'utf8');
+      } catch {
+        continue;
+      }
+      if (!hasGuardBlock(text)) continue;
+      const backup = file + '.dsh-backup';
+      try {
+        await fsp.access(backup);
+        await fsp.rename(backup, file);
+        try { await fsp.chmod(file, 0o755); } catch {}
+      } catch {
+        try { await fsp.rm(file, { force: true }); } catch {}
+      }
+    }
+    return { ok: true, data: { installed, dir, guardScript: scriptPath } };
+  }
+
+  // Remove the managed block; restore a preserved third-party hook when present.
+  async function uninstallHooks(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const dir = await hooksDir(cwd);
+    if (!dir) return { ok: false, error: 'hooks directory not found' };
+    const removed = [];
+    const restored = [];
+    for (const hook of GUARD_HOOKS) {
+      const file = join(dir, hook);
+      const backup = file + '.dsh-backup';
+      let text = '';
+      try {
+        text = await fsp.readFile(file, 'utf8');
+      } catch {
+        continue;
+      }
+      if (!hasGuardBlock(text)) continue;
+      let hasBackup = true;
+      try {
+        await fsp.access(backup);
+      } catch {
+        hasBackup = false;
+      }
+      if (hasBackup) {
+        await fsp.rename(backup, file);
+        try { await fsp.chmod(file, 0o755); } catch {}
+        restored.push(hook);
+      } else {
+        try { await fsp.rm(file, { force: true }); } catch {}
+        removed.push(hook);
+      }
+    }
+    return { ok: true, data: { removed, restored } };
+  }
+
+  async function hookStatus(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const dir = await hooksDir(cwd);
+    const out = { dir: dir || '', enabled: false, hooks: [], guardScript: guardScriptPath(), guardScriptExists: true };
+    try { await fsp.access(out.guardScript); } catch { out.guardScriptExists = false; }
+    for (const hook of GUARD_HOOKS) {
+      let text = '';
+      try {
+        text = await fsp.readFile(join(dir || '.', hook), 'utf8');
+      } catch {}
+      const managed = hasGuardBlock(text);
+      let backup = false;
+      try { await fsp.access(join(dir || '.', hook + '.dsh-backup')); backup = true; } catch {}
+      out.hooks.push({ hook, managed, backup });
+    }
+    out.enabled = out.hooks.some((h) => h.managed);
+    try {
+      const rec = await readRecord(cwd);
+      const cur = await headBranch(cwd);
+      out.policy = rec
+        ? {
+            model: rec.label || rec.model,
+            longLived: rec.longLived || [],
+            commitPolicy: rec.commitPolicy || { longLived: 'deny', topic: 'allow', unknown: 'allow' },
+            promotions: rec.promotions || [],
+            current: cur ? { branch: cur, ...policyClassify(rec, cur), ...policyCanCommit(rec, cur) } : null,
+          }
+        : null;
+    } catch {
+      out.policy = null;
+    }
+    return { ok: true, data: out };
+  }
+
+  // Move work off a long-lived branch onto a fresh topic branch. By default only
+  // uncommitted changes move (via stash). `includeCommits` additionally moves
+  // local unpushed commits, which rewinds the long-lived branch to its upstream
+  // and therefore requires an explicit confirmation.
+  function topicFullName(model, type, name) {
+    const rules = rulesFor(model);
+    const topics = (rules && rules.topicBranches) || [];
+    const t = topics.find((x) => x.type === type) || topics.find((x) => x.type === 'feature');
+    return ((t && t.prefix) || '') + name;
+  }
+
+  async function migrateToTopic(cwd, opts = {}) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const st = await modelStatus(cwd);
+    const model = st.data && st.data.effectiveModel;
+    if (!model) return { ok: true, data: { needInput: true, reason: 'no-model', models: MODELS } };
+    if (model === 'trunk-based') return { ok: true, data: { action: 'noop', reason: 'trunk-based' } };
+    const dd = await detect(cwd);
+    if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
+    const rules = rulesFor(model);
+    const longLived = rules.longLived || [];
+    const current = await headBranch(cwd);
+    if (!current || current === 'HEAD') return { ok: true, data: { needInput: true, reason: 'detached' } };
+    if (!longLived.includes(current)) return { ok: true, data: { action: 'noop', reason: 'already-topic', branch: current } };
+    const dirty = await isDirty(cwd);
+    // Unpushed commits on the long-lived branch.
+    let aheadCommits = 0;
+    const up = await git(cwd, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']);
+    if (up.ok && up.stdout.trim()) {
+      const cnt = await git(cwd, ['rev-list', '--count', '@{u}..HEAD']);
+      if (cnt.ok) aheadCommits = parseInt(cnt.stdout.trim(), 10) || 0;
+    }
+    if (!dirty && aheadCommits === 0) return { ok: true, data: { action: 'noop', reason: 'clean', branch: current } };
+    if (aheadCommits > 0 && !opts.includeCommits) {
+      return {
+        ok: false,
+        needConfirm: true,
+        reason: 'unpushed-commits',
+        branch: current,
+        ahead: aheadCommits,
+        hasUpstream: !!up.stdout.trim(),
+        hint: '长期分支上有 ' + aheadCommits + ' 个未推送提交。确认要连同提交一起迁移吗？迁移会把 ' + current + ' 回退到上游位置。',
+      };
+    }
+    if (aheadCommits > 0 && !up.ok) {
+      return { ok: false, error: 'no-upstream', hint: '无法确定上游分支，无法安全回退 ' + current + '；请手工处理。' };
+    }
+    const name = (opts.name || '').trim();
+    if (!name) {
+      const sug = suggestionFromIntent(opts.intent || opts.type || 'migrate', model, rules);
+      return { ok: true, data: { needInput: true, reason: 'need-branch-name', model, suggestedType: sug.type, suggestedName: sug.name } };
+    }
+    const type = opts.type || 'feature';
+    const full = topicFullName(model, type, name);
+    // 1) Park uncommitted work.
+    let stashed = false;
+    if (dirty) {
+      const s = await git(cwd, ['stash', 'push', '-u', '-m', 'dsh-git-branch-spec migrate']);
+      if (!s.ok) return { ok: false, error: s.stderr.trim() || 'git stash failed' };
+      stashed = true;
+    }
+    // 2) Move unpushed commits (optional): create branch at HEAD, rewind base.
+    let movedCommits = 0;
+    if (aheadCommits > 0 && opts.includeCommits) {
+      const upstream = up.stdout.trim();
+      const mk = await git(cwd, ['branch', '-f', full, 'HEAD']);
+      if (!mk.ok) return { ok: false, error: mk.stderr.trim() || 'branch create failed' };
+      const rs = await git(cwd, ['reset', '--hard', upstream]);
+      if (!rs.ok) return { ok: false, error: rs.stderr.trim() || 'reset failed' };
+      movedCommits = aheadCommits;
+      const co = await git(cwd, ['checkout', full]);
+      if (!co.ok) return { ok: false, error: co.stderr.trim() || 'checkout failed' };
+    } else {
+      // 3) Normal path: let the model create the topic branch (it switches).
+      const created = await createBranch(cwd, model, type, name);
+      if (created && created.ok === false) {
+        if (stashed) await git(cwd, ['stash', 'pop']);
+        return created;
+      }
+    }
+    // 4) Bring parked changes back.
+    let conflict = false;
+    if (stashed) {
+      const pop = await git(cwd, ['stash', 'pop']);
+      if (!pop.ok) {
+        conflict = true;
+      }
+    }
+    const branch = (await headBranch(cwd)) || full;
+    if (conflict) {
+      return {
+        ok: true,
+        data: {
+          action: 'migrated-with-conflict',
+          from: current,
+          branch,
+          movedCommits,
+          stashKept: true,
+          hint: '改动已切到 ' + branch + '，但恢复改动时有冲突；stash 仍保留，请手工处理冲突。',
+        },
+      };
+    }
+    return { ok: true, data: { action: 'migrated', from: current, branch, movedCommits, carriedChanges: stashed } };
   }
 
   // Apply or convert to a model. Conversion (a different model already applied)
@@ -545,6 +980,8 @@ export function createService({ client, ctx, defaultCwd }) {
   async function applyModel(cwd, model, convert, opts = {}) {
     if (!MODELS.includes(model)) return { ok: false, error: 'unknown model: ' + model };
     const dd = await detect(cwd);
+    if (dd && dd.gitAvailable === false) return { ok: false, error: '未找到系统 Git：请先安装 Git 后重试' };
+    if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
     const rec = await readRecord(cwd);
     const prev = (rec && rec.model) || heuristicModel(dd);
     if (prev && prev !== model && !convert) {
@@ -564,7 +1001,17 @@ export function createService({ client, ctx, defaultCwd }) {
     const created = await ensureLongLived(cwd, model);
     await writeRecord(cwd, rulesFor(model));
     await ensureExclude(cwd);
-    return { ok: true, data: { model, converted: !!(prev && prev !== model), createdBranches: created, removedConfigs: removed } };
+    const guard = await installHooks(cwd);
+    return {
+      ok: true,
+      data: {
+        model,
+        converted: !!(prev && prev !== model),
+        createdBranches: created,
+        removedConfigs: removed,
+        guard: guard && guard.data ? guard.data.installed : [],
+      },
+    };
   }
 
   // Clear the applied model: remove the plugin-written engine config and the
@@ -581,6 +1028,7 @@ export function createService({ client, ctx, defaultCwd }) {
     const root = await gitRoot(cwd);
     try { await fsp.rm(recordPath(root), { force: true }); } catch {}
     try { await fsp.rm(join(root, '.dsh', 'config', 'branch-model.json'), { force: true }); } catch {}
+    await uninstallHooks(cwd);
     return { ok: true, data: { model: null, cleared: model || null, removedConfigs: removed } };
   }
 
@@ -614,6 +1062,7 @@ export function createService({ client, ctx, defaultCwd }) {
       await ensureLongLived(cwd, model);
       await writeRecord(cwd, rulesFor(model));
       await ensureExclude(cwd);
+      await installHooks(cwd);
     }
     let violations = [];
     let branchCount;
@@ -668,33 +1117,115 @@ export function createService({ client, ctx, defaultCwd }) {
     return { ok: true, data: { model: model || null, currentBranch: current, branches, unborn } };
   }
 
-  // Switch the working tree to an existing local branch.
-  async function switchBranch(cwd, name) {
-    if (!cwd) return { ok: false, error: 'no workspace' };
+  // 把 git 的英文报错翻成用户能懂的话；无法翻译时保留原文。
+  function humanizeGitError(raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '';
+    if (/would be overwritten by (checkout|merge)/i.test(t)) {
+      const files = t.split('\n').map((s) => s.trim()).filter((s) => s && !/^(error|Please|Aborting)/i.test(s));
+      return '切换会覆盖本地改动' + (files.length ? '：' + files.join('、') : '');
+    }
+    if (/local changes/i.test(t) && /overwritten/i.test(t)) return '切换会覆盖本地改动';
+    if (/did not match any file|unknown revision|not a valid object name/i.test(t)) return '分支不存在';
+    return t;
+  }
+
+  // 切换前预检：哪些本地改动会被目标分支覆盖。算法对齐 git 自己的判断——
+  // 一个文件若「相对 HEAD 被本地改过」且「HEAD 与目标分支内容不同」，切换就会被拒绝。
+  async function switchBlockers(cwd, target) {
+    const headOk = (await git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD'])).ok;
+    const local = new Set();
+    if (headOk) {
+      const d = await git(cwd, ['diff', '--name-only', 'HEAD']);
+      if (d.ok) d.stdout.split('\n').forEach((p) => { if (p.trim()) local.add(p.trim()); });
+    }
+    const un = await git(cwd, ['ls-files', '--others', '--exclude-standard']);
+    const untracked = new Set();
+    if (un.ok) un.stdout.split('\n').forEach((p) => { if (p.trim()) untracked.add(p.trim()); });
+    if (!local.size && !untracked.size) return [];
+    const tgt = await git(cwd, ['ls-tree', '-r', '--name-only', target]);
+    const targetFiles = new Set((tgt.ok ? tgt.stdout : '').split('\n').map((p) => p.trim()).filter(Boolean));
+    const changed = new Set();
+    if (headOk) {
+      const c = await git(cwd, ['diff', '--name-only', 'HEAD', target]);
+      if (c.ok) c.stdout.split('\n').forEach((p) => { if (p.trim()) changed.add(p.trim()); });
+    } else {
+      targetFiles.forEach((p) => changed.add(p));
+    }
+    const out = [];
+    local.forEach((p) => { if (changed.has(p)) out.push(p); });
+    untracked.forEach((p) => { if (targetFiles.has(p)) out.push(p); });
+    return Array.from(new Set(out)).sort();
+  }
+
+  // 只读预检：切换是否安全、会被覆盖哪些文件。界面据此在点击前就给出选项。
+  async function switchPlan(cwd, name) {
+    if (!cwd) return { ok: false, error: '未选择工作区' };
     const n = (name || '').trim();
-    if (!n) return { ok: false, error: 'missing branch name' };
+    if (!n) return { ok: false, error: '未指定分支名' };
     const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + n]);
-    if (!exists.ok) return { ok: false, error: 'branch not found: ' + n };
+    if (!exists.ok) return { ok: false, error: '本地没有分支：' + n };
     const dirty = await isDirty(cwd);
+    const blockers = await switchBlockers(cwd, n);
+    return { ok: true, data: { branch: n, dirty, blocked: blockers.length > 0, blockers } };
+  }
+
+  // 切换工作区到已有本地分支。
+  // mode: ''（默认，冲突出结构化错误）| 'commit'（先提交再切）| 'stash'（暂存后切、切完自动恢复）。
+  async function switchBranch(cwd, name, opts) {
+    const mode = (opts && opts.mode) || '';
+    if (!cwd) return { ok: false, error: '未选择工作区' };
+    const n = (name || '').trim();
+    if (!n) return { ok: false, error: '未指定分支名' };
+    const exists = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + n]);
+    if (!exists.ok) return { ok: false, error: '本地没有分支：' + n };
+    const dirty = await isDirty(cwd);
+    const blockers = await switchBlockers(cwd, n);
+    if (blockers.length) {
+      if (mode === 'commit') {
+        const c = await commitAll(cwd, '切换前提交未完成的改动');
+        if (!c.ok) return { ok: false, code: 'commit-failed', error: '提交失败：' + (c.error || '') };
+      } else if (mode === 'stash') {
+        const sp = await git(cwd, ['stash', 'push', '-u', '-m', 'dsh-git-branch-spec: 切换到 ' + n + ' 前暂存']);
+        if (!sp.ok) return { ok: false, code: 'stash-failed', error: '暂存未提交改动失败：' + humanizeGitError(sp.stderr) };
+        const co = await git(cwd, ['checkout', n]);
+        if (!co.ok) return { ok: false, code: 'checkout-failed', error: humanizeGitError(co.stderr) || '切换分支失败' };
+        const pop = await git(cwd, ['stash', 'pop']);
+        if (!pop.ok) {
+          // 自动恢复冲突：把工作区退回目标分支的干净状态，改动原样留在 stash 里，
+          // 避免用户看到满屏冲突标记却不知所措。
+          await git(cwd, ['reset', '--hard', 'HEAD']);
+          return { ok: true, data: { branch: n, carriedChanges: false, stashRestored: false, warning: '已切换到 ' + n + '；本地改动与目标分支冲突，未能自动恢复，已原样保存在 stash（可用 git stash pop 取出后手动解决）。' } };
+        }
+        return { ok: true, data: { branch: n, carriedChanges: true, stashRestored: true } };
+      } else {
+        return { ok: false, code: 'would-overwrite', error: '切换会覆盖本地改动：' + blockers.join('、'), blockers, dirty: true };
+      }
+    }
     const r = await git(cwd, ['checkout', n]);
-    if (!r.ok) return { ok: false, error: r.stderr.trim() || 'checkout failed' };
+    if (!r.ok) {
+      const again = await switchBlockers(cwd, n).catch(() => []);
+      if (again.length) return { ok: false, code: 'would-overwrite', error: '切换会覆盖本地改动：' + again.join('、'), blockers: again, dirty };
+      return { ok: false, code: 'checkout-failed', error: humanizeGitError(r.stderr) || '切换分支失败' };
+    }
     return { ok: true, data: { branch: n, carriedChanges: dirty } };
   }
 
   // Create a git repository in the workspace (default branch main).
   async function initRepo(cwd) {
     if (!cwd) return { ok: false, error: 'no workspace' };
+    if (!(await hasGit())) return { ok: false, error: '未找到系统 Git：请先安装 Git 后重试' };
     const inside = await git(cwd, ['rev-parse', '--is-inside-work-tree']);
     if (inside.ok && inside.stdout.trim() === 'true') return { ok: false, error: 'already a git repository' };
     const r = await git(cwd, ['init', '-b', 'main']);
-    if (!r.ok) return { ok: false, error: r.stderr.trim() || 'git init failed' };
+    if (!r.ok) return { ok: false, error: r.stderr.trim() || r.error || 'git init failed' };
     return { ok: true, data: { initialized: true, branch: 'main' } };
   }
 
   async function commitAll(cwd, message) {
     if (!cwd) return { ok: false, error: 'no workspace' };
     const add = await git(cwd, ['add', '-A']);
-    if (!add.ok) return { ok: false, error: add.stderr.trim() || 'git add failed' };
+    if (!add.ok) return { ok: false, error: add.stderr.trim() || add.error || 'git add failed' };
     const msg = (message || 'Initial commit').trim();
     const c = await git(cwd, ['commit', '-m', msg]);
     if (!c.ok) {
@@ -703,7 +1234,7 @@ export function createService({ client, ctx, defaultCwd }) {
       if (/nothing to commit|no changes added/i.test(err + c.stdout)) {
         return { ok: true, data: { committed: false, reason: 'nothing to commit' } };
       }
-      return { ok: false, error: err || 'git commit failed' };
+      return { ok: false, error: err || c.error || 'git commit failed' };
     }
     return { ok: true, data: { committed: true } };
   }
@@ -728,63 +1259,110 @@ export function createService({ client, ctx, defaultCwd }) {
   async function mergeStatus(cwd, branch, into) {
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    const dirty = await isDirty(cwd);
-    if (!model) return { ok: true, data: { mergeable: false, dirty, reason: 'no-model' } };
+    const wt = await worktreeState(cwd);
+    const dirty = wt.items.length > 0;
+    const base = { dirty, uncommittedItems: wt.items, uncommittedCount: wt.uncommittedCount, deferredCount: wt.deferredCount, blockedByUncommitted: wt.blockedByUncommitted };
+    if (!model) return { ok: true, data: { ...base, mergeable: false, reason: 'no-model' } };
     const rules = rulesFor(model);
     const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const current = head.ok ? head.stdout.trim() : '';
     const b = (branch || current || '').trim();
-    if (!b) return { ok: true, data: { mergeable: false, dirty, reason: 'no-branch' } };
+    if (!b) return { ok: true, data: { ...base, mergeable: false, reason: 'no-branch' } };
     const longLived = rules.longLived || [];
-    if (longLived.includes(b)) return { ok: true, data: { mergeable: false, dirty, reason: 'long-lived' } };
+    if (longLived.includes(b)) return { ok: true, data: { ...base, mergeable: false, reason: 'long-lived' } };
     const explicit = (into || '').trim();
     const target = explicit || (await resolveMergeTarget(cwd, model, b, rules));
-    if (target === b) return { ok: true, data: { mergeable: false, dirty, reason: 'same-branch' } };
+    if (target === b) return { ok: true, data: { ...base, mergeable: false, reason: 'same-branch' } };
     const hasTarget = await git(cwd, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + target]);
-    if (!hasTarget.ok) return { ok: true, data: { mergeable: false, dirty, target, reason: 'no-target' } };
+    if (!hasTarget.ok) return { ok: true, data: { ...base, mergeable: false, target, reason: 'no-target' } };
+    const aheadR = await git(cwd, ['rev-list', '--count', target + '..' + b]);
+    const ahead = aheadR.ok ? parseInt(aheadR.stdout.trim(), 10) || 0 : 0;
     const mt = await git(cwd, ['merge-tree', '--write-tree', target, b]);
     const clean = mt.ok && !/CONFLICT|<<<<<<<|>>>>>>>/.test(mt.stdout);
-    return { ok: true, data: { mergeable: clean, dirty, target, branch: b, reason: clean ? 'clean' : 'conflict' } };
+    return { ok: true, data: { ...base, mergeable: clean, target, branch: b, ahead, reason: clean ? 'clean' : 'conflict' } };
   }
 
-  // Objective signals for the "task complete -> offer merge" rule: no pending
-  // changes and the topic branch merges into its parent without conflicts.
   async function mergeReadiness(cwd, branch, into) {
     const st = await mergeStatus(cwd, branch, into);
     const d = (st && st.data) || {};
-    const ready = !!d.mergeable && !d.dirty;
+    const ready = !!d.mergeable && !d.blockedByUncommitted;
     let reason = d.reason;
-    if (d.mergeable && d.dirty) reason = 'dirty';
-    return { ok: true, data: { ready, clean: !d.dirty, mergeable: !!d.mergeable, target: d.target, branch: d.branch, ahead: d.ahead, reason } };
+    if (d.mergeable && d.blockedByUncommitted) reason = 'uncommitted';
+    return { ok: true, data: { ready, clean: !d.dirty, dirty: !!d.dirty, mergeable: !!d.mergeable, target: d.target, branch: d.branch, ahead: d.ahead, blockedByUncommitted: !!d.blockedByUncommitted, uncommittedCount: d.uncommittedCount || 0, deferredCount: d.deferredCount || 0, uncommittedItems: d.uncommittedItems || [], reason } };
   }
 
-  async function mergeBranch(cwd, branch, into) {
-    // Never merge with a dirty worktree: the checkout-and-merge would carry
-    // uncommitted changes onto the target branch and can fail halfway.
-    if (await isDirty(cwd)) return { ok: false, error: 'worktree-not-clean', dirty: true };
+  // mode: ''（默认）| 'commit'（先提交再切）| 'stash'（暂存后切、合并完再恢复）。
+  async function mergeBranch(cwd, branch, into, opts) {
+    const mode = (opts && opts.mode) || '';
+    // 未提交项默认拦住合并；用户决议暂不提交的项不影响判定。
+    const wt = await worktreeState(cwd);
+    if (wt.blockedByUncommitted && mode !== 'commit' && mode !== 'stash') return { ok: false, code: 'uncommitted', error: 'worktree-not-clean', dirty: true, blockedByUncommitted: true, uncommittedItems: wt.items.filter((x) => x.category === 'uncommitted'), uncommittedCount: wt.uncommittedCount, deferredCount: wt.deferredCount };
     const st = await mergeStatus(cwd, branch, into);
     if (!st.data || !st.data.mergeable) return { ok: false, error: 'not mergeable: ' + ((st.data && st.data.reason) || 'unknown') };
     const target = st.data.target;
     const b = st.data.branch;
     const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const start = head.ok ? head.stdout.trim() : '';
+    // 切到目标分支前预检：有本地改动会被覆盖时，先按用户选择处置，再把选项摆出来。
+    let stashed = false;
+    const blockers = await switchBlockers(cwd, target);
+    if (blockers.length) {
+      if (mode === 'commit') {
+        const c = await commitAll(cwd, '合并前提交未完成的改动');
+        if (!c.ok) return { ok: false, code: 'commit-failed', error: '提交失败：' + (c.error || '') };
+      } else if (mode === 'stash') {
+        const sp = await git(cwd, ['stash', 'push', '-u', '-m', 'dsh-git-branch-spec: 合并到 ' + target + ' 前暂存']);
+        if (!sp.ok) return { ok: false, code: 'stash-failed', error: '暂存未提交改动失败：' + humanizeGitError(sp.stderr) };
+        stashed = true;
+      } else {
+        return { ok: false, code: 'would-overwrite', error: '切换到 ' + target + ' 会覆盖本地改动：' + blockers.join('、'), blockers };
+      }
+    }
     const co = await git(cwd, ['checkout', target]);
-    if (!co.ok) return { ok: false, error: co.stderr.trim() || 'checkout target failed' };
+    if (!co.ok) {
+      if (stashed) await git(cwd, ['stash', 'pop']);
+      const again = await switchBlockers(cwd, target).catch(() => []);
+      if (again.length) return { ok: false, code: 'would-overwrite', error: '切换到 ' + target + ' 会覆盖本地改动：' + again.join('、'), blockers: again };
+      return { ok: false, code: 'checkout-failed', error: humanizeGitError(co.stderr) || '切换到合并目标分支失败' };
+    }
     const m = await git(cwd, ['merge', '--no-ff', b, '-m', 'Merge branch ' + b + ' into ' + target]);
     if (!m.ok) {
       await git(cwd, ['merge', '--abort']);
       if (start && start !== target) await git(cwd, ['checkout', start]);
-      return { ok: false, error: m.stderr.trim() || 'merge failed' };
+      if (stashed) await git(cwd, ['stash', 'pop']);
+      return { ok: false, code: 'merge-failed', error: humanizeGitError(m.stderr) || '合并失败（可能有冲突）' };
     }
-    return { ok: true, data: { merged: b, into: target, current: target, backTo: start && start !== target ? start : null } };
+    let warning = '';
+    if (stashed) {
+      const pop = await git(cwd, ['stash', 'pop']);
+      if (!pop.ok) {
+        await git(cwd, ['reset', '--hard', 'HEAD']);
+        warning = '合并已完成；本地改动与目标分支冲突，未能自动恢复，已原样保存在 stash（可用 git stash pop 取出后手动解决）。';
+      }
+    }
+    return { ok: true, data: { merged: b, into: target, current: target, backTo: start && start !== target ? start : null, stashRestored: stashed, warning } };
   }
 
   // ---- task-driven branch planning -----------------------------------------
-  const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'and', 'or', 'in', 'on', 'fix', 'add', 'update', 'change', 'the']);
+  const STOPWORDS = new Set(['the', 'a', 'an', 'to', 'for', 'of', 'and', 'or', 'in', 'on', 'fix', 'add', 'update', 'change']);
+  // Chinese task verbs / filler that must not become part of a branch name.
+  const CN_STOPWORDS = new Set(['修复', '新增', '实现', '添加', '修改', '调整', '更新', '优化', '重构', '完善', '支持', '一个', '一下', '这个', '那个', '功能', '问题', '需要', '请', '帮我', '的', '了', '把', '在', '和', '与', '及', '或']);
+  // Latin slug when the intent has ASCII words; otherwise a Chinese slug built
+  // from the meaningful CJK runs, so a Chinese task still yields a usable name.
   function slugFromIntent(intent) {
-    const words = String(intent || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+    const text = String(intent || '');
+    const words = text.toLowerCase().match(/[a-z0-9]+/g) || [];
     const picked = words.filter((w) => w.length > 1 && !STOPWORDS.has(w)).slice(0, 3);
-    return picked.length ? picked.join('-') : '';
+    if (picked.length) return picked.join('-');
+    const runs = text.match(/[\u4e00-\u9fa5]+/g) || [];
+    const kept = [];
+    for (const run of runs) {
+      if (CN_STOPWORDS.has(run)) continue;
+      const trimmed = run.replace(/^(修复|新增|实现|添加|修改|调整|更新|优化|重构|完善|支持|请|帮我|把|在)/, '').replace(/(一下|一个|功能|问题|的|了)$/, '');
+      if (trimmed.length >= 2 && !CN_STOPWORDS.has(trimmed) && !/^(这里|那里|一下|这个|那个|改一下|看一下|弄一下|搞一下)/.test(trimmed)) kept.push(trimmed);
+      if (kept.length >= 2) break;
+    }
+    return kept.length ? kept.join('-') : '';
   }
   // Heuristic type/name suggestion from the task text. Only a suggestion: the
   // assistant decides, and must ask the user when confidence is low.
@@ -795,21 +1373,33 @@ export function createService({ client, ctx, defaultCwd }) {
     const allowed = (rules.topicBranches || []).map((b) => b.type).filter(Boolean);
     const hasHotfix = allowed.includes('hotfix');
     const hasRelease = allowed.includes('release');
+    // Priority order matters: an emergency fix must not be swallowed by the
+    // generic feature rule just because the text also says 修复.
+    const RE_HOTFIX = /(hotfix|紧急|线上|崩溃|crash|宕机|回滚|事故|\burgent\b)/;
+    const RE_RELEASE = /(发版|release|版本发布|发布版本|上线版本|打版本|出包)/;
+    const RE_FEATURE = /(新增|实现|开发|添加功能|feature|新功能|支持|做一个|加一个)/;
+    const RE_CHORE = /(文档|docs?|注释|readme|文案|样式|排版|typo|polish|chore|重构|refactor)/;
+    const RE_FIX = /(修复|bug|bugfix|缺陷|\bfix\b)/;
     let type = 'feature';
-    if (/(文档|docs?|注释|readme|文案|样式|排版|typo|polish|chore)/.test(lower)) type = 'feature';
-    else if (/(发版|release|版本发布|发布版本)/.test(lower)) type = hasRelease ? 'release' : 'feature';
-    else if (/(修复|bug|bugfix|hotfix|缺陷|紧急|崩溃|crash)/.test(lower)) type = hasHotfix ? 'hotfix' : 'feature';
+    let typeMatched = false;
+    if (RE_HOTFIX.test(lower)) { type = hasHotfix ? 'hotfix' : 'feature'; typeMatched = true; }
+    else if (RE_RELEASE.test(lower)) { type = hasRelease ? 'release' : 'feature'; typeMatched = true; }
+    else if (RE_FEATURE.test(lower)) { type = 'feature'; typeMatched = true; }
+    else if (RE_CHORE.test(lower)) { type = 'feature'; typeMatched = true; }
+    else if (RE_FIX.test(lower)) { type = hasHotfix ? 'hotfix' : 'feature'; typeMatched = true; }
     // Chores (docs/refactor/文案) are not a separate branch class in this model;
     // they map to the default topic type so they accumulate on the current branch.
     const typeAllowed = allowed.length ? allowed.includes(type) : false;
     const name = slugFromIntent(text);
-    const effectiveType = typeAllowed ? type : 'feature';
-    // Confidence means "the task type is clear enough to act on", not "a name
-    // was extracted". A clear type with no name still lets us continue on a
-    // matching branch; only a genuinely unclear task is `low`.
-    const clearType = typeAllowed || type === 'feature';
-    if (clearType) return { type: effectiveType, name: name || null, confidence: 'high', reason: name ? 'type-and-name' : 'type-only' };
-    return { type: effectiveType, name: null, confidence: 'low', reason: 'unclear-type' };
+    const effectiveType = typeAllowed ? type : null;
+    // High confidence needs both a recognised type and a usable kebab-case
+    // name; a vague intent ("改一下这里") must fall through to the ask branch.
+    const clearType = typeAllowed && typeMatched && !!name;
+    if (clearType) return { type: effectiveType, name, confidence: 'high', reason: 'type-and-name' };
+    // Type known but no usable name: still actionable — the assistant can create
+    // the branch after only asking for a name, instead of falling back to ask.
+    if (typeAllowed && typeMatched) return { type: effectiveType, name: name || null, confidence: 'medium', reason: 'type-only' };
+    return { type: effectiveType, name: name || null, confidence: 'low', reason: typeMatched ? 'no-name' : 'unclear-type' };
   }
 
   // Map a task type to the branch type the model requires (null = trunk-based,
@@ -843,9 +1433,12 @@ export function createService({ client, ctx, defaultCwd }) {
   // Read-only plan the assistant uses right after the user states a task: the
   // current branch, unmerged candidate branches, and a heuristic suggestion.
   async function taskBranchPlan(cwd, opts = {}) {
+    const dd = await detect(cwd);
+    if (dd && dd.gitAvailable === false) return noGitNeedInput();
+    if (!dd || !dd.repo) return notRepoNeedInput();
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    if (!model) return { ok: true, data: { needInput: true, reason: 'no-model', models: MODELS } };
+    if (!model) return noModelNeedInput();
     const lb = await listBranches(cwd);
     const d = lb.data || {};
     if (d.unborn) return { ok: true, data: { needInput: true, reason: 'unborn', model } };
@@ -858,7 +1451,9 @@ export function createService({ client, ctx, defaultCwd }) {
     const cur = branches.find((b) => b.current) || null;
     const currentRole = cur ? cur.role : 'other';
     const trunk = model === 'trunk-based';
-    const taskType = suggestion.confidence === 'high' ? suggestion.type : null;
+    // A type is actionable at high OR medium confidence (medium = type known,
+    // name still to be decided); only low confidence falls through to ask.
+    const taskType = suggestion.confidence === 'low' ? null : suggestion.type;
     const requiredType = requiredTypeFor(model, suggestion.type);
     const currentType = topicTypeOf(rules, d.currentBranch);
     const behind = cur ? cur.behind || 0 : 0;
@@ -872,12 +1467,12 @@ export function createService({ client, ctx, defaultCwd }) {
     if (trunk) {
       action = 'continue-on-main';
       reason = 'trunk-based';
-    } else if (currentRole !== 'topic') {
-      action = 'create';
-      reason = 'not-on-topic';
     } else if (!taskType) {
       action = 'ask';
       reason = 'unknown-task-type';
+    } else if (currentRole !== 'topic') {
+      action = 'create';
+      reason = 'not-on-topic';
     } else if (sameClass && !stale) {
       action = 'continue';
       reason = sameType ? 'same-class-fresh' : 'same-class-different-type';
@@ -986,6 +1581,26 @@ export function createService({ client, ctx, defaultCwd }) {
     return { ok: true, data: { deleted: n, forced: meta.unmerged, ahead: meta.ahead } };
   }
 
+  // Clean up already-merged topic branches (the one-click version of the
+  // per-row delete). Never touches long-lived branches or the current branch.
+  async function cleanupMerged(cwd) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const ov = await overview(cwd);
+    if (!ov || ov.ok === false) return { ok: false, error: (ov && ov.error) || 'overview failed' };
+    if (!ov.data || !ov.data.repo) return { ok: false, error: 'not a git repository' };
+    const names = (ov.data.branches || [])
+      .filter((b) => b.role === 'topic' && b.merged && !b.current)
+      .map((b) => b.name);
+    const cleaned = [];
+    const failed = [];
+    for (const name of names) {
+      const r = await deleteBranch(cwd, name);
+      if (r && r.ok) cleaned.push(name);
+      else failed.push({ name, error: (r && (r.error || r.message)) || 'delete failed' });
+    }
+    return { ok: true, data: { cleaned, failed } };
+  }
+
   async function run(cwd, engine, command, opts = {}, agent, type) {
     if (opts.worktree) {
       return startInWorktree(cwd, engine, command, opts, agent, type);
@@ -1004,8 +1619,7 @@ export function createService({ client, ctx, defaultCwd }) {
 
   // Worktree-capable start uses the DSH `worktrees` service (needs a session/agent).
   async function startInWorktree(cwd, engine, command, opts, agent, type) {
-    const wt = ctx.get('worktrees');
-    if (!wt) throw new Error('worktrees service is unavailable in this profile');
+    if (!adapter.worktreesAvailable()) throw new Error('worktrees service is unavailable in this profile');
     if (!agent) {
       throw new Error(
         'creating a worktree needs a chat session — use the git_branch_model tool, or start the branch without a worktree'
@@ -1018,13 +1632,13 @@ export function createService({ client, ctx, defaultCwd }) {
     if (!b) throw new Error('invalid branch type: ' + t);
     const full = (b.prefix || '') + (opts.name || '');
     const from = opts.base || b.startPoint || b.parent;
-    const created = await wt.create(agent, { name: full, from });
+    const created = await adapter.createWorktree(agent, { name: full, from });
     return { ok: true, message: null, data: { worktree: created } };
   }
 
-  return {
+  const raw = {
     client,
-    ctx,
+    adapter,
     defaultCwd,
     cwdFor,
     detect,
@@ -1042,13 +1656,22 @@ export function createService({ client, ctx, defaultCwd }) {
     ensureBranch,
     listBranches,
     switchBranch,
+  switchPlan,
     initRepo,
     commitAll,
     mergeStatus,
     mergeBranch,
     mergeReadiness,
+    worktreeState,
+    setKeepUncommitted,
     taskBranchPlan,
     renameBranch,
     deleteBranch,
+    cleanupMerged,
+    installHooks,
+    uninstallHooks,
+    hookStatus,
+    migrateToTopic,
   };
+  return i18n ? wrapService(raw, i18n) : raw;
 }
