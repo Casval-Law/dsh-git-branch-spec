@@ -2104,7 +2104,7 @@ window.__ModuleLoader__.load({
                             ),
                     h(
                       'div',
-                      { style: { gridColumn: '1 / -1', ...BRANCH_CELL, fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
+                      { style: { gridColumn: '1', ...BRANCH_CELL, fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
                       ['领先 ' + (b.ahead || 0) + ' · 落后 ' + (b.behind || 0), b.lastCommit ? h('span', { key: 'recent' }, ' · ', h('span', { style: { fontWeight: 600 } }, '最近：'), b.lastCommit.subject) : null]
                     )
                     )

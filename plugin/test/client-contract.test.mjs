@@ -366,7 +366,7 @@ test('Round 12: 完整面板表格列轨零下限，长文本自动换行，辅�
   assert.ok(src.includes("const cols = 'minmax(0, 13%) minmax(0, 13%) minmax(0, 18%) minmax(0, 40%) minmax(0, 16%)';"));
   assert.ok(src.includes("const cols = '56px minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 104px';"));
   assert.ok(src.includes("gridTemplateColumns: '180px minmax(0, 1fr)',"));
-  // 分支名不再 nowrap/ellipsis，改 title + anywhere；辅助信息为第 7 个子项 gridColumn 1 / -1
+  // 分支名不再 nowrap/ellipsis，改 title + anywhere；辅助信息为第 7 个子项只在分支列（gridColumn 1）
   const i = src.indexOf('branchList.length');
   const j = src.indexOf(": h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')", i);
   assert.ok(i >= 0 && j > i);
@@ -374,7 +374,8 @@ test('Round 12: 完整面板表格列轨零下限，长文本自动换行，辅�
   assert.match(block, /h\('div', \{ title: b\.name, style: \{ \.\.\.BRANCH_CELL,/);
   assert.doesNotMatch(block, /textOverflow: 'ellipsis'|whiteSpace: 'nowrap'/);
   assert.match(block, /columnGap: 8, rowGap: 2/);
-  assert.match(block, /gridColumn: '1 \/ -1', \.\.\.BRANCH_CELL/);
+  assert.match(block, /gridColumn: '1', \.\.\.BRANCH_CELL/);
+  assert.doesNotMatch(block, /gridColumn: '1 \/ -1'/);
   assert.match(block, /\['领先 ' \+ \(b\.ahead \|\| 0\) \+ ' · 落后 ' \+ \(b\.behind \|\| 0\)/);
   // 合并摘要区的跨列摘要格也不得被长内容撑开
   assert.match(src, /style: \{ \.\.\.SUB, minWidth: 0, overflowWrap: 'anywhere', gridColumn: '1 \/ span 5' \}/);
