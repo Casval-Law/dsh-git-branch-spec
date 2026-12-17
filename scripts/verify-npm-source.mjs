@@ -4,7 +4,7 @@
 // 发布后由 release.yml 调用；本地可指定 --version / --commit 校验已发布版本。
 //
 // 用法: node scripts/verify-npm-source.mjs [--version 0.1.1] [--commit <sha>]
-//        [--retries 8] [--delay-ms 3000]
+//        [--retries 180] [--delay-ms 5000]（默认最多等待约 15 分钟）
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -16,9 +16,12 @@ const root = join(here, '..');
 const PKG = join(root, 'plugin', 'package.json');
 const REGISTRY = 'https://registry.npmjs.org';
 const PROVENANCE = 'https://slsa.dev/provenance/v1';
+// npm publish 后 registry 元数据经 CDN 传播可能延迟数分钟；默认给 180 次 × 5 秒的等待窗口（约 15 分钟）。
+const DEFAULT_RETRIES = 180;
+const DEFAULT_DELAY_MS = 5000;
 
 function parseArgs(argv) {
-  const out = { version: '', commit: '', retries: 8, delayMs: 3000, help: false };
+  const out = { version: '', commit: '', retries: DEFAULT_RETRIES, delayMs: DEFAULT_DELAY_MS, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     const next = () => {
@@ -144,7 +147,7 @@ export async function verifyNpmSource(options = {}) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('用法: node scripts/verify-npm-source.mjs [--version 0.1.1] [--commit <sha>] [--retries 8] [--delay-ms 3000]');
+    console.log(`用法: node scripts/verify-npm-source.mjs [--version 0.1.1] [--commit <sha>] [--retries ${DEFAULT_RETRIES}] [--delay-ms ${DEFAULT_DELAY_MS}]`);
     return;
   }
   await verifyNpmSource(args);

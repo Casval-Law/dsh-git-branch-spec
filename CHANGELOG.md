@@ -9,6 +9,7 @@ published. Until then it is maintained manually.
 
 ## [Unreleased]
 
+- 修复发布工作流「Verify npm source commit and provenance」误失败：npm publish 成功后 registry 的 0.1.2 元数据传播延迟超过原 24 秒重试窗口，校验脚本误判为失败；`verify-npm-source.mjs` 默认重试窗口改为 180 × 5 秒（约 15 分钟），并记录该等待原因。
 - 修复完整面板分支表列错位：`BRANCH_GRID` 六列轨道改 `minmax(0, Xfr)`（原比例不变），文本列 `minWidth:0` + `overflowWrap:anywhere` 自动换行，分支名改 `title` 显示全名不再截断；「领先 / 落后 / 最近」移为每行下方 `gridColumn: 1` 的分支列内辅助行；BranchSpec、UncommittedTable、InfoTable 列轨一并加 `minmax(0)` 下限。
 
 ## [0.1.2] - 2026-12-18

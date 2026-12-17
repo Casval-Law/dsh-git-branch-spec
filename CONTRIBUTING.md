@@ -69,7 +69,7 @@ Body may be written in Chinese, grouped by topic. Allowed types: `feat`, `fix`,
 1. 核对基准并改版本：`npm view dsh-git-branch-spec dist-tags --json` 取 `latest`，下一版 = PATCH + 1；改 `plugin/package.json` 的 `version`（单一来源），运行 `npm run sync:version` 同步其余位置。
 2. 提交：`chore(release): 发布 0.1.x`。
 3. 打标签并推送：`git tag v0.1.x && git push origin main && git push origin v0.1.x`（推送标签会触发自动发布与 GitHub Release）。
-4. 工作流依次运行 Rust 测试、构建 win-x64 sidecar、校验标签与版本一致、DSH 兼容性检查、在 `plugin` 目录用 OIDC 执行 `npm publish --access public`，然后运行 `node scripts/verify-npm-source.mjs --commit ${{ github.sha }}` 校验 registry 的 `gitHead`、SLSA provenance 的 `gitCommit`、来源仓库与工作流引用；校验失败会让发布工作流失败。
+4. 工作流依次运行 Rust 测试、构建 win-x64 sidecar、校验标签与版本一致、DSH 兼容性检查、在 `plugin` 目录用 OIDC 执行 `npm publish --access public`，然后运行 `node scripts/verify-npm-source.mjs --commit ${{ github.sha }}` 校验 registry 的 `gitHead`、SLSA provenance 的 `gitCommit`、来源仓库与工作流引用；校验失败会让发布工作流失败。npm publish 后 registry 元数据可能有数分钟 CDN 传播延迟，`verify-npm-source.mjs` 默认最多重试 180 次 × 5 秒（约 15 分钟），不要把它当作发布失败。
 5. 本地可运行 `npm run check:release` 检查工作流只由 `v*` 标签 push 触发且从 `plugin` 目录执行 `npm publish`；也可用 `node scripts/verify-npm-source.mjs --version 0.1.x --commit <标签提交>` 校验已发布版本。
 6. 核对：`npm view dsh-git-branch-spec dist-tags --json` 应为 `{"latest":"0.1.x"}`。
 
