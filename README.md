@@ -2,6 +2,7 @@
   <img src="./plugin/icon.svg" width="56" height="56" alt="dsh-git-branch-spec icon" />
   <h1>dsh-git-branch-spec</h1>
   <p><strong>Git 分支规范化 —— 高效优雅地管理仓库</strong></p>
+  <p>面向 DSH 的任务驱动型 Git 分支模型规范与自动化插件。</p>
   <p>四种主流分支模型 · 任务驱动 · 自动化管理</p>
   <p>
     <a href="./README.md"><img src="https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-B85645.svg" alt="简体中文" /></a>

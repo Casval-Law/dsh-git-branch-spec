@@ -232,7 +232,7 @@ window.__ModuleLoader__.load({
   "当前目录：": "Current directory: ",
   "（未选择）": "(not selected)",
   "重新检测": "Recheck",
-  "给仓库选一套分支规则——不用装别的东西，改完马上能用。": "Pick a branch convention for this repository — nothing else to install, ready as soon as you apply it.",
+  "Git 分支规范化 —— 高效优雅地管理仓库": "Git branch conventions — manage repositories efficiently and elegantly",
   "当前目录还不是 Git 仓库，需先创建后才能应用分支模型。": "The current directory is not a Git repository yet. Create one before applying a branch model.",
   "回到当前会话": "Back to current conversation",
   "返回会话": "Back to conversation",
@@ -1907,7 +1907,7 @@ window.__ModuleLoader__.load({
                 h('span', { style: { fontSize: 24, fontWeight: 700 } }, 'Git 分支规范'),
                 h(Badge, null, 'v' + version)
               ),
-              h('p', { style: { ...SUB, fontSize: 13, marginTop: 8 } }, '给仓库选一套分支规则——不用装别的东西，改完马上能用。'),
+              h('p', { style: { ...SUB, fontSize: 13, marginTop: 8 } }, 'Git 分支规范化 —— 高效优雅地管理仓库'),
               repoMissing
                 ? h('div', { style: { ...SUB, fontSize: 13, marginTop: 6 } }, h(TipLines, { items: [{ 影响: '当前目录还不是 Git 仓库，需先创建后才能应用分支模型。' }] }))
                 : null

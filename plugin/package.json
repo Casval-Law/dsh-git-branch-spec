@@ -3,7 +3,7 @@
   "version": "0.0.35",
   "private": false,
   "type": "module",
-  "description": "Select and standardize a Git branch model (git-flow / GitHub Flow / GitLab Flow / trunk-based) in DeepSeek Harness, backed by a Rust core ported from git-flow-next and Git Town.",
+  "description": "A task-driven Git branching model specification and automation plugin for DSH.",
   "license": "MIT",
   "author": {
     "name": "Casval-Law",

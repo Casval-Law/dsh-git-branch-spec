@@ -2,6 +2,7 @@
   <img src="https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/plugin/icon.svg" width="56" height="56" alt="dsh-git-branch-spec icon" />
   <h1>dsh-git-branch-spec</h1>
   <p><strong>Git branch conventions — manage repositories efficiently and elegantly</strong></p>
+  <p>A task-driven Git branching model specification and automation plugin for DSH.</p>
   <p>Four mainstream branch models · Task-driven · Automated management</p>
   <p>
     <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.md"><img src="https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-B85645.svg" alt="简体中文" /></a>
