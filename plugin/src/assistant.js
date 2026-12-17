@@ -75,3 +75,97 @@ export const SETUP_SKILL = {
 
 export const PROMPT_SECTION_TEXT =
   '【Git 分支规范】用户发出任务后先调用 `git_branch_model` action=task-plan（带 intent）获取候选分支与建议；若返回 needInput:true 且 reason:"no-model"，先用提问工具问用户要不要选分支模型（按 modelChoices 的 label + intro 列出，给「先不选」），同意后 action=select 选型并重新 task-plan，拒绝则停手、不得 action=create；按模型策略与优先级决定在工作分支：有把握直接建/切并告知，拿不准才用提问工具问用户。任务完成且工作区干净时用 action=merge-status 判断，可无冲突合并再询问是否合并。删除/合并/重命名一律先确认。改动许可按分支类型的策略校验：插件已装 git 钩子，长期分支直接提交与不合规合流都会被拦；若当前在长期分支，先 migrate-to-topic 把改动迁到新分支。硬规则：每轮任务开始必须先 task-plan，任务完成必须 merge-status 并询问合并，不得静默结束；怀疑失效时运行 `node scripts/selfcheck.mjs` 自检。详细流程见 `git-branch-spec` skill。';
+
+// ---------------------------------------------------------------------------
+// Bilingual assistant content. Chinese is the source language; English mirrors
+// every rule and command. Static registration happens at plugin load time.
+
+const ZH_BRANCH_MODEL_SKILL = {
+  ...BRANCH_MODEL_SKILL,
+  description: '遵循并维护记录在 .dsh/config/dsh-git-branch-spec/branch-model.json 的仓库分支模型（git-flow / GitHub Flow / GitLab Flow / trunk-based）。用户发出任务后，先用 git_branch_model action=task-plan 规划分支。',
+  whenToUse: '用户在本仓库开始任务时、修改代码或创建/合并/收尾分支前，或维护分支模型配置时。',
+};
+
+const ZH_SETUP_SKILL = {
+  ...SETUP_SKILL,
+  description: '安装或更新 dsh-git-branch-spec 后验证并准备环境：构建 Rust sidecar、确认 git 可用，并了解本地模型记录字段。',
+  whenToUse: '安装或更新 dsh-git-branch-spec 插件后，或面板/工具无法运行时。',
+};
+
+const EN_BRANCH_MODEL_SKILL = {
+  name: 'git-branch-spec',
+  description: BRANCH_MODEL_SKILL.description,
+  whenToUse: BRANCH_MODEL_SKILL.whenToUse,
+  source: 'runtime',
+  content: [
+    '# Git Branch Conventions (git-branch-spec)',
+    '',
+    'If this repository contains \`.dsh/config/dsh-git-branch-spec/branch-model.json\`, it declares the branch model used by the repository. **Read it before creating branches, merging, or maintaining configuration, and follow its \`model\`, \`longLived\`, \`topicBranches\` (prefix/start point/merge target) and \`naming\` rules.**',
+    '',
+    '## Base branches of the four models',
+    '- git-flow: long-lived \`main\` + \`develop\`; \`feature\` starts from \`develop\` and merges back to \`develop\`; \`release\`/\`hotfix\` start from \`develop\`/\`main\` and merge into \`main\` and \`develop\`.',
+    '- github-flow: only \`main\`; \`feature\` starts from \`main\` and merges back via PR.',
+    '- gitlab-flow: \`main\` + \`staging\` + \`production\`; after merging to \`main\`, promote step by step to \`staging\` → \`production\`.',
+    '- trunk-based: only \`main\`; short-lived branches or direct commits to the trunk.',
+    '',
+    '## Maintenance flow',
+    '1. When the panel/popover opens, the plugin reconciles automatically: adopts existing engine config if no record exists; repairs config drift from the record; creates missing required long-lived branches; and audits branch names.',
+    '2. When creating/finishing branches through plugin entry points (panel "Create branch manually" or the \`git_branch_model\` tool), follow the model start points and merge targets above.',
+    '3. The record file is local only (excluded via \`.git/info/exclude\`) and is not committed. On a new machine the first open adopts the existing config. \`trunk-based\` and \`github-flow\` share the same engine config, so this record distinguishes them.',
+    '4. Task-driven (core): after the user states a task, first call \`git_branch_model\` with \`action=task-plan\` (pass \`intent\` describing the task). It returns the current branch, unmerged candidate branches, and a suggested type/name. Then:',
+    '   - When there is no model (task-plan returns \`needInput:true, reason:"no-model"\`), ask first: use the question tool with \`modelChoices\` \`label\` + \`intro\` to ask whether the user wants to select a branch model (include a "Not now" option). After agreement use \`action=select\`, then \`action=task-plan\`; if declined, stop and do not call \`action=create\`.',
+    '   - When confident, act directly and tell the user in one sentence without interrupting: exactly one candidate clearly matches the task → \`action=switch\` to it; the task maps clearly to one type and a valid name can be derived → \`action=create\` (with type/name) and switch to it.',
+    '   - Ask the user with the question tool only when unsure: multiple plausible types, no name can be derived from the task, several equally relevant candidates, or no candidates and an unclear task.',
+    '   - Destructive operations (delete, merge, rename) always require confirmation no matter how certain; deleting an unmerged branch needs a second confirmation warning that it is irreversible.',
+    '   - Never create branches automatically on file changes again (that watcher was removed).',
+    '   - Hard rules (verifiable): every task round must start with \`action=task-plan\` (with \`intent\`) and must not skip it; when the task is done and \`action=merge-status\` returns \`ready:true\`, ask with the question tool whether to merge; never end silently.',
+    '   - Self-check: if you suspect the plugin is not working, run \`node scripts/selfcheck.mjs\`; it runs detect → modelStatus → task-plan → merge-status and prints each step.',
+    '',
+    '## Branch strategy decision matrix',
+    '- Model policy first: git-flow / GitHub Flow / GitLab Flow do not allow direct edits on long-lived branches (main/develop/staging/production); trunk-based allows direct edits on main without a new branch.',
+    '- Fork (create): new task with no matching candidate → create (type/name from task-plan suggestion; create directly when confident); editing on a long-lived branch → must create (except trunk-based).',
+    '- Working branch priority: unique matching candidate > current branch is a suitable topic and does not conflict with the task → continue > create > ask the user only if still uncertain.',
+    '- Sub-branch strategy (cross-level tasks): when on a task branch and the new task belongs to another level (e.g. an independent release/hotfix arrives on a feature branch) and the current branch is clean → use \`action=create\` with \`base=current task branch\` to fork a sub-branch, then \`action=merge\` with \`into=current task branch\` to merge back; this keeps frequent changes out of the task branch. If the current branch can merge without conflicts, merging first and then forking is also an option.',
+    '- Small chores (docs, copy, styles, layout, refactoring) do not get their own branch; accumulate them on the current task branch by default (same level as feature).',
+    '- Do not force work when the branch is behind (\`freshness.stale\`) or the working tree is dirty: ask the user with the question tool (rebase / sub-branch / new branch).',
+    '- Merge: when the task is complete (changes committed, working tree clean) and \`action=merge-status\` returns \`ready:true\` → use the question tool to offer "can merge into X"; merge after confirmation; never auto-merge; stay on the target branch after merging.',
+    '- Task completion: changes committed + working tree clean + the assistant judges the task complete; do not offer merging with uncommitted changes.',
+    '- Change permission is enforced against the policy of the branch type: after applying a model the plugin installs managed checks in the repository \`.git/hooks\`; direct commits on long-lived branches and non-compliant merges are rejected (except trunk-based, no model, unmanaged branches, \`--no-verify\`, \`DSH_GIT_BRANCH_SPEC_BYPASS=1\`).',
+    '- If already on a long-lived branch with changes: prefer \`action=migrate-to-topic\` (with name/type) to move changes to a new branch; \`includeCommits:true\` moves unpushed commits too (requires confirmation; rewinds the long-lived branch to upstream). \`action=guard\` checks/installs/removes this protection.',
+    '',
+    '## Automation scripts (plugin \`scripts/\`)',
+    '- \`node scripts/branch-model.mjs status\`: view the repository model record and effective model.',
+    '- \`node scripts/branch-model.mjs set <model>\`: generate/update \`.dsh/config/dsh-git-branch-spec/branch-model.json\` for a model (fills all fields).',
+    '- To repair config drift, open the panel to trigger reconcile, or re-apply the model from the record.',
+  ].join('\n'),
+};
+
+const EN_SETUP_SKILL = {
+  name: 'git-branch-spec-setup',
+  description: SETUP_SKILL.description,
+  whenToUse: SETUP_SKILL.whenToUse,
+  source: 'runtime',
+  content: [
+    '# Git Branch Conventions plugin installation and self-check (git-branch-spec-setup)',
+    '',
+    'After installing the plugin, verify that these artifacts and fields are ready:',
+    '1. Prebuilt sidecar: \`bin/dsh-git-branch-spec-core.exe\` (win-x64). If missing, run \`node scripts/build-core.mjs\` (requires the Rust toolchain) or use the prebuilt artifact for your platform.',
+    '2. System \`git\` is available (\`git --version\`).',
+    '3. The plugin is enabled in DSH; entry points: settings page, left sidebar icon, composer chip.',
+    '4. The per-repository model record is created/maintained automatically when the plugin opens it (\`.dsh/config/dsh-git-branch-spec/branch-model.json\`); no manual fields needed. To fill fields manually use \`node scripts/branch-model.mjs set <model>\`.',
+    '',
+    'Self-check script: \`node scripts/setup.mjs\` checks each item and gives repair advice; \`node scripts/setup.mjs --build\` tries to build when the sidecar is missing.',
+  ].join('\n'),
+};
+
+const EN_PROMPT_SECTION_TEXT =
+  '[Git Branch Conventions] After the user states a task, first call \`git_branch_model\` action=task-plan (with intent) to get candidate branches and suggestions. If it returns needInput:true and reason:"no-model", first use the question tool to ask whether to select a branch model (list modelChoices label + intro, include "Not now"); after agreement use action=select and re-run task-plan; if declined stop and do not call action=create. Choose the working branch by model policy and priority: create/switch directly when confident and tell the user; ask with the question tool only when unsure. When the task is complete and the working tree is clean, use action=merge-status and ask whether to merge if it can merge without conflicts. Always confirm delete/merge/rename first. Change permission is checked against branch-type policy: the plugin installs git hooks; direct commits on long-lived branches and non-compliant merges are blocked. If already on a long-lived branch, first use migrate-to-topic to move changes to a new branch. Hard rules: every task round starts with task-plan; when complete use merge-status and ask about merging; never end silently. If you suspect a failure, run \`node scripts/selfcheck.mjs\`. See the \`git-branch-spec\` skill for the full flow.';
+
+export function buildAssistantContent(lang) {
+  const en = String(lang || '').toLowerCase().startsWith('en');
+  return {
+    branchModelSkill: en ? EN_BRANCH_MODEL_SKILL : ZH_BRANCH_MODEL_SKILL,
+    setupSkill: en ? EN_SETUP_SKILL : ZH_SETUP_SKILL,
+    promptSectionText: en ? EN_PROMPT_SECTION_TEXT : PROMPT_SECTION_TEXT,
+  };
+}

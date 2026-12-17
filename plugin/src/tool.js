@@ -1,6 +1,8 @@
 // The `git_branch_model` agent tool. One operation set, shared with the panel.
 
-export function registerTool(adapter, service) {
+import { localizeDeep, localizeToolDefinition, translateHostString } from './i18n.js';
+
+export function registerTool(adapter, service, i18n) {
   const definition = {
     name: 'git_branch_model',
     description:
@@ -227,5 +229,19 @@ export function registerTool(adapter, service) {
       }
     },
   };
-  return adapter.registerTool(definition);
+  if (!i18n) return adapter.registerTool(definition);
+  const rawExecute = definition.execute;
+  const localized = localizeToolDefinition(definition, i18n.lang());
+  localized.execute = async (...args) => {
+    try {
+      const result = await rawExecute.apply(definition, args);
+      return localizeDeep(result, i18n.lang());
+    } catch (e) {
+      if (e && typeof e === 'object' && typeof e.message === 'string') {
+        try { e.message = translateHostString(e.message, i18n.lang()); } catch {}
+      }
+      throw e;
+    }
+  };
+  return adapter.registerTool(localized);
 }

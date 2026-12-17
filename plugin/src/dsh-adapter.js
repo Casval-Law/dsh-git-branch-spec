@@ -33,6 +33,16 @@ export function createDshAdapter(ctx) {
       return wd && wd.defaultDirectory ? wd.defaultDirectory : undefined;
     },
 
+    describeSettings() {
+      const settings = service('settings');
+      if (!settings || typeof settings.describe !== 'function') return null;
+      try {
+        return settings.describe({ redactSecrets: true });
+      } catch {
+        return null;
+      }
+    },
+
     async ensureWorkingDirectory(agent) {
       const wd = service('workingDirectory');
       if (agent && wd && typeof wd.ensure === 'function') return await wd.ensure(agent);

@@ -1,22 +1,70 @@
 <div align="center">
+  <img src="https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/plugin/icon.svg" width="56" height="56" alt="dsh-git-branch-spec icon" />
   <h1>dsh-git-branch-spec</h1>
-  <p><strong>给仓库选一套分支规则——不用装别的东西，改完马上能用。</strong></p>
-  <p>任务驱动 · 四种分支模型 · 有把握自动做，拿不准才问你</p>
+  <p><strong>Git 分支规范化 —— 高效优雅地管理仓库</strong></p>
+  <p>四种主流分支模型 · 任务驱动 · 自动化管理</p>
+  <p>
+    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.md"><img src="https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-B85645.svg" alt="简体中文" /></a>
+    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.en.md"><img src="https://img.shields.io/badge/lang-English-3771A4.svg" alt="English" /></a>
+  </p>
   <p>
     <a href="https://www.npmjs.com/package/dsh-git-branch-spec"><img src="https://img.shields.io/npm/v/dsh-git-branch-spec.svg?label=version&amp;color=B56C43" alt="npm 版本" /></a>
     <a href="https://www.npmjs.com/package/dsh-git-branch-spec"><img src="https://img.shields.io/npm/dm/dsh-git-branch-spec.svg?label=downloads&amp;color=8A674F" alt="npm 月下载量" /></a>
     <a href="https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml"><img src="https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/Casval-Law/dsh-git-branch-spec/stargazers"><img src="https://img.shields.io/github/stars/Casval-Law/dsh-git-branch-spec.svg?label=stars&amp;color=3B77A1" alt="GitHub 星标数" /></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-478164.svg" alt="MIT 许可证" /></a>
+    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-478164.svg" alt="MIT 许可证" /></a>
     <a href="https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.2%2B-4d6bfe" alt="支持的 DSH 版本：&gt;=0.3.0-rc.2 &lt;0.4.0" /></a>
   </p>
 </div>
 
-**Git 分支规范（dsh-git-branch-spec）** 是适用于 DeepSeek Harness 的社区插件：为仓库选择 git-flow / GitHub Flow / GitLab Flow / trunk-based 之一，插件按该模型**任务驱动地维护**仓库分支——打开时自愈配置，用户发出任务后规划分支（复用未合并候选或按任务新建，有把握自动执行、拿不准才问），可合并时提示你确认。
 
-后端是 Rust sidecar（移植自 [git-flow-next](https://github.com/gittower/git-flow-next) 与 [Git Town](https://github.com/gittower/git-town)），前端是手写 JS 的 DSH 面板；**安装即含预编译核心（win-x64），无需 Rust / git-town，只需系统 `git`**。插件不会自行提交改动或推送远端，也不会删除未经确认的分支。
+
+---
+
+
+
+**Git 分支规范（dsh-git-branch-spec）** 是适用于 DeepSeek Harness 的社区插件：为仓库选择 git-flow / GitHub Flow / GitLab Flow / trunk-based 之一，插件按该模型 **任务驱动式维护** 仓库分支——打开时自愈配置，用户发出任务后规划分支，可合并时提示你确认。
+
+后端使用 Rust sidecar（移植自 [git-flow-next](https://github.com/gittower/git-flow-next) 与 [Git Town](https://github.com/gittower/git-town)），前端使用 JS 编写 DSH 面板；
+
+**安装即含预编译核心（win-x64），无需 Rust / git-town，只需系统 `git`**。
+
+插件不会自行提交改动或推送远端，也不会删除未经确认的分支。
 
 这是社区插件，适用于 DSH Web 和使用同一界面的桌面版；TUI 不显示插件界面。当前目录还不是 Git 仓库或没有安装系统 git 时，面板会给出对应引导与空状态，不会卡在「选模型」这一步。
+
+目前支持**中英双语界面**：界面内置简体中文与英文，跟随 DSH 当前界面语言（默认即系统语言）——中文显示中文界面，英文或其它非中文显示英文界面，无需手动切换。
+
+
+
+---
+
+
+
+## 目录
+
+- [快速安装](#快速安装)
+- [效果预览](#效果预览)
+  - [完整面板](#完整面板)
+  - [选择分支模型](#选择分支模型)
+  - [分支管理](#分支管理)
+  - [输入框小窗](#输入框小窗)
+  - [Agent 自动化管理](#agent-自动化管理)
+- [功能](#功能)
+- [安装](#安装)
+- [使用](#使用)
+- [设置](#设置)
+- [兼容性与数据](#兼容性与数据)
+- [文档](#文档)
+- [卸载](#卸载)
+- [开发与验证](#开发与验证)
+- [许可与致谢](#许可与致谢)
+
+
+
+---
+
+
 
 ## 快速安装
 
@@ -25,6 +73,12 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 ```
 
 安装后重启对应 DSH 实例；桌面版可使用插件管理界面。需要 DSH `>=0.3.0-rc.2 <0.4.0` 与 Node.js `>=24.22.3`；其他安装方式见[安装](#安装)。
+
+
+
+---
+
+
 
 ## 效果预览
 
@@ -40,7 +94,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 ### 选择分支模型
 
-四种模型各有白话介绍与可折叠的详细规则表；首次应用单击生效，仓库已有其他模型时先二次确认转换——只换配置并补建必需长期分支，不删除旧分支。
+四种模型各有白话介绍与可折叠的详细规则表；首次应用单击生效，仓库已有其他模型时需要二次确认转换——只换配置并补建必需长期分支，不删除旧分支。
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
@@ -64,19 +118,19 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 
 ### Agent 自动化管理
 
-不是每一步都要你点确认：符合分支规范的操作由 Agent 自动完成并给出结果提示；只有遇到拿不准的决策——例如是否新建分支、是否合并提交——才会弹出提问，让你用一句话拍板。
+符合分支规范的操作由 Agent 自动完成并给出结果提示；只有遇到拿不准的决策——例如是否新建分支、是否合并提交——才会弹出提问询问用户意见。
 
-#### 拿不准时提问：是否新建分支
+#### 例 1：是否新建分支
 
-当用户任务落在长期分支（如 `main`），而当前模型不允许在长期分支直接提交时，助手会先问清是否切出新任务分支。
+当用户任务落在长期分支（如 `main`），而当前模型不允许在长期分支直接提交时， Agent 会先问清是否切出新任务分支。
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
 | [![深色模式新建分支提问：当前在 main 长期分支，是否建立新分支用于管理修改](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/ask-newbranch-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/ask-newbranch-dark.png) | [![浅色模式新建分支提问：同一组问题与选项](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/ask-newbranch-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/ask-newbranch-light.png) |
 
-#### 拿不准时提问：是否合并提交
+#### 例 2：是否合并提交
 
-任务分支的改动已提交、工作区干净且可无冲突合并时，助手会给出推荐选项并等待你确认；合并只在本地进行，不推送，也不自动删除任务分支。
+任务分支的改动已提交、工作区干净且可无冲突合并时， Agent 会给出推荐选项并等待你确认；合并只在本地进行，不推送，也不自动删除任务分支。
 
 | 深色模式 | 浅色模式 |
 |:---:|:---:|
@@ -90,34 +144,51 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 |:---:|:---:|
 | [![深色模式自动处理提示：已自动创建并切换到任务分支并完成本次提交（未推送）](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/tip-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/tip-dark.png) | [![浅色模式自动处理提示：同一句结果提示](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/tip-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/tip-light.png) |
 
+---
+
+
+
 ## 功能
 
+- **中英双语界面**：内置简体中文与英文，跟随 DSH 当前界面语言（默认即系统语言）；中文显示中文界面，英文或其它非中文显示英文界面，不提供手动语言开关。Agent 工具描述与返回、技能、提示词段、ask 选项与错误消息也提供中英双语；面板切换语言即时更新，Agent 侧静态文案在重载插件或重启后生效。
 - **四种模型可选**：git-flow、GitHub Flow、GitLab Flow、trunk-based；模型介绍内含可折叠分支规则表（分支类型 / 从哪来 / 合到哪 / 能改什么 / 保留多久）。
 - **当前模型有权威记录**：写在仓库本地 `.dsh/config/dsh-git-branch-spec/branch-model.json`（可读 JSON，不入库、被 `.git/info/exclude` 排除），能精确区分 trunk-based 与 GitHub Flow。
 - **打开即自愈**：打开面板 / 小窗时自动识别或采纳现有配置、修复配置漂移、补建模型必需的长期分支（git-flow 的 `develop`、GitLab Flow 的 `staging` / `production`），并审计分支命名。
-- **任务驱动，不猜用户意图**：用户发出任务后，助手先调用 `git_branch_model` 的 `task-plan` 规划分支；恰好一条候选明显对应就复用，任务能明确映射到唯一类型且能提炼名称就新建；有把握自动建 / 切并告知，类型有歧义、存在多个同等候选或任务不明确时才提问。插件不监听文件改动，不会因文件变化自行建分支。
+- **任务驱动，不猜用户意图**：用户发出任务后， Agent 先调用 `git_branch_model` 的 `task-plan` 规划分支；恰好一条候选明显对应就复用，任务能明确映射到唯一类型且能提炼名称就新建；有把握自动建 / 切并告知，类型有歧义、存在多个同等候选或任务不明确时才提问。插件不监听文件改动，不会因文件变化自行建分支。
 - **分支预览与切换预检**：完整面板与输入框小窗列出本地分支及角色、起点、合并目标、领先 / 落后与最近提交；切换前先预检，会被目标分支覆盖的本地改动会逐个列出，并给出「先提交再切换」「暂存并切换」「取消」三条出路；暂存后若恢复冲突，改动原样留在 stash 并提示。
 - **可合并时确认，本地完成**：topic 分支与父分支可无冲突合并时提示「合并到 X」，二次确认框列出仓库提交情况；确认后只在本地合并，不推送、不删除已合并分支（被合并分支保留并标注「已合并」）；未提交项可逐项「纳入暂不提交」白名单，仅未提交项会拦住合并。
 - **分支健康与一键清理**：分支卡顶部汇总「N 个分支 · M 条已合并可清理 · K 条任务分支有未合并提交」，可一次清理已合并的 topic 分支（先列名单确认，只删本地分支，不碰长期分支）；重命名、删除等操作同样先确认，删除未合并分支会二次提示不可逆。
-- **助手协同与受管钩子**：注册 `git_branch_model` 工具、`git-branch-spec` 技能与提示词；应用模型后在仓库 `.git/hooks` 安装受管校验（`pre-commit` 管直接提交、`commit-msg` 管合并），按模型策略拦截长期分支直接提交与不合规合并，并提示应合到哪条分支或如何临时绕过（`DSH_GIT_BRANCH_SPEC_BYPASS=1` 或 `--no-verify`）；trunk-based 允许直接提交 `main`；原有钩子会备份并在之后继续执行，停用模型可完整还原。
+- ** Agent 协同与受管钩子**：注册 `git_branch_model` 工具、`git-branch-spec` 技能与提示词；应用模型后在仓库 `.git/hooks` 安装受管校验（`pre-commit` 管直接提交、`commit-msg` 管合并），按模型策略拦截长期分支直接提交与不合规合并，并提示应合到哪条分支或如何临时绕过（`DSH_GIT_BRANCH_SPEC_BYPASS=1` 或 `--no-verify`）；trunk-based 允许直接提交 `main`；原有钩子会备份并在之后继续执行，停用模型可完整还原。
 - **可逆与安全边界**：面板与小窗都提供「停用分支模型」，只清除插件配置与模型记录，不删分支、不提交改动；所有仓库操作只在本机完成，不推送、不建远端。
 
 界面上的分支列表、健康摘要、合并提示与运行结果都来自本地仓库的实时读取，不是预设示意；模型记录与暂不提交白名单只写入仓库本地配置，不会随仓库提交。未纳入管理的分支放行但会标记。
 
+
+
+---
+
+
+
 ## 安装
 
-### 在 DeepSeek Harness 中安装（网页版 / 桌面版）
+### 在 DeepSeek Harness 中安装（网页版 / 桌面版）（推荐）：
 
 在 **Add plugin** 向导中搜索 `dsh-git-branch-spec`，点击 **Install**。安装即含预编译 Rust 核心（win-x64），无需构建。桌面版也可以使用插件管理界面安装。
 
-### 使用 `dsh` CLI 安装
+| 深色模式 | 浅色模式 |
+|:---:|:---:|
+| [![深色模式桌面端「添加插件」弹窗：输入 dsh-git-branch-spec 并选择安装源](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/desktop-install-dark.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/desktop-install-dark.png) | [![浅色模式桌面端「添加插件」弹窗：同一安装界面](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/docs/images/desktop-install-light.png)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/images/desktop-install-light.png) |
+
+桌面端在「添加插件」弹窗输入 `dsh-git-branch-spec`，选择安装源（如「中国大陆镜像源」）后点击 **安装**。
+
+### 使用 `dsh` CLI 安装：
 
 ```sh
 # 安装最新版到 Web profile
 dsh plugin --profile web add dsh-git-branch-spec@latest
 
-# 或安装固定版本（当前已发布 0.0.34）
-dsh plugin --profile web add dsh-git-branch-spec@0.0.34
+# 或安装固定版本（当前已发布 0.0.35）
+dsh plugin --profile web add dsh-git-branch-spec@0.0.35
 
 # 更新到最新版
 dsh plugin --profile web update dsh-git-branch-spec@latest
@@ -125,11 +196,17 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 
 安装或更新后重启对应 DSH 实例。
 
-### 本地目录安装（开发调试）
+### 本地目录安装（开发调试）：
 
 把本仓库的 `plugin/` 目录作为插件安装（插件页「添加插件」选择该目录，或 `plugin_manager` 安装）。不要直接修改桌面应用的安装目录。
 
 > 仅随包提供 win-x64 sidecar；其它平台需按[开发与验证](#开发与验证)重新编译。
+
+
+
+---
+
+
 
 ## 使用
 
@@ -137,16 +214,16 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 
 | 入口 | 用途 |
 | --- | --- |
-| 输入框左侧 **分支** chip | 打开小窗：查看状态 / 当前模型、选择并应用或转换模型、预览并切换分支、手动新建分支、打开完整面板 |
+| 输入框左侧 **分支图标** 按钮 | 打开小窗：查看状态 / 当前模型、选择并应用或转换模型、预览并切换分支、手动新建分支、打开完整面板 |
 | 侧边栏 **Git 分支规范** 图标 | 打开完整面板（入口展示位置可切换：两边显示 / 仅侧边栏 / 仅设置） |
 | **设置 → Git 分支规范** | 完整面板 |
-| 助手工具 `git_branch_model` | task-plan / create / switch / rename / delete / merge / merge-status / detect / select / audit / run / ensure-branch |
+| Agent 工具 `git_branch_model` | task-plan / create / switch / rename / delete / merge / merge-status / detect / select / audit / run / ensure-branch |
 
 ### 第一次使用
 
 1. 打开面板，确认「选择仓库」指向你的仓库（默认跟随当前工作区）。
 2. 在「第 1 步 · 选择分支模型」里挑一个，看一句白话介绍（点「展开看详细规则」能看分支规则表），确认后「确认应用」。首次应用单击即生效；若仓库已应用了别的模型，会先弹出**转换确认**，列出预期结果与风险，确认后才切换（只换配置、补建必需长期分支，**不删除旧分支**）。应用成功后会告诉你本次新建了什么，以及下一步回对话做什么。
-3. 之后插件按任务驱动维护：打开面板 / 小窗即自愈配置；你发出任务后助手规划分支（复用或新建），分支可合并时提示你确认合并。要停用插件配置，用「停用分支模型」——只清配置与记录，不删分支、不提交改动。
+3. 之后插件按任务驱动维护：打开面板 / 小窗即自愈配置；你发出任务后 Agent 规划分支（复用或新建），分支可合并时提示你确认合并。要停用插件配置，用「停用分支模型」——只清配置与记录，不删分支、不提交改动。
 
 ### 分支模型一览
 
@@ -159,9 +236,9 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 
 ### 任务驱动的分支管理
 
-- 触发：**用户发出任务后**，助手先调用 `git_branch_model` 的 `action=task-plan`（带任务描述），拿到当前分支、未合并的候选分支、以及建议的类型与名称。插件不再监听文件改动、不会自行建分支。
+- 触发：**用户发出任务后**， Agent 先调用 `git_branch_model` 的 `action=task-plan`（带任务描述），拿到当前分支、未合并的候选分支、以及建议的类型与名称。插件不再监听文件改动、不会自行建分支。
 - 有把握就直接做并告知：恰好一条候选明显对应任务就切过去；任务能明确映射到唯一类型且能提炼出名称就新建并切过去。
-- 拿不准才问：类型有歧义、无法从任务提炼名称、存在多个同等候选、或没有候选且任务不明确时，助手用提问工具让你选。
+- 拿不准才问：类型有歧义、无法从任务提炼名称、存在多个同等候选、或没有候选且任务不明确时， Agent 用提问工具让你选。
 - 合并：topic 分支可无冲突合并到父分支时提示，确认后本地合并（不 push、**不删分支**——被合并的分支保留并标注「已合并」，需要时可显式删除）；删除分支需确认，未合并的会二次提示不可逆。
 - 规则（以模型策略为主）：git-flow / GitHub Flow / GitLab Flow 必须在 topic 分支工作、不得直接改长期分支；trunk-based 允许直接改 main。分叉＝新任务且无匹配候选；工作分支优先级＝唯一匹配候选 > 当前合适 topic > 新建 > 不确定才问；合并＝任务完成（已提交 + 干净）且可无冲突时提示确认，合并后停在目标分支。
 - 任务边界：同一任务的连续改动（含文档 / 文案 / 样式等小杂活）累积在当前任务分支；跨等级任务（如 release / hotfix）且当前分支干净时，从当前任务分支分叉子分支去做、做完合回，避免污染任务分支；分支落后基线或工作区脏时先询问。
@@ -187,6 +264,14 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 
 入口位置保存在浏览器 / 桌面端 `localStorage`（键 `dsh-git-branch-spec.entryLocation`）；分支模型记录、暂不提交白名单保存在仓库本地 `.dsh/config/dsh-git-branch-spec/`。面板不会推送、不会自动提交，也不会删除未经确认的分支。
 
+界面语言无需设置：插件跟随 DSH 当前界面语言（默认系统语言），中文显示中文界面，英文或其它非中文显示英文界面；切换 DSH 语言后面板即时更新，Agent 侧静态文案在重载插件或重启后生效。
+
+
+
+---
+
+
+
 ## 兼容性与数据
 
 - **兼容范围**：`plugin/package.json` 的 `engines.dsh` 声明 `>=0.3.0-rc.2 <0.4.0`，`engines.node` 声明 `>=24.22.3`；当前已适配 DSH 0.3.0-rc.2。所有 DSH 宿主接口调用集中在 **DSH 适配层**（`plugin/src/dsh-adapter.js` 与 `plugin/client.js` 的 `createClientDshAdapter`），DSH 升级时只改这一层。
@@ -195,11 +280,19 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 - **本地数据**：模型记录在 `<repo>/.dsh/config/dsh-git-branch-spec/branch-model.json`，暂不提交白名单在同目录 `keep-uncommitted.json`；二者均只写入仓库本地并被 `.git/info/exclude` 排除。入口位置存 `localStorage`。
 - **受管钩子**：应用模型后在 `<repo>/.git/hooks/pre-commit` 与 `commit-msg` 安装受管块；原有钩子会备份并在之后继续执行。停用分支模型（`clearModel`）会移除受管块并还原原有钩子；卸载插件前建议先在面板停用模型。
 - **无网络副作用**：插件运行时不需要联网，不发起网络请求、不推送、不创建远端；合并只在本地进行。卸载插件不会自动清除 `localStorage` 偏好，需要时可手动清理或重新安装覆盖。
+- **界面语言**：客户端通过 DSH `ctx.locale` 读取当前界面语言，中文（`zh` / `zh-*`）显示简体中文，其余语言回退英文；宿主侧（Agent 工具、技能、提示词与返回消息）优先读取 DSH 设置中的语言偏好，其次 `DSH_LANG` / `LC_ALL` / `LC_MESSAGES` / `LANG` 与系统区域设置，同样仅中文映射 `zh`，其余映射 `en`。
+
+
+
+---
+
+
 
 ## 文档
 
 | 文档 | 内容 |
 | --- | --- |
+| [README.en.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.en.md) | English README（英文版说明，含可点击目录） |
 | [docs/UX.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/UX.md) | 界面交互、说明文案与状态规范 |
 | [docs/TESTING.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/TESTING.md) | 测试范围、验收与限制说明 |
 | [docs/adr/](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/adr/) | 架构决策记录（双引擎、Rust sidecar、任务驱动、钩子策略等） |
@@ -208,6 +301,10 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 | [CHANGELOG.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/CHANGELOG.md) | 版本变更记录 |
 | [CONTRIBUTING.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/CONTRIBUTING.md) | 参与开发、版本号与提交约定 |
 | [GLOSSARY.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/GLOSSARY.md) | 领域术语表 |
+
+---
+
+
 
 ## 卸载
 
@@ -218,6 +315,12 @@ dsh plugin --profile web remove dsh-git-branch-spec
 ```
 
 重启对应实例；桌面版可使用插件管理界面。无需删除整个 DSH profile。
+
+
+
+---
+
+
 
 ## 开发与验证
 
@@ -235,7 +338,13 @@ node plugin/scripts/setup.mjs  # 安装自检（node/git/sidecar）
 node scripts/build-core.mjs    # 编译并复制 win-x64 sidecar 到 plugin/bin
 ```
 
-版本规则：版本号采用语义化版本 `0.0.x`，以 npm 已发布最高版本 +1 递增；改版本只改 `plugin/package.json` 的 `version`，再运行 `npm run sync:version` 同步根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 状态行。发布前 `node scripts/check-dsh-compat.mjs` 会用 GitHub Releases 最新 `dsh-v*` 标签比对 `engines.dsh`，不覆盖就阻断（CI 与 release 都会跑）。根 `README.md` 是插件详情 `plugin/docs/DETAIL.md` 的单一事实源，改写后运行 `npm run sync:detail`。
+版本规则：版本号采用语义化版本 `0.0.x`，以 npm 已发布最高版本 +1 递增；改版本只改 `plugin/package.json` 的 `version`，再运行 `npm run sync:version` 同步根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 状态行。发布前 `node scripts/check-dsh-compat.mjs` 会用 GitHub Releases 最新 `dsh-v*` 标签比对 `engines.dsh`，不覆盖就阻断（CI 与 release 都会跑）。根 `README.md` 与 `README.en.md` 分别是插件详情 `plugin/docs/DETAIL.md` 与 `plugin/docs/DETAIL.en.md` 的单一事实源，改写后运行 `npm run sync:detail`。
+
+
+
+---
+
+
 
 ## 许可与致谢
 

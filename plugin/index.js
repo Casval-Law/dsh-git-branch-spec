@@ -10,8 +10,9 @@ import { createService } from './src/service.js';
 import { registerTool } from './src/tool.js';
 import { registerRoutes } from './src/api.js';
 import { registerCommand } from './src/command.js';
-import { BRANCH_MODEL_SKILL, SETUP_SKILL, PROMPT_SECTION_TEXT } from './src/assistant.js';
+import { buildAssistantContent } from './src/assistant.js';
 import { createDshAdapter } from './src/dsh-adapter.js';
+import { createHostI18n } from './src/i18n.js';
 
 export const inject = ['tools', 'webServer', 'commands'];
 
@@ -28,12 +29,13 @@ export function apply(ctx) {
   const dd = adapter.defaultDirectory();
   if (dd) defaultCwd = dd;
 
+  const i18n = createHostI18n(adapter);
   const client = createCoreClient(exePath);
-  const service = createService({ client, adapter, defaultCwd });
+  const service = createService({ client, adapter, defaultCwd, i18n });
 
-  adapter.effect(() => registerTool(adapter, service));
+  adapter.effect(() => registerTool(adapter, service, i18n));
   adapter.effect(() => registerRoutes(adapter, service));
-  adapter.effect(() => registerCommand(adapter, service));
+  adapter.effect(() => registerCommand(adapter, service, i18n));
 
   // Branch handling is task-driven: the assistant plans with
   // `git_branch_model action=task-plan` after the user states a task. There is
@@ -42,9 +44,10 @@ export function apply(ctx) {
   // Assistant context: generic skills + a static prompt pointer. All content is
   // generic (no personal config); the adapter treats absent optional services
   // as no-ops so the plugin still loads where they are unavailable.
-  adapter.effect(() => adapter.registerSkills([BRANCH_MODEL_SKILL, SETUP_SKILL]));
+  const assistantContent = buildAssistantContent(i18n.lang());
+  adapter.effect(() => adapter.registerSkills([assistantContent.branchModelSkill, assistantContent.setupSkill]));
   adapter.effect(() =>
-    adapter.addPromptSection({ name: 'git-branch-spec', order: 500, text: PROMPT_SECTION_TEXT })
+    adapter.addPromptSection({ name: 'git-branch-spec', order: 500, text: assistantContent.promptSectionText })
   );
   adapter.effect(() => () => {
     try {

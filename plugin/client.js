@@ -5,7 +5,533 @@ window.__ModuleLoader__.load({
   id: 'dsh-git-branch-spec',
   factory(require) {
     const React = require('react');
-    const h = React.createElement;
+    const I18N_NS = 'dsh-git-branch-spec';
+    const EN_MAP = {
+  "两边显示": "Show in both places",
+  "仅侧边栏": "Sidebar only",
+  "仅设置": "Settings only",
+  "Git Flow：适用于需要正式发版的团队。日常开发在 develop 分支进行，发版时合并至 main。": "Git Flow: for teams that ship formal releases. Daily work happens on develop; releases are merged into main.",
+  "main（生产）、develop（集成）": "main (production), develop (integration)",
+  "仓库初始化": "Repository setup",
+  "（不主动合并出去）": "(not merged out automatically)",
+  "仅接受来自 release/* 或 hotfix/* 的合并，每次合入对应一个发布版本": "Only accepts merges from release/* or hotfix/*; each merge corresponds to one release",
+  "永久": "Permanent",
+  "从 main 初始化": "Initialized from main",
+  "作为 release/* 的创建来源；接收 release/* 与 hotfix/* 的合回并": "Source for release/*; receives release/* and hotfix/* merges",
+  "日常功能集成、缺陷修复": "Daily feature integration and bug fixes",
+  "新功能开发": "New feature development",
+  "临时": "Temporary",
+  "main 和 develop": "main and develop",
+  "只做缺陷修复、版本号与发布说明准备，冻结新功能": "Bug fixes only; prepare version numbers and release notes; no new features",
+  "临时，发布后删除": "Temporary; delete after release",
+  "main 和 develop（若存在活跃 release 也需同步）": "main and develop (and any active release branch)",
+  "仅处理线上紧急缺陷": "Hotfixes for production emergencies only",
+  "临时，修复发布后删除": "Temporary; delete after the fix ships",
+  "feature 从 develop 出 → 合回 develop；release/hotfix 从 develop/main 出 → 合回 main → 再合回 develop": "feature starts from develop → merges back to develop; release/hotfix starts from develop/main → merges to main → back to develop",
+  "隔离并行开发、支撑版本冻结与线上紧急修复": "Isolates parallel work, supports release freeze and production hotfixes",
+  "长期分支承担生产与集成职责，临时分支用于隔离开发、发版与紧急修复。": "Long-lived branches handle production and integration; temporary branches isolate development, releases and hotfixes.",
+  "日常新功能": "Day-to-day features",
+  "feature/* 从 develop 出，完成合回 develop": "feature/* starts from develop and merges back when done",
+  "准备发版": "Prepare a release",
+  "release/* 从 develop 出，稳定后合回 main 并合回 develop": "release/* starts from develop; when stable it merges to main and back to develop",
+  "线上紧急修复": "Production hotfix",
+  "hotfix/* 从 main 出，修好合回 main 与 develop": "hotfix/* starts from main; once fixed it merges to main and develop",
+  "会自动保存这个模型的设置，并新建 develop 分支。": "The model settings are saved automatically and the develop branch is created.",
+  "GitHub Flow：适用于持续上线的网站或服务。仅保留 main 一条主分支，改动在短期 feature 分支完成，合并后立即发布。": "GitHub Flow: for websites or services that ship continuously. Only main is kept; changes are made on short-lived feature branches and released immediately after merging.",
+  "feature/*（目标存续时间 ≤ 2 天）": "feature/* (target lifetime ≤ 2 days)",
+  "持续部署（不主动合并出去）": "Continuous deployment (not merged out automatically)",
+  "只接受 feature/* 的合并请求，随时可发布": "Accepts merge requests from feature/* only; always releasable",
+  "main（合并后马上发布）": "main (deploy immediately after merge)",
+  "小改动 / 新功能，短期使用": "Small changes / new features, short-lived",
+  "临时（目标 ≤ 2 天）": "Temporary (target ≤ 2 days)",
+  "feature 从 main 出 → 合并回 main → 立即发布": "feature starts from main → merges back to main → deploy immediately",
+  "轻量、快速迭代，适合小团队与 SaaS/Web": "Lightweight and fast; good for small teams and SaaS/Web",
+  "main 随时可发布，feature 短期分支隔离小改动": "main is always releasable; short-lived feature branches isolate small changes",
+  "小改动 / 新功能": "Small changes / new features",
+  "feature/* 从 main 出，合并回 main 即发布": "feature/* starts from main; merging back to main ships it",
+  "会自动保存这个模型的设置。": "The model settings are saved automatically.",
+  "GitLab Flow：适用于按环境分阶段上线的项目。在 main 之外增设预发、生产等环境分支，逐级发布。": "GitLab Flow: for projects deployed in stages by environment. Adds staging and production branches beyond main and promotes changes step by step.",
+  "main + staging / production（或 release/*）": "main + staging / production (or release/*)",
+  "推进到 staging → production": "Promote to staging → production",
+  "接收 feature/*、hotfix/* 合并": "Receives merges from feature/* and hotfix/*",
+  "从 main 推进": "Promoted from main",
+  "预发环境验证": "Verify in staging",
+  "永久（环境分支）": "Permanent (environment branch)",
+  "从 staging / main 推进": "Promoted from staging / main",
+  "（部署终点，不主动合并出去）": "(deployment endpoint; not merged out automatically)",
+  "仅接受经 staging 验证的变更": "Accepts only changes verified in staging",
+  "main 并同步环境分支": "main and sync environment branches",
+  "紧急修复": "Hotfix",
+  "feature 从 main 出 → 合并 main → 按环境推进 staging → production": "feature starts from main → merges to main → promotes through staging → production",
+  "多环境部署，兼顾灵活性与控制力": "Multi-environment deployment with flexibility and control",
+  "main 为基线，环境分支承载不同部署环境": "main is the baseline; environment branches represent deployment environments",
+  "需要分环境上线": "Needs staged environment rollouts",
+  "主干合并后依次推进 staging → production": "After merging to main, promote staging → production in order",
+  "hotfix/* 修复后进 main 并同步环境分支": "hotfix/* fixes go into main and sync environment branches",
+  "会自动保存这个模型的设置，并建立 staging、production 环境分支。": "The model settings are saved automatically and staging and production environment branches are created.",
+  "Trunk-Based：适用于工程成熟、可每日上线的团队。仅保留 main 一条主干，改动尽快合回主干。": "Trunk-Based: for mature teams that can ship daily. Keeps only the main trunk; changes merge back as soon as possible.",
+  "main（唯一主干）": "main (the only trunk)",
+  "保留数小时的短期分支；也可无分支直接提交": "Short-lived branches lasting hours; direct commits are also allowed",
+  "持续集成 / 发布（不主动合并出去）": "Continuous integration / delivery (not merged out automatically)",
+  "直接提交或短期分支高频合入，始终可发布": "Direct commits or frequent short-branch merges; always releasable",
+  "永久（唯一主干）": "Permanent (the only trunk)",
+  "短期分支（随用随删）": "Short-lived branches (create and delete as needed)",
+  "main（当天或数小时内合入）": "main (merge within hours or the same day)",
+  "小步改动": "Small changes",
+  "临时（数小时）": "Temporary (hours)",
+  "短期分支从 main 出 → 尽快合并回 main（每天多次）": "Short-lived branches start from main → merge back to main ASAP (several times a day)",
+  "工程成熟度高、DevOps 完善、追求快速可靠流水线": "High engineering maturity, solid DevOps, fast and reliable pipelines",
+  "唯一主干保持可发布，短期分支高频合入": "The single trunk stays releasable; short-lived branches merge frequently",
+  "小步快跑": "Small, frequent steps",
+  "短期分支 / 直接提交 main，随时可发布": "Short-lived branches or direct commits to main; always releasable",
+  "（短期分支，随用随删）": "(short-lived branches, delete after use)",
+  "功能": "Function",
+  "影响": "Impact",
+  "边界": "Boundary",
+  "风险": "Risk",
+  "标签：正文": "Label: body",
+  "只读检查当前分支命名是否符合已启用模型。": "Read-only check of whether branch names follow the enabled model.",
+  "不修改任何分支。": "Does not modify any branch.",
+  "删除已合并的本地任务分支。": "Delete merged local task branches.",
+  "先展示待删名单，确认后再执行删除。": "Shows the list to delete first and deletes after confirmation.",
+  "仅删除本地分支，不丢失提交。": "Deletes local branches only; commits are not lost.",
+  "切换到该分支。": "Switch to this branch.",
+  "未提交的改动将随切换带到该分支。": "Uncommitted changes are carried to that branch on switch.",
+  "原分支保留。": "The original branch is kept.",
+  "仅修改本地分支名称。": "Renames the local branch only.",
+  "仅本地改名，不影响提交历史。": "Local rename only; commit history is unaffected.",
+  "不改远端分支。": "Remote branches are not changed.",
+  "仅删除本地分支。": "Deletes the local branch only.",
+  "未合并分支将再次确认，并显示未合并提交数。": "Unmerged branches require another confirmation and show the unmerged commit count.",
+  "删除未合并分支不可恢复。": "Deleting an unmerged branch is irreversible.",
+  "切换到目标分支并合入改动。": "Switches to the target branch and merges changes into it.",
+  "先预览将新建的分支及其起点。": "Previews the branch to be created and its start point first.",
+  "确认后再创建并切换。": "Creates and switches after confirmation.",
+  "仅初始化时只执行 git init。": "With initialization only, runs git init only.",
+  "选择初始化并提交时，将暂存全部文件并完成首次提交。": "With init and commit, stages all files and makes the first commit.",
+  "清除旧模型配置并写入新模型配置。": "Clears old model config and writes the new model config.",
+  "不删除旧分支，不提交工作区改动。": "Does not delete old branches or commit working-tree changes.",
+  "清除本插件写入的分支规则设置与模型记录。": "Clears the branch rules and model record written by this plugin.",
+  "如需再次使用，可重新选择模型。": "Select a model again to use it later.",
+  "不删除分支，不提交工作区改动。": "Does not delete branches or commit working-tree changes.",
+  "删除本地分支。": "Deletes the local branch.",
+  "收起该模型的介绍。": "Collapse this model's introduction.",
+  "不修改任何设置，返回当前已启用的模型。": "Changes no settings; returns to the currently enabled model.",
+  "将选中的模型设为分支规则并写入配置。": "Sets the selected model as the branch rules and writes the config.",
+  "更换模型前会先请求确认转换。": "Asks for conversion confirmation before changing models.",
+  "将该项记入「用户决议暂不提交」清单。": "Marks this item as \"decided not to commit yet\".",
+  "不影响合并判定。": "Does not affect the merge decision.",
+  "不提交、不删除文件。": "Does not commit or delete files.",
+  "可随时移出。": "Removed from the list at any time.",
+  "移出后重新计为未提交。": "It counts as uncommitted again after removal.",
+  "从「用户决议暂不提交」清单中移除。": "Removes the item from \"decided not to commit yet\".",
+  "该项重新计为未提交，将再次阻止合并。": "The item counts as uncommitted again and blocks merging again.",
+  "按新模型补建长期分支。": "Creates missing long-lived branches for the new model.",
+  "仅修改配置与分支引用。": "Only changes configuration and branch refs.",
+  "旧分支（如 develop）将变为普通分支。": "Old branches (such as develop) become ordinary branches.",
+  "分支类型": "Branch type",
+  "从哪来": "Starts from",
+  "合到哪": "Merges into",
+  "能改什么": "Allowed changes",
+  "保留多久": "Lifetime",
+  "（该模型无分支规范）": "(This model has no branch conventions)",
+  "位置/现象/含义": "Location / symptom / meaning",
+  "未提交表格": "Uncommitted items table",
+  "类型": "Type",
+  "路径": "Path",
+  "未提交原因": "Reason uncommitted",
+  "归类": "Category",
+  "操作": "Action",
+  "目录": "Directory",
+  "文件": "File",
+  "用户决议暂不提交": "Decided not to commit yet",
+  "未提交": "Uncommitted",
+  "移出暂不提交": "Remove from deferred",
+  "纳入暂不提交": "Mark as deferred",
+  "操作失败": "Operation failed",
+  "还没选分支模型": "No branch model selected yet",
+  "已启用（应用模型后自动管理分支）": "Enabled (branches are managed automatically after applying a model)",
+  "未启用（还没选分支模型）": "Disabled (no branch model selected yet)",
+  "Git 仓库：未识别": "Git repository: not detected",
+  "（无）": "(none)",
+  "（未知）": "(unknown)",
+  "已停用分支模型": "Branch model disabled",
+  "（原模型：": "(previous model: ",
+  "；保留分支不变。": "; branches are kept unchanged.",
+  "已清理已合并分支：": "Cleaned up merged branches: ",
+  "无": "None",
+  "失败：": "Failed: ",
+  "失败": "Failed",
+  "已启用分支模型：": "Branch model enabled: ",
+  "（从旧模型转换）": "(converted from the previous model)",
+  "已清理旧设置：": "Old settings cleared: ",
+  " 项": " items",
+  "本次新建：": "Created this time: ",
+  "没有新建分支": "No new branches",
+  "下一步：回到对话，直接告诉助手你要做什么。": "Next: go back to the conversation and tell the assistant what you want to do.",
+  "助手会替你规划分支。": "The assistant will plan the branch for you.",
+  "保持当前分支：": "Keeping current branch: ",
+  "已新建分支：": "Created new branch: ",
+  "已创建分支：": "Created branch: ",
+  "（起点：": "(start point: ",
+  "默认": "Default",
+  "已启用分支模型；分支类型：": "Branch model enabled; branch types: ",
+  "分支模型：": "Branch model: ",
+  "已采纳现有配置": "Adopted existing configuration",
+  "已按记录修复配置": "Repaired configuration from the record",
+  "体检 ": "Audit: ",
+  " 处违规": " violations",
+  "创建仓库失败": "Failed to create repository",
+  "已创建 git 仓库": "Created git repository",
+  "（提交失败：": "(commit failed: ",
+  "并完成首次提交": " and made the initial commit",
+  "（无可提交内容）": "(nothing to commit)",
+  "切换会覆盖本地改动：": "Switching will overwrite local changes: ",
+  "见确认块": "see confirmation block",
+  "；可改选先提交或先暂存。": "; you can instead commit first or stash first.",
+  "切换失败": "Switch failed",
+  "（改动已随暂存一并恢复）": "(changes were restored from stash)",
+  "（未提交改动已随迁移）": "(uncommitted changes were carried over)",
+  "提示：": "Note: ",
+  "已切换到 ": "Switched to ",
+  "切换到 ": "Switching to ",
+  " 会覆盖本地改动：": " will overwrite local changes: ",
+  "；可改选先提交或先暂存再合并。": "; you can instead commit first or stash before merging.",
+  "存在未提交项，合并已被阻止；可在下方未提交表格里「纳入暂不提交」，或先提交再合并。": "Uncommitted items exist, so merging is blocked. Mark them as \"Decided not to commit yet\" in the table below, or commit first.",
+  "合并失败": "Merge failed",
+  "已合并 ": "Merged ",
+  " 到 ": " into ",
+  "，当前在 ": ", now on ",
+  " 仍保留（已合并，可安全删除）": " is kept (merged, safe to delete)",
+  "设置未提交项失败": "Failed to update uncommitted item",
+  "重命名失败": "Rename failed",
+  "已重命名为 ": "Renamed to ",
+  "该分支有 ": "This branch has ",
+  " 个未合并提交，确认删除将不可逆。": " unmerged commits; confirming deletion is irreversible.",
+  "删除失败": "Delete failed",
+  "已删除 ": "Deleted ",
+  "清理失败": "Cleanup failed",
+  "已清理 ": "Cleaned up ",
+  " 个已合并分支": " merged branches",
+  "；失败 ": "; failed ",
+  " 个": " items",
+  "分支健康：": "Branch health: ",
+  " 个分支 · ": " branches · ",
+  " 条已合并可清理 · ": " merged and ready to clean · ",
+  " 条任务分支有未合并提交": " task branches with unmerged commits",
+  "分支名，如 login（将加 ": "Branch name, e.g. login (will add ",
+  " 前缀）": " prefix)",
+  "分支名，如 login（直接建短期分支）": "Branch name, e.g. login (creates a short-lived branch directly)",
+  "分支名，如 login": "Branch name, e.g. login",
+  "当前分支模型固定此分支类型": "The current branch model fixes this branch type",
+  "短期分支（无前缀）": "Short-lived branch (no prefix)",
+  "问题反馈": "Report an issue",
+  "Git 分支规范": "Git Branch Conventions",
+  "影响：未检测到系统 Git，插件无法管理分支。": "Impact: system Git was not found; the plugin cannot manage branches.",
+  "下一步：安装 Git（命令行可运行 git --version）后点击「重新检测」。": "Next: install Git (so git --version works) and click Recheck.",
+  "当前目录：": "Current directory: ",
+  "（未选择）": "(not selected)",
+  "重新检测": "Recheck",
+  "给仓库选一套分支规则——不用装别的东西，改完马上能用。": "Pick a branch convention for this repository — nothing else to install, ready as soon as you apply it.",
+  "当前目录还不是 Git 仓库，需先创建后才能应用分支模型。": "The current directory is not a Git repository yet. Create one before applying a branch model.",
+  "回到当前会话": "Back to current conversation",
+  "返回会话": "Back to conversation",
+  "插件入口": "Plugin entry points",
+  "插件入口显示在哪里（三个位置至少留一个）。": "Where to show the plugin entry (keep at least one of the three).",
+  "选择仓库": "Select repository",
+  "仓库路径": "Repository path",
+  "选择目录": "Choose directory",
+  "检测": "Detect",
+  "分支体检": "Branch audit",
+  "创建 git 仓库": "Create git repository",
+  "清除手动指定，跟随当前工作区": "Clear the manual choice and follow the current workspace",
+  "跟随工作区": "Follow workspace",
+  "当前路径：": "Current path: ",
+  " · 已跟随当前工作区": " · following current workspace",
+  " · 手动指定（当前工作区）": " · manually selected (current workspace)",
+  "当前状态：还不是 Git 仓库": "Current status: not a Git repository yet",
+  "将在当前路径执行 git init（默认分支为 main）。": "Will run git init at the current path (default branch main).",
+  "若目录中已有文件，可选择是否一并暂存全部文件并完成首次提交。": "If the directory already has files, you can stage everything and make the initial commit.",
+  "取消": "Cancel",
+  "仅初始化": "Initialize only",
+  "初始化并提交": "Initialize and commit",
+  "分支": "Branches",
+  "重新读取当前仓库的分支、模型与合并状态": "Reload the current repository's branches, model and merge state",
+  "刷新中…": "Refreshing…",
+  "刷新": "Refresh",
+  "还没有 Git 仓库，暂无分支可展示。": "No Git repository yet; there are no branches to show.",
+  "在上方「选择仓库」里点「创建 git 仓库」。": "Use \"Create git repository\" in \"Select repository\" above.",
+  "清理已合并分支（": "Clean up merged branches (",
+  "将删除以下已合并分支：": "The following merged branches will be deleted: ",
+  "确认清理": "Confirm cleanup",
+  "展开查看当前分支（可选）": "Expand to view the current branch (optional)",
+  "起点": "Start point",
+  "合并目标": "Merge target",
+  "当前": "Current",
+  "领先 ": "ahead ",
+  " · 落后 ": " · behind ",
+  "最近：": "latest: ",
+  "长期": "Long-lived",
+  "任务分支": "Task branch",
+  "其他分支": "Other branch",
+  " · 已合并": " · merged",
+  "● 当前分支": "● current branch",
+  "新分支名": "New branch name",
+  "确认": "Confirm",
+  "未合并 ": "unmerged ",
+  " 个提交，": " commits, ",
+  "确认删除？": "delete?",
+  "确认删除（不可恢复）": "Confirm delete (irreversible)",
+  "确认删除": "Confirm delete",
+  "已在当前分支": "Already on this branch",
+  "切换": "Switch",
+  "重命名": "Rename",
+  "不能删除当前分支": "Cannot delete the current branch",
+  "删除": "Delete",
+  "无分支": "No branches",
+  "当前仓库尚无提交，": "This repository has no commits yet; ",
+  " 尚无实际分支引用。": " has no actual branch refs yet.",
+  "切换到分支 ": "Switch to branch ",
+  "以下文件的本地改动会被目标分支覆盖：": "Local changes in these files would be overwritten by the target branch: ",
+  "先提交这些改动再切换，或先暂存、切换后自动恢复。": "Commit these changes before switching, or stash them and restore automatically after switching.",
+  "风险：当前存在未提交改动时，改动将随切换带到该分支。": "Risk: uncommitted changes will be carried to that branch on switch.",
+  "先提交再切换": "Commit first, then switch",
+  "暂存并切换": "Stash and switch",
+  "确认切换": "Confirm switch",
+  "仓库中的提交情况：未提交 ": "Commit state in repository: uncommitted ",
+  " 项 · 用户决议暂不提交 ": " items · deferred by user ",
+  " 项 · 本分支领先 ": " items · this branch is ahead of ",
+  " 个提交。": " by this many commits.",
+  "存在未提交项，合并已被阻止。": "Uncommitted items exist; merging is blocked.",
+  "用户决议暂不提交项不影响合并判定。": "Items marked as deferred do not affect the merge decision.",
+  "未提交项不会计入合并提交。": "Uncommitted items are not included in the merge.",
+  "切换分支时，改动可能随工作区带到 ": "When switching branches, changes may be carried to ",
+  "下一步：在下方未提交表格中「纳入暂不提交」，或提交后再合并。": "Next: mark them as \"Decided not to commit yet\" in the uncommitted table below, or commit before merging.",
+  "工作区干净，可以合并。": "Working tree is clean; ready to merge.",
+  "影响：有未提交项，合并被拦住。": "Impact: there are uncommitted items; merge is blocked.",
+  "下一步：在下方未提交表格里「纳入暂不提交」，或提交后再合并。": "Next: mark them as \"Decided not to commit yet\" in the uncommitted table below, or commit before merging.",
+  "合并到 ": "Merge into ",
+  "确认合并到 ": "Confirm merge into ",
+  "将把 ": "Will merge ",
+  " 的 ": " ",
+  " 个提交合并到 ": " commits into ",
+  "并切换到 ": "and switch to ",
+  "（原分支保留）。": " (original branch is kept).",
+  "以下文件的本地改动会被 ": "Local changes in these files would be overwritten by ",
+  " 覆盖：": " :",
+  "先提交这些改动再合并，或先暂存、合并后自动恢复。": "Commit these changes before merging, or stash them and restore automatically after merging.",
+  "先提交再合并": "Commit first, then merge",
+  "暂存并合并": "Stash and merge",
+  "第 1 步 · ": "Step 1 · ",
+  "选择分支模型": "Select branch model",
+  "需先创建 Git 仓库，才能应用分支模型。": "Create a Git repository before applying a branch model.",
+  "当前已启用分支模型：": "Currently enabled branch model: ",
+  "当前已启用分支模型": "Currently enabled branch model",
+  "已启用": "Enabled",
+  "推荐": "Recommended",
+  "当前已启用": "Currently enabled",
+  "查看详细规则（": "View detailed rules (",
+  "模型概览": "Model overview",
+  "适用场景": "Use cases",
+  "长期分支": "Long-lived branches",
+  "临时分支": "Temporary branches",
+  "分支流向": "Branch flow",
+  "职责说明": "Responsibilities",
+  "分支规则": "Branch rules",
+  "场景选择": "Scenario choices",
+  "场景：": "Scenario: ",
+  "涉及分支": "Branches involved",
+  "停用分支模型": "Disable branch model",
+  "当前已启用此模型，无需取消选择": "This model is already enabled; no need to deselect",
+  "取消选择": "Deselect",
+  "需先创建 Git 仓库": "Create a Git repository first",
+  "确认应用": "Confirm apply",
+  "确认转换：": "Confirm conversion: ",
+  "确认转换": "Confirm conversion",
+  "停用分支模型？": "Disable branch model?",
+  "确认停用": "Confirm disable",
+  "选择其它模型可查看介绍与分支预览。": "Select another model to view its introduction and branch preview.",
+  "请先选择一个分支模型，以查看介绍与分支预览。": "Select a branch model to view its introduction and branch preview.",
+  "点击后不会立即生效。": "Clicking does not apply immediately.",
+  "仅在本地管理分支，不联网、不推送。": "Manages branches locally only; no network access, no pushing.",
+  "手动新建分支": "Create branch manually",
+  "边界：需先创建 Git 仓库并应用分支模型，再手动新建分支。": "Boundary: create a Git repository and apply a branch model before creating a branch manually.",
+  "边界：请先应用分支模型，再手动新建分支。": "Boundary: apply a branch model before creating a branch manually.",
+  "分支名": "Branch name",
+  "处理中…": "Working…",
+  "开始": "Start",
+  "确认新建分支": "Confirm new branch",
+  "创建并切换到分支 ": "Create and switch to branch ",
+  "自 ": "from ",
+  " 分支分出。": ".",
+  "确认创建": "Confirm create",
+  "插件将自动建立相关分支。": "The plugin will create the required branches automatically.",
+  "如需自行创建，请依次选择分支类型、填写分支名称并点击开始。": "To create one yourself, select a branch type, enter a branch name, and click Start.",
+  "运行结果": "Result",
+  "尚无操作结果。创建 Git 仓库后可在此查看结果。": "No result yet. Create a Git repository to see results here.",
+  "尚无操作结果。": "No result yet.",
+  "接下来：返回对话，直接说明你的需求。": "Next: return to the conversation and describe what you need.",
+  "回到对话": "Back to conversation",
+  "收起原始数据": "Hide raw data",
+  "查看原始数据": "Show raw data",
+  "Git 分支规范（": "Git Branch Conventions (",
+  "当前分支": "Current branch",
+  "短期分支": "Short-lived branch",
+  "应用失败": "Apply failed",
+  "已转换到 ": "Converted to ",
+  "已启用分支模型 ": "Enabled branch model ",
+  "创建失败": "Create failed",
+  "已创建 ": "Created ",
+  "无可用工作区": "No workspace available",
+  "没有找到系统 Git": "System Git not found",
+  "当前分支：": "Current branch: ",
+  "非 git 仓库": "Not a Git repository",
+  "（已启用）": " (enabled)",
+  "仓库已创建，但提交失败：": "Repository created, but commit failed: ",
+  "已创建 git 仓库并完成初始提交": "Created git repository and made the initial commit",
+  "（改动已随暂存恢复）": "(changes restored from stash)",
+  "（改动随迁移）": "(changes carried over)",
+  "；提示：": "; note: ",
+  "清除失败": "Clear failed",
+  "打开完整面板": "Open full panel",
+  "关闭": "Close",
+  " · 仓库 ": " · repository ",
+  "（无工作区）": "(no workspace)",
+  "状态": "Status",
+  "分支模型": "Branch model",
+  "下一步：安装 Git（git --version 可运行）后重试。": "Next: install Git (so git --version works) and retry.",
+  "在当前目录初始化 Git 仓库？": "Initialize a Git repository in the current directory?",
+  "（当前）": " (current)",
+  " · 长期": " · long-lived",
+  " · 任务分支": " · task branch",
+  "（当前仓库尚无提交，尚无实际分支引用）": "(This repository has no commits or actual branch refs yet)",
+  "以下文件的本地改动会被覆盖：": "Local changes in these files would be overwritten: ",
+  "确认切换到 ": "Confirm switch to ",
+  "（未合并 ": " (unmerged ",
+  " 个提交，不可逆）": " commits, irreversible)",
+  "看完整介绍": "View full introduction",
+  "应用": "Apply",
+  "需先应用分支模型，方可在此手动新建。": "Apply a branch model before creating a branch manually here."
+};
+    const EN_PATTERNS = [
+      [/^功能：(.*)$/, (m) => `Function: ${translateOnce(m[1])}`],
+      [/^影响：(.*)$/, (m) => `Impact: ${translateOnce(m[1])}`],
+      [/^边界：(.*)$/, (m) => `Boundary: ${translateOnce(m[1])}`],
+      [/^风险：(.*)$/, (m) => `Risk: ${translateOnce(m[1])}`],
+      [/^Git 仓库：已识别(?:（(.+)）)?$/, (m) => `Git repository: detected${m[1] ? ` (${m[1]})` : ''}`],
+      [/^当前分支：(.*)$/, (m) => `Current branch: ${lookupEn(m[1])}`],
+      [/^仓库：(.*)$/, (m) => `Repository: ${m[1]}`],
+      [/^已启用分支模型：(.*)（从旧模型转换）$/, (m) => `Branch model enabled: ${m[1]} (converted from the previous model)`],
+      [/^已启用分支模型：(.*)$/, (m) => `Branch model enabled: ${m[1]}`],
+      [/^自动维护：(.*)$/, (m) => `Auto-maintenance: ${lookupEn(m[1])}`],
+      [/^本地分支：(.*)$/, (m) => `Local branches: ${lookupEn(m[1])}`],
+      [/^体检：(\d+|\?) 个分支，(\d+) 处违规$/, (m) => `Audit: ${m[1]} branches, ${m[2]} violations`],
+      [/^• (.*?)：(.*)$/, (m) => `• ${m[1]}: ${m[2]}`],
+      [/^已停用分支模型(?:（原模型：(.+)）)?；保留分支不变。$/, (m) => `Branch model disabled${m[1] ? ` (previous model: ${m[1]})` : ''}; branches are kept unchanged.`],
+      [/^已清理已合并分支：(.*)$/, (m) => `Cleaned up merged branches: ${lookupEn(m[1])}`],
+      [/^失败：(.*)$/, (m) => `Failed: ${m[1]}`],
+      [/^已清理旧设置：(\d+) 项$/, (m) => `Old settings cleared: ${m[1]} items`],
+      [/^本次新建：(.*)$/, (m) => `Created this time: ${lookupEn(m[1])}`],
+      [/^保持当前分支：(.*)$/, (m) => `Keeping current branch: ${m[1]}`],
+      [/^已新建分支：(.*)$/, (m) => `Created new branch: ${m[1]}`],
+      [/^已创建分支：(.*)（起点：(.*)）$/, (m) => `Created branch: ${m[1]} (start point: ${lookupEn(m[2])})`],
+      [/^已启用分支模型；分支类型：(.*)$/, (m) => `Branch model enabled; branch types: ${m[1]}`],
+      [/^分支模型：(.*)$/, (m) => `Branch model: ${m[1]}`],
+      [/^体检 (\d+) 处违规$/, (m) => `Audit: ${m[1]} violations`],
+      [/^（提交失败：(.*)）$/, (m) => `(commit failed: ${m[1]})`],
+      [/^切换会覆盖本地改动：(.*)；可改选先提交或先暂存。$/, (m) => `Switching will overwrite local changes: ${m[1]}; you can instead commit first or stash first.`],
+      [/^切换到 (.*?) 会覆盖本地改动：(.*)；可改选先提交或先暂存再合并。$/, (m) => `Switching to ${m[1]} will overwrite local changes: ${m[2]}; you can instead commit first or stash before merging.`],
+      [/^已切换到 (.*?)(?:；提示：(.*))?$/, (m) => `Switched to ${m[1]}${m[2] ? `; note: ${m[2]}` : ''}`],
+      [/^已合并 (.*?) 到 (.*?)，当前在 (.*?)；(.*?) 仍保留（已合并，可安全删除）(?:；提示：(.*))?$/, (m) => `Merged ${m[1]} into ${m[2]}; now on ${m[3]}. ${m[4]} is kept (merged, safe to delete)${m[5] ? `; note: ${m[5]}` : ''}`],
+      [/^已重命名为 (.*)$/, (m) => `Renamed to ${m[1]}`],
+      [/^该分支有 (\d+) 个未合并提交，确认删除将不可逆。$/, (m) => `This branch has ${m[1]} unmerged commits; confirming deletion is irreversible.`],
+      [/^已删除 (.*)$/, (m) => `Deleted ${m[1]}`],
+      [/^已清理 (\d+) 个已合并分支(?:：(.*?))?(?:；失败 (\d+) 个)?$/, (m) => `Cleaned up ${m[1]} merged branches${m[2] ? `: ${m[2].replace(/、/g, ', ')}` : ''}${m[3] ? `; failed ${m[3]}` : ''}`],
+      [/^分支健康：(\d+) 个分支 · (\d+) 条已合并可清理 · (\d+) 条任务分支有未合并提交$/, (m) => `Branch health: ${m[1]} branches · ${m[2]} merged and ready to clean · ${m[3]} task branches with unmerged commits`],
+      [/^分支名，如 login（将加 (.*) 前缀）$/, (m) => `Branch name, e.g. login (will add ${m[1]} prefix)`],
+      [/^当前目录：(.*)$/, (m) => `Current directory: ${lookupEn(m[1])}`],
+      [/^当前路径：(.*?)( · 已跟随当前工作区| · 手动指定（当前工作区）)?$/, (m) => `Current path: ${lookupEn(m[1])}${m[2] ? lookupEn(m[2]) : ''}`],
+      [/^清理已合并分支（(\d+)）$/, (m) => `Clean up merged branches (${m[1]})`],
+      [/^将删除以下已合并分支：(.*)。$/, (m) => `The following merged branches will be deleted: ${m[1].replace(/、/g, ', ')}.`],
+      [/^领先 (\d+) · 落后 (\d+)$/, (m) => `ahead ${m[1]} · behind ${m[2]}`],
+      [/^(长期|任务分支|其他分支)( · 已合并)?$/, (m) => `${lookupEn(m[1])}${m[2] ? ' · merged' : ''}`],
+      [/^未合并 (\d+) 个提交，确认删除？$/, (m) => `Unmerged ${m[1]} commits, delete?`],
+      [/^当前仓库尚无提交，(.*?) 尚无实际分支引用。$/, (m) => `This repository has no commits yet; ${m[1]} has no actual branch refs yet.`],
+      [/^切换到分支 (.*?)？$/, (m) => `Switch to branch ${m[1]}?`],
+      [/^仓库中的提交情况：未提交 (\d+) 项 · 用户决议暂不提交 (\d+) 项 · 本分支领先 (.*?) (\d+) 个提交。$/, (m) => `Commit state in repository: uncommitted ${m[1]} items · deferred by user ${m[2]} items · this branch is ahead of ${m[3]} by ${m[4]} commits.`],
+      [/^切换分支时，改动可能随工作区带到 (.*)。$/, (m) => `When switching branches, changes may be carried to ${m[1]}.`],
+      [/^合并到 (.*)$/, (m) => `Merge into ${m[1]}`],
+      [/^确认合并到 (.*)$/, (m) => `Confirm merge into ${m[1]}`],
+      [/^将把 (.*?) 的 (\d+) 个提交合并到 (.*)。$/, (m) => `Will merge ${m[2]} commits from ${m[1]} into ${m[3]}.`],
+      [/^并切换到 (.*?)（原分支保留）。$/, (m) => `and switch to ${m[1]} (original branch is kept).`],
+      [/^以下文件的本地改动会被 (.*?) 覆盖：(.*)$/, (m) => `Local changes in these files would be overwritten by ${m[1]}: ${m[2]}`],
+      [/^第 1 步 · 选择分支模型$/, () => 'Step 1 · Select branch model'],
+      [/^当前已启用分支模型：(.*)$/, (m) => `Currently enabled branch model: ${m[1]}`],
+      [/^查看详细规则（(.*)）$/, (m) => `View detailed rules (${m[1]})`],
+      [/^场景：(.*)$/, (m) => `Scenario: ${m[1]}`],
+      [/^确认转换：(.*)$/, (m) => `Confirm conversion: ${m[1]}`],
+      [/^创建并切换到分支 (.*)。$/, (m) => `Create and switch to branch ${m[1]}.`],
+      [/^自 (.*?) 分支分出。$/, (m) => `from ${m[1]}.`],
+      [/^Git 分支规范（(.*?) · (.*)）$/, (m) => `Git Branch Conventions (${m[1]} · ${m[2]})`],
+      [/^已转换到 (.*)$/, (m) => `Converted to ${m[1]}`],
+      [/^已启用分支模型 (.*)$/, (m) => `Enabled branch model ${m[1]}`],
+      [/^已创建 (.*)$/, (m) => `Created ${m[1]}`],
+      [/^仓库已创建，但提交失败：(.*)$/, (m) => `Repository created, but commit failed: ${m[1]}`],
+      [/^删除（未合并 (\d+) 个提交，不可逆）？$/, (m) => `Delete (unmerged ${m[1]} commits, irreversible)?`],
+      [/^删除？$/, () => 'Delete?'],
+      [/^以下文件的本地改动会被覆盖：(.*)$/, (m) => `Local changes in these files would be overwritten: ${m[1]}`],
+      [/^确认切换到 (.*)$/, (m) => `Confirm switch to ${m[1]}`],
+      [/^(.+?) · 仓库 (.*)$/, (m) => `${m[1]} · repository ${m[2]}`],
+      [/^(.+?)(（已启用）)?$/, (m) => m[2] ? `${m[1]} (enabled)` : m[1]],
+    ];
+    const ZH_MAP = { __lang__: 'zh' };
+    for (const k of Object.keys(EN_MAP)) ZH_MAP[k] = k;
+    const EN_DICT = Object.assign({ __lang__: 'en' }, EN_MAP);
+    let localeT = null;
+    function detectBrowserLang() {
+      try { const l = (typeof navigator !== 'undefined' && navigator.language) || 'en'; return /^zh(?:[-_]|$)/i.test(l) ? 'zh' : 'en'; } catch { return 'en'; }
+    }
+    let fallbackLang = detectBrowserLang();
+    function activeLang() {
+      if (localeT) { try { const l = localeT('__lang__'); if (l === 'zh' || l === 'en') return l; } catch {} }
+      return fallbackLang;
+    }
+    function lookupEn(s) { return Object.prototype.hasOwnProperty.call(EN_MAP, s) ? EN_MAP[s] : s; }
+    function translateOnce(s) {
+      if (Object.prototype.hasOwnProperty.call(EN_MAP, s)) return EN_MAP[s];
+      for (const [re, fn] of EN_PATTERNS) { const m = re.exec(s); if (m) return fn(m); }
+      return s;
+    }
+    function tr(s) {
+      if (typeof s !== 'string' || !/[\u4e00-\u9fff]/.test(s)) return s;
+      if (activeLang() !== 'en') return s;
+      const whole = translateOnce(s);
+      if (whole !== s) return whole;
+      if (s.includes('\n')) {
+        const parts = s.split('\n'); const out = parts.map(translateOnce);
+        if (out.some((x, i) => x !== parts[i])) return out.join('\n');
+      }
+      return s;
+    }
+    function trNode(x) { return typeof x === 'string' ? tr(x) : Array.isArray(x) ? x.map(trNode) : x; }
+    const rawH = React.createElement;
+    const h = (type, props, ...children) => {
+      let p = props;
+      if (p && typeof p === 'object') {
+        if (typeof p.t === 'function') localeT = p.t;
+        let changed = false; const np = {};
+        for (const k of Object.keys(p)) {
+          const v = p[k];
+          if ((k === 'title' || k === 'placeholder' || k === 'alt' || k === 'aria-label' || k === 'aria-description') && typeof v === 'string') {
+            const tv = tr(v); if (tv !== v) { changed = true; np[k] = tv; } else np[k] = v;
+          } else np[k] = v;
+        }
+        if (changed) p = np;
+      }
+      if (children.length) return rawH(type, p, ...children.map(trNode));
+      if (p && typeof p === 'object' && 'children' in p) { const c = trNode(p.children); if (c !== p.children) p = { ...p, children: c }; }
+      return rawH(type, p);
+    };
     const API = '/api/dsh-git-branch-spec';
     const LS_LOC = 'dsh-git-branch-spec.entryLocation';
     const LS_PATH = 'dsh-git-branch-spec.repoPath';
@@ -458,41 +984,51 @@ window.__ModuleLoader__.load({
       return TIP_LABELS.filter((k) => tip[k]).map((k) => k + '：' + tip[k]).join('\n');
     }
     function TipText(props) {
-      const text = String(props.text || '');
-      const i = text.indexOf('：');
-      if (i < 0 || TIP_LABELS.indexOf(text.slice(0, i)) < 0) return text;
+      const raw = String(props.text || '');
+      const ci = raw.indexOf('：');
+      const isCat = ci > 0 && TIP_LABELS.indexOf(raw.slice(0, ci)) >= 0;
+      const text = tr(raw);
+      if (!isCat) return text;
+      let i = text.indexOf('：');
+      let sep = 1;
+      if (i < 0) { i = text.indexOf(': '); sep = 2; }
+      if (i < 0) return text;
       return h('span', null,
-        h('span', { style: { fontWeight: 600 } }, text.slice(0, i + 1)),
-        text.slice(i + 1)
+        h('span', { style: { fontWeight: 600 } }, text.slice(0, i + sep)),
+        text.slice(i + sep)
       );
     }
     function LeadLabel(props) {
-      const text = String(props.text == null ? '' : props.text);
+      const text = tr(String(props.text == null ? '' : props.text));
       const out = [];
       text.split('\n').forEach((line, n) => {
         if (n) out.push('\n');
-        const i = line.indexOf('：');
+        let i = line.indexOf('：');
+        let sep = 1;
+        if (i <= 0) { i = line.indexOf(': '); sep = 2; }
         if (i <= 0 || line.slice(0, i).length > 20) { out.push(line); return; }
         out.push(h('span', { key: 'l' + n },
-          h('span', { style: { fontWeight: 600 } }, line.slice(0, i + 1)),
-          line.slice(i + 1)
+          h('span', { style: { fontWeight: 600 } }, line.slice(0, i + sep)),
+          line.slice(i + sep)
         ));
       });
       return h('span', { style: { whiteSpace: 'pre-line' } }, out);
     }
     function ResultLines(props) {
-      const text = String(props.text == null ? '' : props.text);
+      const text = tr(String(props.text == null ? '' : props.text));
       const rows = [];
       text.split('\n').forEach((line, n) => {
-        const i = line.indexOf('：');
+        let i = line.indexOf('：');
+        let sep = 1;
+        if (i <= 0) { i = line.indexOf(': '); sep = 2; }
         const label = i > 0 ? line.slice(0, i) : '';
         if (i <= 0 || label.length > 20 || line.trimStart().startsWith('•')) {
           rows.push(h('div', { key: 'r' + n, style: { gridColumn: '1 / -1', whiteSpace: 'pre-line' } }, line));
           return;
         }
         rows.push(
-          h('span', { key: 'k' + n, style: { fontWeight: 600 } }, line.slice(0, i + 1)),
-          h('span', { key: 'v' + n, style: { whiteSpace: 'pre-line', minWidth: 0 } }, line.slice(i + 1))
+          h('span', { key: 'k' + n, style: { fontWeight: 600 } }, line.slice(0, i + sep)),
+          h('span', { key: 'v' + n, style: { whiteSpace: 'pre-line', minWidth: 0 } }, line.slice(i + sep))
         );
       });
       return h('div', { style: { display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)', columnGap: 6, alignItems: 'baseline' } }, rows);
@@ -502,7 +1038,7 @@ window.__ModuleLoader__.load({
       return h('div', { style: { ...BTN_HELP, ...(props.style || {}) } },
         TIP_LABELS.filter((k) => tip[k]).map((k) =>
           h('div', { key: k, style: { display: 'flex', gap: 6, alignItems: 'baseline' } },
-            h('span', { style: { flex: '0 0 auto', fontWeight: 600 } }, k + '：'),
+            h('span', { style: { flex: '0 0 auto', fontWeight: 600 } }, tr(k + '：')),
             h('span', { style: { whiteSpace: 'pre-line' } }, tip[k])
           )
         )
@@ -540,7 +1076,7 @@ window.__ModuleLoader__.load({
     }
     function TipGroup(props) {
       return h('div', { style: { marginTop: props.first ? 0 : 10 } },
-        h('div', { style: { fontWeight: 600 } }, '「 ' + props.label + ' 」'),
+        h('div', { style: { fontWeight: 600 } }, '「 ' + tr(props.label) + ' 」'),
         h(TipBlock, { tip: props.tip, style: { marginTop: 0 } })
       );
     }
@@ -2769,9 +3305,14 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'locale'],
+      __i18n: { tr, translateOnce, EN_MAP, EN_PATTERNS, activeLang },
       apply(ctx) {
         const dsh = createClientDshAdapter(ctx);
+        if (ctx.locale && typeof ctx.locale.register === 'function') {
+          dsh.effect(() => ctx.locale.register(I18N_NS, { zh: ZH_MAP, en: EN_DICT }));
+        }
+        if (ctx.locale && typeof ctx.locale.bind === 'function') localeT = ctx.locale.bind(I18N_NS);
         pickDirectoryFn = () => dsh.pickDirectory();
         // Inject hover / focus styles for the plugin's own buttons.
         dsh.effect(() => {
@@ -2807,18 +3348,19 @@ window.__ModuleLoader__.load({
               id: 'git-branch-spec',
               order: 10,
               inject: (sessionId) => ({ sessionId }),
+              locale: I18N_NS,
             },
             ComposerChip
           )
         );
         dsh.slots.inject('shell.overlay', () =>
-          dsh.slots.register({ name: 'shell.overlay', id: 'git-branch-spec-popover', order: 60 }, QuickPopover)
+          dsh.slots.register({ name: 'shell.overlay', id: 'git-branch-spec-popover', order: 60, locale: I18N_NS }, QuickPopover)
         );
         // The full management panel is ALWAYS registered so the chip's
         // "打开完整面板" reaches it even when the sidebar icon is hidden
         // (entryLocation = settings).
         dsh.slots.inject('main', () =>
-          dsh.slots.register({ name: 'main', key: 'git-branch-spec' }, PanelPage)
+          dsh.slots.register({ name: 'main', key: 'git-branch-spec', locale: I18N_NS }, PanelPage)
         );
 
         const locDisposers = [];
@@ -2837,7 +3379,7 @@ window.__ModuleLoader__.load({
             locDisposers.push(
               dsh.slots.inject('sidebar.panellist', () =>
                 dsh.slots.register(
-                  { name: 'sidebar.panellist', id: 'git-branch-spec', order: 6, label: () => 'Git 分支规范' },
+                  { name: 'sidebar.panellist', id: 'git-branch-spec', order: 6, locale: I18N_NS, label: () => tr('Git 分支规范') },
                   SidebarIcon
                 )
               )
@@ -2847,7 +3389,7 @@ window.__ModuleLoader__.load({
           if (loc === 'both' || loc === 'settings') {
             locDisposers.push(
               dsh.slots.inject('settings.section', () =>
-                dsh.slots.register({ name: 'settings.section', id: 'git-branch-spec', order: 50, label: () => 'Git 分支规范' }, PanelSection)
+                dsh.slots.register({ name: 'settings.section', id: 'git-branch-spec', order: 50, locale: I18N_NS, label: () => tr('Git 分支规范') }, PanelSection)
               )
             );
           }

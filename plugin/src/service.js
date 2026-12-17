@@ -12,6 +12,7 @@ import { join, dirname, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { canCommit as policyCanCommit, classify as policyClassify } from '../scripts/branch-policy.mjs';
+import { wrapService } from './i18n.js';
 
 const MODELS = ['git-flow', 'github-flow', 'gitlab-flow', 'trunk-based'];
 const PLUGIN_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -469,7 +470,7 @@ async function dropGittownConfig(cwd) {
   return had;
 }
 
-export function createService({ client, adapter, defaultCwd }) {
+export function createService({ client, adapter, defaultCwd, i18n }) {
   async function cwdFor(agent) {
     try {
       const ensured = await adapter.ensureWorkingDirectory(agent);
@@ -1635,7 +1636,7 @@ export function createService({ client, adapter, defaultCwd }) {
     return { ok: true, message: null, data: { worktree: created } };
   }
 
-  return {
+  const raw = {
     client,
     adapter,
     defaultCwd,
@@ -1672,4 +1673,5 @@ export function createService({ client, adapter, defaultCwd }) {
     hookStatus,
     migrateToTopic,
   };
+  return i18n ? wrapService(raw, i18n) : raw;
 }

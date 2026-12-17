@@ -138,7 +138,7 @@ test('Round 5: 界面说明文案 is classified into 功能/影响/边界/风险
 
 test('Round 5: help blocks use 「 」 button headings, blank-line gaps, and no repeated category labels', () => {
   assert.match(src, /function TipGroup\(props\)/);
-  assert.match(src, /'「 ' \+ props\.label \+ ' 」'/);
+  assert.match(src, /'「 ' \+ tr\(props\.label\) \+ ' 」'/);
   assert.match(src, /marginTop: props\.first \? 0 : 10/);
   assert.match(src, /h\(TipGroup, \{ label: '切换', tip: BTN_TIPS\.switch, first: true \}\)/);
   assert.match(src, /h\(TipGroup, \{ label: '纳入暂不提交', tip: BTN_TIPS\.keepUncommitted, first: true \}\)/);
@@ -153,18 +153,18 @@ test('Round 5: help blocks use 「 」 button headings, blank-line gaps, and no 
 
 test('Round 5: 说明文案分类词统一 600 字重（TipText）', () => {
   assert.match(src, /function TipText\(props\)/);
-  assert.match(src, /TIP_LABELS\.indexOf\(text\.slice\(0, i\)\) < 0\) return text/);
-  assert.match(src, /h\('span', \{ style: \{ fontWeight: 600 \} \}, text\.slice\(0, i \+ 1\)\)/);
+  assert.match(src, /TIP_LABELS\.indexOf\(raw\.slice\(0, ci\)\) >= 0/);
+  assert.match(src, /h\('span', \{ style: \{ fontWeight: 600 \} \}, text\.slice\(0, i \+ sep\)\)/);
   assert.equal((src.match(/h\(TipText, \{ text: /g) || []).length, 5);
   assert.doesNotMatch(src, /h\('div', null, '(功能|影响|边界|风险)：/);
   assert.match(src, /h\('div', null, h\(TipText, \{ text: '影响：未检测到系统 Git，插件无法管理分支。' \}\)\)/);
   assert.match(src, /\{ 风险: '切换分支时，改动可能随工作区带到 ' \+ mergeInfo\.target \+ '。' \}/);
-  assert.match(src, /h\('span', \{ style: \{ flex: '0 0 auto', fontWeight: 600 \} \}, k \+ '：'\)/);
+  assert.match(src, /h\('span', \{ style: \{ flex: '0 0 auto', fontWeight: 600 \} \}, tr\(k \+ '：'\)\)/);
 });
 
 test('Round 5: 字段标签（当前路径/分支模型/分支健康等）统一 600 字重（LeadLabel）', () => {
   assert.match(src, /function LeadLabel\(props\)/);
-  assert.match(src, /h\('span', \{ style: \{ fontWeight: 600 \} \}, line\.slice\(0, i \+ 1\)\)/);
+  assert.match(src, /h\('span', \{ style: \{ fontWeight: 600 \} \}, line\.slice\(0, i \+ sep\)\)/);
   assert.equal((src.match(/h\(LeadLabel, \{ text: /g) || []).length, 19);
   assert.ok(src.includes("h(LeadLabel, { text: '当前路径：' + (cwd || '（未选择）')"));
   assert.match(src, /h\(LeadLabel, \{ text: modelNote \}\)/);
@@ -180,7 +180,7 @@ test('Round 5: 运行结果 与说明文案同一字排（ResultLines）', () =>
   assert.match(src, /function ResultLines\(props\)/);
   assert.match(src, /gridTemplateColumns: 'max-content minmax\(0, 1fr\)'/);
   assert.match(src, /columnGap: 6, alignItems: 'baseline'/);
-  assert.match(src, /h\('span', \{ key: 'k' \+ n, style: \{ fontWeight: 600 \} \}, line\.slice\(0, i \+ 1\)\)/);
+  assert.match(src, /h\('span', \{ key: 'k' \+ n, style: \{ fontWeight: 600 \} \}, line\.slice\(0, i \+ sep\)\)/);
   assert.match(src, /style: \{ whiteSpace: 'pre-line', minWidth: 0 \}/);
   assert.match(src, /h\(ResultLines, \{ text: fmt\(result\) \|\| \(repoMissing \? '尚无操作结果。创建 Git 仓库后可在此查看结果。' : '尚无操作结果。'\) \}\)/);
   assert.match(src, /fontSize: 12,\s+lineHeight: 1\.7,\s+whiteSpace: 'pre-wrap',/);
