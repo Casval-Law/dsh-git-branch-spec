@@ -42,6 +42,9 @@ jobs:
           node scripts/check-dsh-compat.mjs
           node --test plugin/test/dsh-adapter.test.mjs plugin/test/i18n.test.mjs
 
+      - name: Release workflow guard
+        run: node scripts/check-release-workflow.mjs
+
       - name: Inspect npm package contents (no publish)
         working-directory: plugin
         run: npm pack --dry-run

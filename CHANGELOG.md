@@ -10,6 +10,7 @@ published. Until then it is maintained manually.
 ## [Unreleased]
 
 - 分支面板说明归位与合并文案修复：清理按钮、二次确认与说明组整体下移到表格下方、「切换」说明之前，补「 清理已合并分支 」说明头并与切换等块对齐；合并区与上方说明组留出 30px 间距，内部状态行下方补「 合并分支 」说明组；合并按钮仅在可合并且有目标时显示「合并到 <目标>」，无目标或不可合并时显示「合并分支」并置灰，状态行不再出现 undefined 并标注「当前分支不可合并。」；小窗打开读到最新分支后同步刷新输入框按钮文案。
+- 发布溯源加固：`release.yml` 只由 `v*` 标签 push 触发，在 `plugin` 目录用 OIDC 执行 `npm publish`，发布后运行 `verify-npm-source.mjs` 校验 registry 的 `gitHead`、SLSA provenance 的 `gitCommit`、来源仓库与工作流引用；新增 `check:release` 静态守卫并接入 CI；`plugin/package.json` 补充 `repository.directory`。已核查 npm 上 0.1.1 的 `gitHead`、provenance 与标签提交一致，页面提示属 npm 侧瞬时抓取超时，已发布版本不回写。
 
 ## [0.1.1] - 2026-12-17
 

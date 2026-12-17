@@ -17,7 +17,8 @@
     "check:dsh-compat": "node scripts/check-dsh-compat.mjs",
     "test:plugin": "node --test plugin/test/dsh-adapter.test.mjs plugin/test/service.test.mjs plugin/test/client-contract.test.mjs plugin/test/i18n.test.mjs",
     "check:ui-state": "node plugin/scripts/check-ui-state.mjs",
-    "check:async-stale": "node plugin/scripts/check-async-stale.mjs"
+    "check:async-stale": "node plugin/scripts/check-async-stale.mjs",
+    "check:release": "node scripts/check-release-workflow.mjs"
   },
   "devDependencies": {
     "@semantic-release/changelog": "^6.0.3",

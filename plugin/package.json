@@ -11,7 +11,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Casval-Law/dsh-git-branch-spec.git"
+    "url": "git+https://github.com/Casval-Law/dsh-git-branch-spec.git",
+    "directory": "plugin"
   },
   "homepage": "https://github.com/Casval-Law/dsh-git-branch-spec#readme",
   "bugs": {
