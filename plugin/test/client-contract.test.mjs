@@ -46,7 +46,7 @@ test('applied model uses the same white primary treatment in both surfaces', () 
 });
 
 test('branch card shares one six-column grid so action buttons right-align', () => {
-  assert.match(src, /const BRANCH_GRID = '1\.5fr 0\.7fr 0\.8fr 1\.1fr 0\.6fr 1\.3fr';/);
+  assert.ok(src.includes("const BRANCH_GRID = 'minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 0.6fr) minmax(0, 1.3fr)';"));
   assert.ok((src.match(/gridTemplateColumns: BRANCH_GRID/g) || []).length >= 3);
   assert.match(src, /gridColumn: 6, justifySelf: 'end'/);
   assert.match(src, /justifySelf: 'end'/);
@@ -196,7 +196,7 @@ test('Round 6: 详细规则 分段卡片与版式令牌', () => {
   assert.match(src, /const SECTION_TITLE = \{ fontSize: 13, fontWeight: 600, margin: '0 0 8px'/);
   assert.match(src, /const SECTION_GAP = 12;/);
   assert.match(src, /padding: '20px 22px',\n      marginBottom: 16,/);
-  assert.match(src, /const cols = '13% 13% 18% 40% 16%';/);
+  assert.match(src, /const cols = 'minmax\(0, 13%\) minmax\(0, 13%\) minmax\(0, 18%\) minmax\(0, 40%\) minmax\(0, 16%\)';/);
   assert.match(src, /lineHeight: 1\.6, verticalAlign: 'top'/);
   assert.match(src, /h\('div', \{ style: SECTION_TITLE \}, '模型概览'\)/);
   assert.match(src, /h\('div', \{ style: SECTION_TITLE \}, '分支规则'\)/);
@@ -355,4 +355,27 @@ test('Round 11: 合并区说明组、按钮文案与无目标状态', () => {
 test('Round 11: 小窗打开读到最新分支后通知输入框按钮刷新', () => {
   assert.match(src, /setPopUnborn\(!!dd\.unborn\);\s*\n\s*\/\/ 小窗打开时已读到最新分支[\s\S]{0,220}?bumpBranchRefresh\(\);/);
   assert.match(src, /function ComposerChip\(props\)[\s\S]*?const rb = useBranchRefresh\(\);/);
+});
+
+
+test('Round 12: 完整面板表格列轨零下限，长文本自动换行，辅助信息通栏', () => {
+  // BRANCH_GRID 的每个 fr 轨道都有 minmax(0, …) 下限，每行独立 grid 不再被长内容撑宽
+  assert.equal(src.split("const BRANCH_GRID = 'minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 0.6fr) minmax(0, 1.3fr)';").length - 1, 1);
+  assert.equal(src.split('const BRANCH_CELL = { minWidth: 0, overflowWrap: \'anywhere\' };').length - 1, 1);
+  // 同类完整面板表也加 minmax(0) 下限
+  assert.ok(src.includes("const cols = 'minmax(0, 13%) minmax(0, 13%) minmax(0, 18%) minmax(0, 40%) minmax(0, 16%)';"));
+  assert.ok(src.includes("const cols = '56px minmax(0, 1.35fr) minmax(0, 1.15fr) minmax(0, 1.25fr) 104px';"));
+  assert.ok(src.includes("gridTemplateColumns: '180px minmax(0, 1fr)',"));
+  // 分支名不再 nowrap/ellipsis，改 title + anywhere；辅助信息为第 7 个子项 gridColumn 1 / -1
+  const i = src.indexOf('branchList.length');
+  const j = src.indexOf(": h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')", i);
+  assert.ok(i >= 0 && j > i);
+  const block = src.slice(i, j);
+  assert.match(block, /h\('div', \{ title: b\.name, style: \{ \.\.\.BRANCH_CELL,/);
+  assert.doesNotMatch(block, /textOverflow: 'ellipsis'|whiteSpace: 'nowrap'/);
+  assert.match(block, /columnGap: 8, rowGap: 2/);
+  assert.match(block, /gridColumn: '1 \/ -1', \.\.\.BRANCH_CELL/);
+  assert.match(block, /\['领先 ' \+ \(b\.ahead \|\| 0\) \+ ' · 落后 ' \+ \(b\.behind \|\| 0\)/);
+  // 合并摘要区的跨列摘要格也不得被长内容撑开
+  assert.match(src, /style: \{ \.\.\.SUB, minWidth: 0, overflowWrap: 'anywhere', gridColumn: '1 \/ span 5' \}/);
 });

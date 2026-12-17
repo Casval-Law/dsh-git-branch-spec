@@ -9,6 +9,8 @@ published. Until then it is maintained manually.
 
 ## [Unreleased]
 
+- 修复完整面板分支表列错位：`BRANCH_GRID` 六列轨道改 `minmax(0, Xfr)`（原比例不变），文本列 `minWidth:0` + `overflowWrap:anywhere` 自动换行，分支名改 `title` 显示全名不再截断；「领先 / 落后 / 最近」移为每行下方 `gridColumn: 1 / -1` 通栏辅助行；BranchSpec、UncommittedTable、InfoTable 列轨一并加 `minmax(0)` 下限。
+
 ## [0.1.2] - 2026-12-18
 
 - 分支面板说明归位与合并文案修复：清理按钮、二次确认与说明组整体下移到表格下方、「切换」说明之前，补「 清理已合并分支 」说明头并与切换等块对齐；合并区与上方说明组留出 30px 间距，内部状态行下方补「 合并分支 」说明组；合并按钮仅在可合并且有目标时显示「合并到 <目标>」，无目标或不可合并时显示「合并分支」并置灰，状态行不再出现 undefined 并标注「当前分支不可合并。」；小窗打开读到最新分支后同步刷新输入框按钮文案。
