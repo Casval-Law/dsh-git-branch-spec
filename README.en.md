@@ -188,8 +188,8 @@ In the desktop app's "Add plugin" dialog, enter `dsh-git-branch-spec`, choose an
 # Install the latest version into the web profile
 dsh plugin --profile web add dsh-git-branch-spec@latest
 
-# Or install a fixed version (currently released: 0.0.35)
-dsh plugin --profile web add dsh-git-branch-spec@0.0.35
+# Or install a fixed version (currently released: 0.1.0)
+dsh plugin --profile web add dsh-git-branch-spec@0.1.0
 
 # Update to the latest version
 dsh plugin --profile web update dsh-git-branch-spec@latest
@@ -337,7 +337,7 @@ node plugin/scripts/setup.mjs  # Install self-check (node/git/sidecar)
 node scripts/build-core.mjs    # Build and copy the win-x64 sidecar into plugin/bin
 ```
 
-Version rules: semantic versioning `0.0.x`, incremented by the highest published npm version +1; change only `plugin/package.json` `version`, then run `npm run sync:version` to sync root `package.json`, `VERSION` in `plugin/client.js` and the status line in `CONTRIBUTING.md`. Before release `node scripts/check-dsh-compat.mjs` compares `engines.dsh` with the latest `dsh-v*` GitHub Release tag and blocks if it is not covered (both CI and release run it). Root `README.md` and `README.en.md` are the single sources of truth for plugin details `plugin/docs/DETAIL.md` and `plugin/docs/DETAIL.en.md` respectively; run `npm run sync:detail` after editing them.
+Version rules: semantic versioning; the current stage is `0.1.x` (`0.1.0` is a milestone release, and subsequent patches increment the highest published npm version by +1); change only `plugin/package.json` `version`, then run `npm run sync:version` to sync root `package.json`, `VERSION` in `plugin/client.js` and the status line in `CONTRIBUTING.md`. Before release `node scripts/check-dsh-compat.mjs` compares `engines.dsh` with the latest `dsh-v*` GitHub Release tag and blocks if it is not covered (both CI and release run it). Root `README.md` and `README.en.md` are the single sources of truth for plugin details `plugin/docs/DETAIL.md` and `plugin/docs/DETAIL.en.md` respectively; run `npm run sync:detail` after editing them.
 
 
 

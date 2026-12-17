@@ -188,8 +188,8 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 # 安装最新版到 Web profile
 dsh plugin --profile web add dsh-git-branch-spec@latest
 
-# 或安装固定版本（当前已发布 0.0.35）
-dsh plugin --profile web add dsh-git-branch-spec@0.0.35
+# 或安装固定版本（当前已发布 0.1.0）
+dsh plugin --profile web add dsh-git-branch-spec@0.1.0
 
 # 更新到最新版
 dsh plugin --profile web update dsh-git-branch-spec@latest
@@ -339,7 +339,7 @@ node plugin/scripts/setup.mjs  # 安装自检（node/git/sidecar）
 node scripts/build-core.mjs    # 编译并复制 win-x64 sidecar 到 plugin/bin
 ```
 
-版本规则：版本号采用语义化版本 `0.0.x`，以 npm 已发布最高版本 +1 递增；改版本只改 `plugin/package.json` 的 `version`，再运行 `npm run sync:version` 同步根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 状态行。发布前 `node scripts/check-dsh-compat.mjs` 会用 GitHub Releases 最新 `dsh-v*` 标签比对 `engines.dsh`，不覆盖就阻断（CI 与 release 都会跑）。根 `README.md` 与 `README.en.md` 分别是插件详情 `plugin/docs/DETAIL.md` 与 `plugin/docs/DETAIL.en.md` 的单一事实源，改写后运行 `npm run sync:detail`。
+版本规则：版本号采用语义化版本，当前处于 `0.1.x` 阶段（`0.1.0` 为阶段性里程碑，后续补丁以 npm 已发布最高版本 +1 递增）；改版本只改 `plugin/package.json` 的 `version`，再运行 `npm run sync:version` 同步根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 状态行。发布前 `node scripts/check-dsh-compat.mjs` 会用 GitHub Releases 最新 `dsh-v*` 标签比对 `engines.dsh`，不覆盖就阻断（CI 与 release 都会跑）。根 `README.md` 与 `README.en.md` 分别是插件详情 `plugin/docs/DETAIL.md` 与 `plugin/docs/DETAIL.en.md` 的单一事实源，改写后运行 `npm run sync:detail`。
 
 
 

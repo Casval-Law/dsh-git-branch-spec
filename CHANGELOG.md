@@ -9,6 +9,9 @@ published. Until then it is maintained manually.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-17
+
+- 0.1.0 里程碑：完成中英双语界面、双语 README 与 DETAIL 文档；英文「分支规范」按语境统一为短名 `Git Branching Spec` 与全称 `Git branching model specification`；同步更新中英文界面截图；版本号升级到 0.1.0。
 - Round 5 界面说明文案：面板 / 小窗的说明与警示小字改为「功能 / 影响 / 边界 / 风险」固定分类逐行写（每行≤30 汉字）；确认框预期/风险、空状态、tool hint/risks 与 service needInput hint 同步；新增 GLOSSARY「界面说明文案」、docs/UX.md 规范小节与 TESTING §17。 排版复审补：块头按钮名用 `「 名称 」`（引号内两侧空格）并加粗、块间空行、同类分类词只出现一次并正文对齐。
 - Round 5 字重复审：界面说明文案分类词统一 600 字重、正文 400；新增 `TipText` 统一 18 处散手写分类词（审计说明、合并状态、dirty 警示、确认框、小窗），修正截图框出的「功能/边界 600 而影响/风险 400」的字重不一。
 - Round 5 字重复审 2（字段标签）：截图框出的「当前路径：」「分支模型：」「分支健康：」等 20 处行首字段标签用 `LeadLabel` 统一 600 字重、正文 400（含 `fmt()` 多行结果、`下一步：` / `接下来：` / `最近：`、动态状态）；字段列 caption 与双行小窗 `状态` / `分支模型` 标签也 600。
@@ -26,7 +29,7 @@ published. Until then it is maintained manually.
 - Initial development: Rust core (ported git-flow; Git Town in progress), DSH web panel with entry-location choice, and newbie-friendly quick start.
 - Repository renamed to `dsh-git-branch-spec`; first public release **v0.0.27** on npm and GitHub.
 - DSH 0.3.0-rc.2 适配：新增 DSH 适配层（host `plugin/src/dsh-adapter.js`，client `plugin/client.js` 的 `createClientDshAdapter`）；`plugin/package.json` 声明 `engines.dsh` `>=0.3.0-rc.2 <0.4.0`，`engines.node` 升到 `>=24.22.3`；CI 与 release 增加 `scripts/check-dsh-compat.mjs` 版本检查。
-- 版本号改为单一来源：`plugin/package.json` 的 `version` 由 `scripts/sync-version.mjs` 同步到根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 状态行（当前 0.0.35）。
+- 版本号改为单一来源：`plugin/package.json` 的 `version` 由 `scripts/sync-version.mjs` 同步到根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 状态行（当前 0.1.0）。
 - 极端开场（issue 17）：无 Git 仓库或无系统 git 时，service 在 no-model 之前先返回 `needInput` 的 `not-repo` / `no-git`，面板给出对应阻塞卡；`applyModel` / `initRepo` 加守卫；新增 service 测试。
 - 用户友好型分支管理双视角评审首批落地：无模型 `task-plan` 的 `needInput` 增加 `modelChoices` / `next` / `hint` 的主动询问协议并写入 skill 与提示词；`suggestionFromIntent` 置信度按「类型 + 名称」判 high（模糊任务改回 ask）；「取消应用」改名「停用分支模型」；小窗补选中模型的 intro。
 - 新增 ADR 0012《DSH 版本适配层与兼容声明》与 GLOSSARY 词条「DSH 适配层」；`JSON-RPC 桥` 释义的「适配层」改为「桥接层」。
