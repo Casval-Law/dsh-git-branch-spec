@@ -7,7 +7,7 @@ This file is intended to be generated automatically by
 [Conventional Commits](https://www.conventionalcommits.org/) once the project is
 published. Until then it is maintained manually.
 
-## [Unreleased]
+## [0.1.3] - 2026-12-18
 
 - 修复插件详情页的 Markdown 显示：`README.md` 的「** Agent 协同与受管钩子**」星号后多了空格，CommonMark 不识别为加粗、星号原样显示，改为 `**Agent 协同与受管钩子**`；`sync-detail.mjs` 为 `DETAIL.md` / `DETAIL.en.md` 生成纯 Markdown 头（标题、简介、徽章），避开 DSH 详情 `omitHtml` 隐藏 README HTML hero 的问题。
 - 修复发布工作流「Verify npm source commit and provenance」误失败：npm publish 成功后 registry 的 0.1.2 元数据传播延迟超过原 24 秒重试窗口，校验脚本误判为失败；`verify-npm-source.mjs` 默认重试窗口改为 180 × 5 秒（约 15 分钟），并记录该等待原因。

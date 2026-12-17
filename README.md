@@ -189,8 +189,8 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 # 安装最新版到 Web profile
 dsh plugin --profile web add dsh-git-branch-spec@latest
 
-# 或安装固定版本（当前已发布 0.1.2）
-dsh plugin --profile web add dsh-git-branch-spec@0.1.2
+# 或安装固定版本（当前已发布 0.1.3）
+dsh plugin --profile web add dsh-git-branch-spec@0.1.3
 
 # 更新到最新版
 dsh plugin --profile web update dsh-git-branch-spec@latest
