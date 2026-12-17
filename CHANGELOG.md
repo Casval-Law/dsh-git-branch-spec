@@ -9,6 +9,10 @@ published. Until then it is maintained manually.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-17
+
+- 新增插件市场截图声明 `plugin/screenshots.json`，包含中英文各三张浅色截图（分支管理、模型选择、输入框小窗），并将截图资源与声明纳入 npm 包。
+
 ## [0.1.0] - 2026-12-17
 
 - 0.1.0 里程碑：完成中英双语界面、双语 README 与 DETAIL 文档；英文「分支规范」按语境统一为短名 `Git Branching Spec` 与全称 `Git branching model specification`；同步更新中英文界面截图；版本号升级到 0.1.0。
