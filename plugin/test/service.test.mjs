@@ -298,3 +298,17 @@ test('切换前选先提交，则改动落地后顺利切换', async () => {
     assert.match(execFileSync('git', ['log', '-1', 'main', '--pretty=%s'], { cwd: dir }).toString(), /切换前提交/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('capabilities 的 version 是插件版本，sidecar 版本单独放在 coreVersion', async () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const svc = createService({
+    client: { call: async (method) => (method === 'capabilities' ? { name: 'dsh-git-branch-spec-core', version: '0.1.0', protocol: 1 } : {}) },
+    adapter: { ensureWorkingDirectory: async () => undefined, listWorkspacePaths: () => [] },
+    defaultCwd: '',
+  });
+  const caps = await svc.capabilities();
+  assert.equal(caps.version, pkg.version);
+  assert.equal(caps.coreVersion, '0.1.0');
+  assert.equal(caps.protocol, 1);
+  assert.equal(caps.name, 'dsh-git-branch-spec-core');
+});

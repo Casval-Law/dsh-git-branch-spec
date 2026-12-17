@@ -821,6 +821,10 @@ window.__ModuleLoader__.load({
       const [repoDetected, setRepoDetected] = React.useState(false);
       const [gitAvailable, setGitAvailable] = React.useState(true);
       const [busy, setBusy] = React.useState(false);
+      const refreshState = React.useRef({ cwd: '', busy: false });
+      const refreshLatestRef = React.useRef(null);
+      refreshState.current.cwd = cwd;
+      refreshState.current.busy = busy;
       const [type, setType] = React.useState('feature');
       const [name, setName] = React.useState('');
       const [version, setVersion] = React.useState(VERSION);
@@ -958,12 +962,29 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function refreshNow() {
+        const st = refreshState.current;
+        if (st.busy) return;
+        st.busy = true;
+        setBusy(true);
+        setBranchMsgP('');
+        try {
+          await detectAt(st.cwd);
+        } catch (e) {
+          setBranchMsgP(String((e && e.message) || e));
+        } finally {
+          st.busy = false;
+          setBusy(false);
+        }
+      }
+      refreshLatestRef.current = refreshNow;
+
       React.useEffect(() => {
         let cancelled = false;
         (async () => {
           try {
             const caps = await getJson('/capabilities');
-            if (!cancelled && caps && caps.version) setVersion(caps.version);
+            if (!cancelled && caps && caps.version === VERSION) setVersion(caps.version);
           } catch {}
           const ov = loadOverrides();
           // Follow the current workspace; a manual override for THIS workspace
@@ -1003,6 +1024,26 @@ window.__ModuleLoader__.load({
         // Re-resolve whenever the current workspace (active session cwd) changes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [workspaceCwd]);
+
+      // Re-read when the window regains focus / becomes visible, so an external
+      // `git switch` in a terminal or IDE is reflected in the full panel too.
+      React.useEffect(() => {
+        const refetch = () => {
+          const st = refreshState.current;
+          if (st.busy || !st.cwd) return;
+          const fn = refreshLatestRef.current;
+          if (fn) fn();
+        };
+        const onVis = () => {
+          if (document.visibilityState === 'visible') refetch();
+        };
+        window.addEventListener('focus', refetch);
+        document.addEventListener('visibilitychange', onVis);
+        return () => {
+          window.removeEventListener('focus', refetch);
+          document.removeEventListener('visibilitychange', onVis);
+        };
+      }, []);
 
       async function chooseDirectory() {
         try {
@@ -1456,7 +1497,16 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { style: { ...CARD, ...(firstScreen ? { order: 30 } : {}) } },
-          h('div', { style: H_TITLE }, '分支'),
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '0 0 12px' } },
+            h('div', { style: { ...H_TITLE, margin: 0 } }, '分支'),
+            h(
+              'button',
+              { type: 'button', style: BTN, disabled: busy, title: '重新读取当前仓库的分支、模型与合并状态', onClick: refreshNow },
+              busy ? '刷新中…' : '刷新'
+            )
+          ),
           repoMissing
             ? h('div', { style: { ...SUB, marginTop: 4 } },
                 h(TipLines, { items: [

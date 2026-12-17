@@ -7,13 +7,14 @@
 // fallback), `applyModel` applies or converts a model (config-level swap +
 // required long-lived branches), and `reconcile` repairs drift on panel open.
 
-import { promises as fsp } from 'node:fs';
+import { promises as fsp, readFileSync } from 'node:fs';
 import { join, dirname, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { canCommit as policyCanCommit, classify as policyClassify } from '../scripts/branch-policy.mjs';
 
 const MODELS = ['git-flow', 'github-flow', 'gitlab-flow', 'trunk-based'];
+const PLUGIN_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 // Human-readable choices for the no-model question (same labels / intros as
 // the panel's MODELS). A no-model response must be self-describing so the
@@ -561,8 +562,9 @@ export function createService({ client, adapter, defaultCwd }) {
     };
   }
 
-  function capabilities() {
-    return client.call('capabilities', {});
+  async function capabilities() {
+    const core = (await client.call('capabilities', {})) || {};
+    return { ...core, version: PLUGIN_VERSION, coreVersion: core.version };
   }
 
   // Best-guess current repository path: probe registered workspaces (and the

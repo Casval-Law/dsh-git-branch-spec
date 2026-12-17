@@ -13,6 +13,7 @@ const repoRoot = dirname(pluginRoot);
 const README = join(repoRoot, 'README.md');
 const DEST = join(pluginRoot, 'docs', 'DETAIL.md');
 const REPO_BLOB = 'https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/';
+const RAW_BLOB = 'https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/';
 
 if (!existsSync(README)) {
   console.error('sync-detail: 找不到根 README：' + README);
@@ -22,8 +23,11 @@ if (!existsSync(README)) {
 
 // Normalize line endings, then make every relative README link absolute so it
 // still works inside the plugin-detail view (which is not served from GitHub).
+// Markdown images are loaded by the browser as media, so their src must point
+// at raw.githubusercontent.com; ordinary links still open the GitHub blob page.
 const src = readFileSync(README, 'utf8').replace(/\r\n/g, '\n');
-const out = src.replace(/\]\(\.\/([^)\s]+)\)/g, (_m, p) => '](' + REPO_BLOB + p + ')');
+const withRawImages = src.replace(/!\[([^\]]*)\]\(\.\/(docs\/images\/[^)\s]+)\)/g, (_m, alt, p) => '![' + alt + '](' + RAW_BLOB + p + ')');
+const out = withRawImages.replace(/\]\(\.\/([^)\s]+)\)/g, (_m, p) => '](' + REPO_BLOB + p + ')');
 const next = out.endsWith('\n') ? out : out + '\n';
 
 const check = process.argv.includes('--check');
