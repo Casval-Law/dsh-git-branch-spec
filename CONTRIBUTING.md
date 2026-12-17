@@ -38,7 +38,7 @@ npm run test:plugin
 Requires the Rust toolchain, Node.js >= 24.22.3 and a system `git`. Only win-x64 is supported for now.
 
 插件页的“详情”由 `plugin/scripts/sync-detail.mjs` 从根 `README.md` 生成到
-`plugin/docs/DETAIL.md`；请改根 README，不要手改 DETAIL。`prepack` 与 CI 都会跑同步/校验。
+`plugin/docs/DETAIL.md`；请改根 README，不要手改 DETAIL。`DETAIL` 顶部的 HTML hero 会在生成时换成纯 Markdown 头（DSH 详情用 omitHtml，原始 HTML 会整段隐藏）；README 的 HTML 头保持不动。`prepack` 与 CI 都会跑同步/校验。
 
 ## DSH 版本兼容
 

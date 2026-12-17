@@ -1,24 +1,16 @@
-<div align="center">
-  <img src="https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/plugin/icon.svg" width="56" height="56" alt="dsh-git-branch-spec icon" />
-  <h1>dsh-git-branch-spec</h1>
-  <p><strong>Git branching model specification — manage repositories efficiently and elegantly</strong></p>
-  <p>A task-driven Git branching model specification and automation plugin for DSH.</p>
-  <p>Four mainstream branch models · Task-driven · Automated management</p>
-  <p>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.md"><img src="https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-B85645.svg" alt="简体中文" /></a>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.en.md"><img src="https://img.shields.io/badge/lang-English-3771A4.svg" alt="English" /></a>
-  </p>
-  <p>
-    <a href="https://www.npmjs.com/package/dsh-git-branch-spec"><img src="https://img.shields.io/npm/v/dsh-git-branch-spec.svg?label=version&amp;color=B56C43" alt="npm version" /></a>
-    <a href="https://www.npmjs.com/package/dsh-git-branch-spec"><img src="https://img.shields.io/npm/dm/dsh-git-branch-spec.svg?label=downloads&amp;color=8A674F" alt="npm monthly downloads" /></a>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml"><img src="https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/stargazers"><img src="https://img.shields.io/github/stars/Casval-Law/dsh-git-branch-spec.svg?label=stars&amp;color=3B77A1" alt="GitHub stars" /></a>
-    <a href="https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-478164.svg" alt="MIT license" /></a>
-    <a href="https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions"><img src="https://img.shields.io/badge/DSH-0.3.0--rc.2%2B-4d6bfe" alt="Supported DSH versions: &gt;=0.3.0-rc.2 &lt;0.4.0" /></a>
-  </p>
-</div>
+# dsh-git-branch-spec
 
+![dsh-git-branch-spec icon](https://raw.githubusercontent.com/Casval-Law/dsh-git-branch-spec/main/plugin/icon.svg)
 
+**Git branching model specification — manage repositories efficiently and elegantly**
+
+A task-driven Git branching model specification and automation plugin for DSH.
+
+Four mainstream branch models · Task-driven · Automated management
+
+[![简体中文](https://img.shields.io/badge/lang-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-B85645.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.md) [![English](https://img.shields.io/badge/lang-English-3771A4.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.en.md)
+
+[![npm version](https://img.shields.io/npm/v/dsh-git-branch-spec.svg?label=version&color=B56C43)](https://www.npmjs.com/package/dsh-git-branch-spec) [![npm monthly downloads](https://img.shields.io/npm/dm/dsh-git-branch-spec.svg?label=downloads&color=8A674F)](https://www.npmjs.com/package/dsh-git-branch-spec) [![CI](https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml/badge.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/actions/workflows/ci.yml) [![GitHub stars](https://img.shields.io/github/stars/Casval-Law/dsh-git-branch-spec.svg?label=stars&color=3B77A1)](https://github.com/Casval-Law/dsh-git-branch-spec/stargazers) [![MIT license](https://img.shields.io/badge/license-MIT-478164.svg)](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/LICENSE) [![Supported DSH versions: >=0.3.0-rc.2 <0.4.0](https://img.shields.io/badge/DSH-0.3.0--rc.2%2B-4d6bfe)](https://www.npmjs.com/package/@deepseek-ai/dsh?activeTab=versions)
 
 ---
 
