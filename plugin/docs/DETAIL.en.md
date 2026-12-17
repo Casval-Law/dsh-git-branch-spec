@@ -188,8 +188,8 @@ In the desktop app's "Add plugin" dialog, enter `dsh-git-branch-spec`, choose an
 # Install the latest version into the web profile
 dsh plugin --profile web add dsh-git-branch-spec@latest
 
-# Or install a fixed version (currently released: 0.1.0)
-dsh plugin --profile web add dsh-git-branch-spec@0.1.0
+# Or install a fixed version (currently released: 0.1.1)
+dsh plugin --profile web add dsh-git-branch-spec@0.1.1
 
 # Update to the latest version
 dsh plugin --profile web update dsh-git-branch-spec@latest
