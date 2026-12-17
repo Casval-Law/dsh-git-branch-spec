@@ -358,7 +358,7 @@ test('Round 11: 小窗打开读到最新分支后通知输入框按钮刷新', (
 });
 
 
-test('Round 12: 完整面板表格列轨零下限，长文本自动换行，辅助信息通栏', () => {
+test('Round 12: 完整面板表格列轨零下限，长文本自动换行，辅助信息在分支列', () => {
   // BRANCH_GRID 的每个 fr 轨道都有 minmax(0, …) 下限，每行独立 grid 不再被长内容撑宽
   assert.equal(src.split("const BRANCH_GRID = 'minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 0.6fr) minmax(0, 1.3fr)';").length - 1, 1);
   assert.equal(src.split('const BRANCH_CELL = { minWidth: 0, overflowWrap: \'anywhere\' };').length - 1, 1);
@@ -379,4 +379,26 @@ test('Round 12: 完整面板表格列轨零下限，长文本自动换行，辅�
   assert.match(block, /\['领先 ' \+ \(b\.ahead \|\| 0\) \+ ' · 落后 ' \+ \(b\.behind \|\| 0\)/);
   // 合并摘要区的跨列摘要格也不得被长内容撑开
   assert.match(src, /style: \{ \.\.\.SUB, minWidth: 0, overflowWrap: 'anywhere', gridColumn: '1 \/ span 5' \}/);
+});
+
+
+test('Round 12.1: 辅助信息 h 位于分支行 grid 的直接子项层（不落进操作列 flex）', () => {
+  const i = src.indexOf('branchList.length');
+  const j = src.indexOf(": h('div', { style: { padding: '8px 10px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, '无分支')", i);
+  const block = src.slice(i, j);
+  const depthAt = (at) => {
+    let d = 0, q = null, esc = false;
+    for (let k = 0; k < at; k++) {
+      const c = block[k];
+      if (q) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === q) q = null; }
+      else if (c === "'" || c === '"') q = c;
+      else if (c === '(') d++;
+      else if (c === ')') d--;
+    }
+    return d;
+  };
+  const nameAt = block.indexOf("h('div', { title: b.name");
+  const metaAt = block.lastIndexOf('h(', block.indexOf("gridColumn: '1'"));
+  assert.ok(nameAt >= 0 && metaAt > 0);
+  assert.equal(depthAt(metaAt), depthAt(nameAt));
 });

@@ -2101,12 +2101,12 @@ window.__ModuleLoader__.load({
                               h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy || b.current, title: b.current ? '已在当前分支' : tipText(BTN_TIPS.switch), onClick: () => { setRowAction({ name: b.name, kind: 'switch-confirm' }); loadSwitchPlan(b.name); } }, '切换'),
                               h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy, title: tipText(BTN_TIPS.rename), onClick: () => { setRowAction({ name: b.name, kind: 'rename' }); setBranchRenameVal(b.name); } }, '重命名'),
                               h('button', { type: 'button', style: { ...BTN, padding: '2px 8px' }, disabled: busy || b.current, title: b.current ? '不能删除当前分支' : tipText(BTN_TIPS.delete), onClick: () => { setRowAction({ name: b.name, kind: 'delete' }); setBranchDelAhead(0); setBranchMsgP(''); } }, '删除')
-                            ),
+                            )
+                    ),
                     h(
                       'div',
                       { style: { gridColumn: '1', ...BRANCH_CELL, fontSize: 11, color: 'var(--dsw-alias-label-secondary)' } },
                       ['领先 ' + (b.ahead || 0) + ' · 落后 ' + (b.behind || 0), b.lastCommit ? h('span', { key: 'recent' }, ' · ', h('span', { style: { fontWeight: 600 } }, '最近：'), b.lastCommit.subject) : null]
-                    )
                     )
                   )
                 )
