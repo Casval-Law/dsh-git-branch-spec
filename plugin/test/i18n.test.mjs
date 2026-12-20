@@ -84,8 +84,8 @@ test('tool, command and assistant content are bilingual', () => {
   assert.match(COMMAND_DESCRIPTION.en, /current workspace repository/);
   assert.equal(COMMAND_DESCRIPTION.en, 'Show the current workspace repository for Git Branching Spec');
   assert.equal(
-    translateHostString('下一步：用提问工具问用户要不要用「Git 分支规范」帮他选一个。', 'en'),
-    'Next: use the question tool to ask the user whether they want Git Branching Spec to help them select a branch model.'
+    translateHostString('下一步：用提问工具按 modelChoices 的 label + intro 列出四种模型，并给「这次先不用」「以后都不用」两个选项。', 'en'),
+    'Next: use the question tool to list the four models with modelChoices label + intro, and add two options: "Not this time" and "Never again".'
   );
   const z = buildAssistantContent('zh');
   const e = buildAssistantContent('en');

@@ -393,3 +393,19 @@ reconcile 在**打开完整面板/小窗**时触发，返回 `adopted / repaired
 | 3.9.4 | 当前分支行 | 切换与删除置灰并有 hover 说明，重命名可用 |
 | 3.9.5 | 说明块 | 三组说明常驻、左对齐，块头「 名称 」加粗，正文按 功能/影响/边界/风险 分行，每行 ≤30 汉字 |
 | 3.9.6 | 小窗：选中非当前分支 | 先出现 切换/重命名/删除；点「切换」出确认行；取消只关确认、保留选择 |
+
+---
+
+## 11. 可选分支模型与提交保护（2026-12 整改验收）
+
+| 编号 | 操作 | 预期 |
+|---|---|---|
+| 11.1 | 无模型仓库首次 task-plan | needInput:true reason:"no-model"，hint 给「这次先不用」「以后都不用」且无「停手」字样 |
+| 11.2 | 选「这次先不用」→ action=model-choice choice=not-now → 再 task-plan | previouslyDeclined:true；照常做任务（普通 git 提交、不建分支）；本会话不再问 |
+| 11.3 | 选「以后都不用」→ model-choice choice=disabled → 再 task-plan | reason:"model-disabled" 且 needInput 不为 true；reconcile 不自动采纳、不装提交保护（无 .git/hooks 文件） |
+| 11.4 | 已应用仓库「停用分支模型」→ 打开面板 | 仍显示已停用（不会变回未应用/自动采纳） |
+| 11.5 | 显式应用模型 → 看确认文案 | 有白话「提交保护」说明（不提「钩子」）；应用后有提交保护 |
+| 11.6 | 卸载提交保护 → 打开面板 | 不再自动装回；hookStatus.optedOut:true，并提示可手动重新开启 |
+| 11.7 | 自动采纳已有配置 | 状态注「已采纳现有配置（提交保护未开启）」并有「开启提交保护」按钮 |
+| 11.8 | 版本规则 needs-policy 选「暂不设置」→ merge-status | status 变 deferred，不再每轮 needs-policy；之后可按需重选 |
+| 11.9 | 用户明确说「这次就在 main 上提交」 | 助手先说明会被提交保护拦下，给 DSH_GIT_BRANCH_SPEC_BYPASS=1 / --no-verify，由用户拍板 |

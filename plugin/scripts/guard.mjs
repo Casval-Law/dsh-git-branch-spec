@@ -69,7 +69,7 @@ if (mergeHead) {
   if (r.allow) process.exit(0);
   const src = classify(record, from);
   block([
-    '【改动许可校验】已拦截这次合并（模型：' + model + '）',
+    '【提交保护】已拦截这次合并（模型：' + model + '）',
     '功能：把 ' + from + ' 合入 ' + branch + ' 不在该模型的合流规则内。',
     '影响：合并提交没有生成；' + branch + ' 与 ' + from + ' 都保持原样。',
     '下一步：' + (src.role === 'topic'
@@ -83,7 +83,7 @@ if (mergeHead) {
 const r = canCommit(record, branch);
 if (r.allow) process.exit(0);
 block([
-  '【改动许可校验】已拦截这次提交（模型：' + model + '）',
+  '【提交保护】已拦截这次提交（模型：' + model + '）',
   '功能：' + branch + ' 属于长期分支，' + model + ' 要求改动通过临时分支合入，不能直接提交。',
   '影响：这次提交没有生成，工作区改动保持原样，未丢失。',
   '下一步：新建一条临时分支并把改动带过去，例如 git switch -c feature/xxx。',

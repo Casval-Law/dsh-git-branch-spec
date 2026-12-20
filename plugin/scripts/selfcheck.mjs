@@ -24,10 +24,10 @@ try {
   line('detect', !!d.repo, 'repo=' + d.repo + ' branch=' + d.currentBranch + ' git=' + d.gitAvailable);
   const st = await service.modelStatus(cwd);
   const model = st.data && st.data.effectiveModel;
-  line('modelStatus', !!model, 'model=' + model + ' source=' + (st.data && st.data.source));
+  line('modelStatus', st.ok !== false, 'model=' + model + ' source=' + (st.data && st.data.source));
   const plan = await service.taskBranchPlan(cwd, { intent });
   const pd = plan.data || {};
-  line('task-plan', !pd.needInput, 'action=' + (pd.recommendation && pd.recommendation.action) + ' conf=' + (pd.suggestion && pd.suggestion.confidence) + ' name=' + (pd.suggestion && pd.suggestion.name));
+  line('task-plan', plan.ok !== false, pd.needInput ? 'needInput reason=' + pd.reason : 'action=' + (pd.recommendation && pd.recommendation.action) + ' conf=' + (pd.suggestion && pd.suggestion.confidence) + ' name=' + (pd.suggestion && pd.suggestion.name));
   const ms = await service.mergeStatus(cwd);
   const md = ms.data || {};
   line('merge-status', ms.ok !== false, 'dirty=' + md.dirty + ' blocked=' + md.blockedByUncommitted + ' mergeable=' + md.mergeable + ' target=' + md.target);

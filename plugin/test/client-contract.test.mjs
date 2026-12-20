@@ -167,7 +167,7 @@ test('Round 5: 说明文案分类词统一 600 字重（TipText）', () => {
 test('Round 5: 字段标签（当前路径/分支模型/分支健康等）统一 600 字重（LeadLabel）', () => {
   assert.match(src, /function LeadLabel\(props\)/);
   assert.match(src, /h\('span', \{ style: \{ fontWeight: 600 \} \}, line\.slice\(0, i \+ sep\)\)/);
-  assert.equal((src.match(/h\(LeadLabel, \{ text: /g) || []).length, 19);
+  assert.equal((src.match(/h\(LeadLabel, \{ text: /g) || []).length, 20);
   assert.ok(src.includes("h(LeadLabel, { text: '当前路径：' + (cwd || '（未选择）')"));
   assert.match(src, /h\(LeadLabel, \{ text: modelNote \}\)/);
   assert.match(src, /h\(LeadLabel, \{ text: healthSummary \}\)/);
