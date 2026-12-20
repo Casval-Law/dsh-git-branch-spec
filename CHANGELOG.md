@@ -7,6 +7,10 @@ This file is intended to be generated automatically by
 [Conventional Commits](https://www.conventionalcommits.org/) once the project is
 published. Until then it is maintained manually.
 
+## [0.1.5] - 2026-12-20
+
+- 英文 README 与中文版同步：`README.en.md` 里的 managed hooks / managed checks 等旧说法统一改为白话 commit protection，并补充提交保护的披露边界（确认框说明、自动采纳不自动开启、卸载后不装回、可重新开启）。
+
 ## [0.1.4] - 2026-12-20
 
 - 分支模型改为可选：无模型时助手可邀请用户选型，提供「这次先不用」「以后都不用」两个选项；不再强制用户停手或阻止开始任务，偏好记在仓库本地 `.dsh/config/dsh-git-branch-spec/preferences.json`。
