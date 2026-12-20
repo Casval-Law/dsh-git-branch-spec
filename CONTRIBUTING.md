@@ -3,7 +3,7 @@
 Thanks for your interest in improving **dsh-git-branch-spec**.
 
 > Status: this project is under active development; the current version is
-> **v0.1.3**, published to npm and GitHub.
+> **v0.1.4**, published to npm and GitHub.
 
 ## Layout
 - `core/` — Rust workspace (`gf-core`, `gitflow`, `gittown`, `cli`), the sidecar.

@@ -7,6 +7,14 @@ This file is intended to be generated automatically by
 [Conventional Commits](https://www.conventionalcommits.org/) once the project is
 published. Until then it is maintained manually.
 
+## [0.1.4] - 2026-12-20
+
+- 分支模型改为可选：无模型时助手可邀请用户选型，提供「这次先不用」「以后都不用」两个选项；不再强制用户停手或阻止开始任务，偏好记在仓库本地 `.dsh/config/dsh-git-branch-spec/preferences.json`。
+- 新增 `git_branch_model` 的 `model-choice` 动作（`not-now` / `disabled` / `reset`）与 `version-policy` 的 `defer: true`；版本规则「暂不设置」被记住，不再每轮追问。
+- 「已停用」取代「取消应用」：已停用仓库不再询问、不自动采纳、不介入任务；「暂不使用」仍算未应用。
+- 提交保护（原「钩子」）改为白话披露：应用模型时在确认框说明会安装的校验；自动采纳不自动开启，卸载后不装回并提示可重新开启，自动采纳处标注未开启并给「开启提交保护」按钮。
+- 同步 GLOSSARY、ADR 0016、README/DETAIL、TESTING 及测试（61 项全过）。
+
 ## [0.1.3] - 2026-12-18
 
 - 修复插件详情页的 Markdown 显示：`README.md` 的「** Agent 协同与受管钩子**」星号后多了空格，CommonMark 不识别为加粗、星号原样显示，改为 `**Agent 协同与受管钩子**`；`sync-detail.mjs` 为 `DETAIL.md` / `DETAIL.en.md` 生成纯 Markdown 头（标题、简介、徽章），避开 DSH 详情 `omitHtml` 隐藏 README HTML hero 的问题。
