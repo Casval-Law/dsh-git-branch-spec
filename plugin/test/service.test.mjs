@@ -411,3 +411,98 @@ test('git_branch_model 暴露 version-policy 动作，助手规则包含版本�
   assert.match(BRANCH_MODEL_SKILL.content, /version-policy/);
   assert.match(PROMPT_SECTION_TEXT, /versionAdvice/);
 });
+
+
+test('model-choice not-now 被记住，task-plan 带 previouslyDeclined，且不再说停手', async () => {
+  const dir = makeRepo();
+  try {
+    const svc = makeService();
+    const set = await svc.setModelChoice(dir, 'not-now');
+    assert.equal(set.ok, true);
+    assert.equal(set.data.modelChoice, 'not-now');
+    const p = await svc.taskBranchPlan(dir, { intent: '改一下这里' });
+    assert.equal(p.data.reason, 'no-model');
+    assert.equal(p.data.previouslyDeclined, true);
+    assert.match(p.data.hint, /暂不使用/);
+    assert.ok(!p.data.hint.includes('停手'));
+    const st = await svc.modelStatus(dir);
+    assert.equal(st.data.modelChoice, 'not-now');
+    assert.equal(st.data.effectiveModel, null);
+    assert.equal(st.data.source, 'not-now');
+    assert.equal(existsSync(join(dir, '.dsh', 'config', 'dsh-git-branch-spec', 'preferences.json')), true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('model-choice disabled：task-plan 不再提问，reconcile 不自动采纳', async () => {
+  const dir = makeRepo();
+  try {
+    const svc = makeService({ repo: true, gitflow: true });
+    const set = await svc.setModelChoice(dir, 'disabled');
+    assert.equal(set.data.modelChoice, 'disabled');
+    const p = await svc.taskBranchPlan(dir, { intent: 'x' });
+    assert.equal(p.data.reason, 'model-disabled');
+    assert.equal(p.data.disabled, true);
+    assert.notEqual(p.data.needInput, true);
+    const reco = await svc.reconcile(dir);
+    assert.equal(reco.data.model, null);
+    assert.equal(reco.data.modelChoice, 'disabled');
+    assert.equal(existsSync(join(dir, '.dsh', 'config', 'dsh-git-branch-spec', 'branch-model.json')), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('clearModel 后是已停用，reconcile 不会再自动采纳', async () => {
+  const dir = makeRepo();
+  try {
+    const svc = makeService({ repo: true, gitflow: true });
+    const r = await svc.clearModel(dir);
+    assert.equal(r.data.modelChoice, 'disabled');
+    const reco = await svc.reconcile(dir);
+    assert.equal(reco.data.model, null);
+    assert.equal(existsSync(join(dir, '.dsh', 'config', 'dsh-git-branch-spec', 'branch-model.json')), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('uninstallHooks 记下 hooksOptOut，reconcile 不装回，hookStatus 有白话提示', async () => {
+  const dir = makeRepo();
+  try {
+    const svc = makeService();
+    const i = await svc.installHooks(dir);
+    assert.equal(i.ok, true);
+    const hookPath = join(dir, '.git', 'hooks', 'pre-commit');
+    assert.equal(existsSync(hookPath), true);
+    const u = await svc.uninstallHooks(dir);
+    assert.equal(u.data.optedOut, true);
+    const hs = await svc.hookStatus(dir);
+    assert.equal(hs.data.optedOut, true);
+    assert.match(hs.data.hint, /重新开启/);
+    await svc.reconcile(dir);
+    assert.equal(existsSync(hookPath), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('版本规则选暂不设置(defer)后记下，merge-status 不再 needs-policy', async () => {
+  const dir = makeRepo();
+  try {
+    addVersionManifest(dir);
+    writeModelRecord(dir, 'github-flow');
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'chore: record'], { cwd: dir });
+    execFileSync('git', ['checkout', '-q', '-b', 'feature/topic'], { cwd: dir });
+    writeFileSync(join(dir, 'feature.txt'), 'x\n');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'fix: popover refresh'], { cwd: dir });
+    const svc = makeService();
+    let rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.versionAdvice.status, 'needs-policy');
+    const d = await svc.versionPolicy(dir, undefined, { defer: true });
+    assert.equal(d.data.deferred, true);
+    rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.versionAdvice.status, 'deferred');
+    assert.equal(rd.data.versionAdvice.suggestedVersion, null);
+    await svc.versionPolicy(dir, 'semver');
+    rd = await svc.mergeReadiness(dir);
+    assert.equal(rd.data.versionAdvice.status, 'suggest');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

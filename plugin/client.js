@@ -1096,10 +1096,10 @@ window.__ModuleLoader__.load({
       start: { 功能: '先预览将新建的分支及其起点。', 影响: '确认后再创建并切换。' },
       init: { 功能: '仅初始化时只执行 git init。', 影响: '选择初始化并提交时，将暂存全部文件并完成首次提交。' },
       convert: { 功能: '清除旧模型配置并写入新模型配置。', 边界: '不删除旧分支，不提交工作区改动。' },
-      clear: { 功能: '清除本插件写入的分支规则设置与模型记录。', 影响: '如需再次使用，可重新选择模型。', 边界: '不删除分支，不提交工作区改动。' },
+      clear: { 功能: '清除本插件写入的分支规则设置与模型记录，并关闭提交保护。', 影响: '停用后不再追问，如需再次使用，可重新选择模型。', 边界: '不删除分支，不提交工作区改动。' },
       deleteConfirm: { 功能: '删除本地分支。', 风险: '删除未合并分支不可恢复。' },
       cancel: { 功能: '收起该模型的介绍。', 边界: '不修改任何设置，返回当前已启用的模型。' },
-      apply: { 功能: '将选中的模型设为分支规则并写入配置。', 影响: '更换模型前会先请求确认转换。' },
+      apply: { 功能: '将选中的模型设为分支规则并写入配置。', 影响: '更换模型前会先请求确认转换。', 边界: '同时开启提交保护：在长期分支上直接提交、或把分支合到不允许的地方，提交会被拦下并告诉你怎么做才对。' },
       keepUncommitted: { 功能: '将该项记入「用户决议暂不提交」清单。', 影响: '不影响合并判定。', 边界: '不提交、不删除文件。', 风险: '可随时移出。\n移出后重新计为未提交。' },
       moveOutUncommitted: { 功能: '从「用户决议暂不提交」清单中移除。', 影响: '该项重新计为未提交，将再次阻止合并。' },
     };
@@ -1108,6 +1108,7 @@ window.__ModuleLoader__.load({
       影响: '按新模型补建长期分支。\n仅修改配置与分支引用。',
       边界: '不删除旧分支，不提交工作区改动。',
       风险: '旧分支（如 develop）将变为普通分支。',
+      边界: '同时开启提交保护：在长期分支上直接提交、或把分支合到不允许的地方，提交会被拦下并告诉你怎么做才对。',
     };
     const ROW = { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 8px' };
     const BRANCH_GRID = 'minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 0.6fr) minmax(0, 1.3fr)';
@@ -1553,7 +1554,7 @@ window.__ModuleLoader__.load({
               if (!cancelled && rd && rd.ok !== false) {
                 const parts = [];
                 if (rd.model) parts.push('分支模型：' + ((MODELS.find((x) => x.id === rd.model) || {}).label || rd.model));
-                if (rd.adopted) parts.push('已采纳现有配置');
+                if (rd.adopted) parts.push('已采纳现有配置（提交保护未开启）');
                 if (rd.repaired) parts.push('已按记录修复配置');
                 if (rd.violations && rd.violations.length) parts.push('体检 ' + rd.violations.length + ' 处违规');
                 setModelNote(parts.join(' · '));
@@ -1860,6 +1861,7 @@ window.__ModuleLoader__.load({
           : h('div', { style: { ...INPUT, display: 'flex', alignItems: 'center', color: 'var(--dsw-alias-label-secondary)' } }, '短期分支（无前缀）');
       const sel = MODELS.find((m) => m.id === selected) || null;
       const appliedLabel = appliedModel ? ((MODELS.find((x) => x.id === appliedModel) || {}).label || appliedModel) : '';
+      const modelChoice = result && result.modelChoice ? result.modelChoice : null;
       const headerButtons = [
         { key: 'github', label: 'GitHub', href: REPO_URL, icon: 'github' },
         { key: 'issue', label: '问题反馈', href: REPO_URL + '/issues/new', icon: 'chat' },
@@ -2036,6 +2038,9 @@ window.__ModuleLoader__.load({
               )
             : null,
           modelNote ? h('div', { style: { ...SUB, marginTop: 4 } }, h(LeadLabel, { text: modelNote })) : null,
+          modelNote && modelNote.includes('提交保护未开启')
+            ? h('button', { type: 'button', style: { ...BTN, marginTop: 4 }, disabled: busy, onClick: () => guarded(async () => { const out = await getJson('/guard/install', base()); return out; }) }, '开启提交保护')
+            : null,
           branchMsgP ? h('div', { style: { ...SUB, marginTop: 4 } }, h(LeadLabel, { text: branchMsgP })) : null
         ),
 
@@ -2271,7 +2276,9 @@ window.__ModuleLoader__.load({
             : null,
           appliedModel
             ? h('div', { style: { ...SUB, marginTop: -6, marginBottom: 10 } }, h(LeadLabel, { text: '当前已启用分支模型：' + appliedLabel }))
-            : null,
+            : modelChoice === 'disabled'
+              ? h('div', { style: { ...SUB, marginTop: -6, marginBottom: 10 } }, h(LeadLabel, { text: '分支模型已停用：插件不介入，重新选择模型可再次启用。' }))
+              : null,
           h(
             'div',
             { style: { ...ROW, marginBottom: 10 } },
@@ -2893,7 +2900,7 @@ window.__ModuleLoader__.load({
           : repo
             ? '当前分支：' + (branch || '（无）')
             : '非 git 仓库';
-      const modelText = appliedModel ? labelOf(appliedModel) + '（已启用）' : '还没选分支模型';
+      const modelText = appliedModel ? labelOf(appliedModel) + '（已启用）' : (info && info.modelChoice === 'disabled' ? '已停用' : (info && info.modelChoice === 'not-now' ? '未应用（上次选了暂不使用）' : '还没选分支模型'));
 
       const anchor = state.anchor;
       const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;

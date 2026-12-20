@@ -151,7 +151,7 @@ dsh plugin --profile web add dsh-git-branch-spec@latest
 - **分支预览与切换预检**：完整面板与输入框小窗列出本地分支及角色、起点、合并目标、领先 / 落后与最近提交；切换前先预检，会被目标分支覆盖的本地改动会逐个列出，并给出「先提交再切换」「暂存并切换」「取消」三条出路；暂存后若恢复冲突，改动原样留在 stash 并提示。
 - **可合并时确认，本地完成**：topic 分支与父分支可无冲突合并时提示「合并到 X」，二次确认框列出仓库提交情况；确认后只在本地合并，不推送、不删除已合并分支（被合并分支保留并标注「已合并」）；未提交项可逐项「纳入暂不提交」白名单，仅未提交项会拦住合并。
 - **分支健康与一键清理**：分支卡顶部汇总「N 个分支 · M 条已合并可清理 · K 条任务分支有未合并提交」，可一次清理已合并的 topic 分支（先列名单确认，只删本地分支，不碰长期分支）；重命名、删除等操作同样先确认，删除未合并分支会二次提示不可逆。
-- **Agent 协同与受管钩子**：注册 `git_branch_model` 工具、`git-branch-spec` 技能与提示词；应用模型后在仓库 `.git/hooks` 安装受管校验（`pre-commit` 管直接提交、`commit-msg` 管合并），按模型策略拦截长期分支直接提交与不合规合并，并提示应合到哪条分支或如何临时绕过（`DSH_GIT_BRANCH_SPEC_BYPASS=1` 或 `--no-verify`）；trunk-based 允许直接提交 `main`；原有钩子会备份并在之后继续执行，停用模型可完整还原。
+- **Agent 协同与提交保护**：注册 `git_branch_model` 工具、`git-branch-spec` 技能与提示词；应用模型后在仓库 `.git/hooks` 安装提交保护（`pre-commit` 管直接提交、`commit-msg` 管合并），按模型策略拦截长期分支直接提交与不合规合并，并提示应合到哪条分支或如何临时绕过（`DSH_GIT_BRANCH_SPEC_BYPASS=1` 或 `--no-verify`）；trunk-based 允许直接提交 `main`；原有设置会备份并在之后继续执行，停用模型可完整还原。
 - **版本升级建议**：任务完成、准备合并时，`git_branch_model` 的 `merge-status` 在 `versionAdvice` 中给出当前版本、建议版本与依据；首次先按 `versionAdvice.choices` 询问用户选择版本规则（严格语义化 / 语义化并始终升级 / 始终只升 patch / 不自动建议），用户批准后保存到仓库本地 `.dsh/config/dsh-git-branch-spec/version-policy.json`，之后按该规则提示；插件只给建议，不会未经确认自动改版本号。
 - **可逆与安全边界**：面板与小窗都提供「停用分支模型」，只清除插件配置与模型记录，不删分支、不提交改动；所有仓库操作只在本机完成，不推送、不建远端。
 
@@ -237,7 +237,7 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 - 规则（以模型策略为主）：git-flow / GitHub Flow / GitLab Flow 必须在 topic 分支工作、不得直接改长期分支；trunk-based 允许直接改 main。分叉＝新任务且无匹配候选；工作分支优先级＝唯一匹配候选 > 当前合适 topic > 新建 > 不确定才问；合并＝任务完成（已提交 + 干净）且可无冲突时提示确认，合并后停在目标分支。
 - 任务边界：同一任务的连续改动（含文档 / 文案 / 样式等小杂活）累积在当前任务分支；跨等级任务（如 release / hotfix）且当前分支干净时，从当前任务分支分叉子分支去做、做完合回，避免污染任务分支；分支落后基线或工作区脏时先询问。
 - 刷新：分支切换 / 新建 / 重命名 / 删除 / 合并后，输入框 chip 与小窗会立即同步；完整面板的分支卡标题行右侧有「刷新」按钮，可随时重读当前仓库的分支、模型与合并状态；窗口重新获得焦点或变为可见时，完整面板与小窗都会自动刷新（覆盖终端里 `git switch` 等外部操作）。
-- 受管校验：应用模型后，插件按「该分支所属类型的策略」在仓库 `.git/hooks` 安装受管校验（`pre-commit` 管直接提交、`commit-msg` 管合并）。长期分支直接提交、以及不在合流规则内的合并（如 git-flow 里 feature 直接合 main）都会被拒绝，并提示应合到哪条分支或如何临时绕过（`DSH_GIT_BRANCH_SPEC_BYPASS=1` 或 `--no-verify`）。trunk-based 允许直接提交 main；未纳入管理的分支放行但会标记。原有钩子会备份并在之后继续执行，停用模型可完整还原。
+- 提交保护：应用模型后，插件按「该分支所属类型的策略」在仓库 `.git/hooks` 安装提交保护（`pre-commit` 管直接提交、`commit-msg` 管合并）。长期分支直接提交、以及不在合流规则内的合并（如 git-flow 里 feature 直接合 main）都会被拒绝，并提示应合到哪条分支或如何临时绕过（`DSH_GIT_BRANCH_SPEC_BYPASS=1` 或 `--no-verify`）。trunk-based 允许直接提交 main；未纳入管理的分支放行但会标记。原有设置会备份并在之后继续执行，停用模型可完整还原。
 - 一键迁移：当前在长期分支且有未提交改动时，面板与小窗都提供「迁移到新分支」，把改动（可选连同未推送提交）带到新临时分支，主分支恢复干净。
 - 记录：当前模型记录在 `.dsh/config/dsh-git-branch-spec/branch-model.json`，不随仓库提交。
 
@@ -254,7 +254,7 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 | 插件入口显示位置 | 两边显示 | 可选「两边显示 / 仅侧边栏 / 仅设置」；三个位置至少保留一个 |
 | 分支模型 | 未选择 | 在「选择分支模型」里选择并「确认应用」；已启用其他模型时先二次确认转换 |
 | 自动维护 | 应用模型后启用 | 打开面板 / 小窗时自愈配置、审计命名并补建模型必需的长期分支 |
-| 受管 Git 钩子 | 应用模型后安装 | 写入仓库 `.git/hooks/pre-commit` 与 `commit-msg`；停用模型会移除受管块并还原原有钩子 |
+| 提交保护 | 应用模型后安装 | 写入仓库 `.git/hooks/pre-commit` 与 `commit-msg`；停用模型会移除受管设置并还原原有设置 |
 
 入口位置保存在浏览器 / 桌面端 `localStorage`（键 `dsh-git-branch-spec.entryLocation`）；分支模型记录、暂不提交白名单保存在仓库本地 `.dsh/config/dsh-git-branch-spec/`。面板不会推送、不会自动提交，也不会删除未经确认的分支。
 
@@ -272,7 +272,7 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 - **预编译核心**：npm 包内含 win-x64 的 Rust sidecar（`plugin/bin/dsh-git-branch-spec-core.exe`）；其它平台需按「开发与验证」重新编译。发布到 npm 的包是 `plugin/` 目录，`plugin/bin` 不随 git 提交但会打进 npm 包。
 - **版本号**：单一来源是 `plugin/package.json` 的 `version`，由 `scripts/sync-version.mjs` 同步到根 `package.json`、`plugin/client.js` 的 `VERSION` 与 `CONTRIBUTING.md` 状态行；`npm run check:version` 校验不漂移。完整面板显示的是插件版本，sidecar 核心版本仅作为 `/capabilities` 的 `coreVersion` 供诊断。
 - **本地数据**：模型记录在 `<repo>/.dsh/config/dsh-git-branch-spec/branch-model.json`，暂不提交白名单在同目录 `keep-uncommitted.json`；二者均只写入仓库本地并被 `.git/info/exclude` 排除。入口位置存 `localStorage`。
-- **受管钩子**：应用模型后在 `<repo>/.git/hooks/pre-commit` 与 `commit-msg` 安装受管块；原有钩子会备份并在之后继续执行。停用分支模型（`clearModel`）会移除受管块并还原原有钩子；卸载插件前建议先在面板停用模型。
+- **提交保护**：应用模型后在 `<repo>/.git/hooks/pre-commit` 与 `commit-msg` 安装受管设置；原有设置会备份并在之后继续执行。停用分支模型（`clearModel`）会移除受管设置并还原原有设置；卸载插件前建议先在面板停用模型。
 - **无网络副作用**：插件运行时不需要联网，不发起网络请求、不推送、不创建远端；合并只在本地进行。卸载插件不会自动清除 `localStorage` 偏好，需要时可手动清理或重新安装覆盖。
 - **界面语言**：客户端通过 DSH `ctx.locale` 读取当前界面语言，中文（`zh` / `zh-*`）显示简体中文，其余语言回退英文；宿主侧（Agent 工具、技能、提示词与返回消息）优先读取 DSH 设置中的语言偏好，其次 `DSH_LANG` / `LC_ALL` / `LC_MESSAGES` / `LANG` 与系统区域设置，同样仅中文映射 `zh`，其余映射 `en`。
 
@@ -289,7 +289,7 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 | [README.en.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/README.en.md) | English README（英文版说明，含可点击目录） |
 | [docs/UX.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/UX.md) | 界面交互、说明文案与状态规范 |
 | [docs/TESTING.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/TESTING.md) | 测试范围、验收与限制说明 |
-| [docs/adr/](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/adr/) | 架构决策记录（双引擎、Rust sidecar、任务驱动、钩子策略等） |
+| [docs/adr/](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/adr/) | 架构决策记录（双引擎、Rust sidecar、任务驱动、提交保护等） |
 | [docs/port/PROVENANCE.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/docs/port/PROVENANCE.md) | 从 git-flow-next / Git Town 移植的来源、版本与改动 |
 | [plugin/THIRD-PARTY-NOTICES.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/plugin/THIRD-PARTY-NOTICES.md) | 第三方组件与许可证全文 |
 | [CHANGELOG.md](https://github.com/Casval-Law/dsh-git-branch-spec/blob/main/CHANGELOG.md) | 版本变更记录 |
@@ -302,7 +302,7 @@ dsh plugin --profile web update dsh-git-branch-spec@latest
 
 ## 卸载
 
-卸载前如需清理仓库里的受管钩子与模型记录，先在面板点「停用分支模型」；然后执行：
+卸载前如需清理仓库里的提交保护与模型记录，先在面板点「停用分支模型」；然后执行：
 
 ```sh
 dsh plugin --profile web remove dsh-git-branch-spec

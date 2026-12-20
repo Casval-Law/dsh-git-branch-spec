@@ -50,7 +50,10 @@ function noGitNeedInput() {
   };
 }
 
-function noModelNeedInput() {
+function noModelNeedInput(previouslyDeclined = false) {
+  const reminder = previouslyDeclined
+    ? '\n提醒：上次用户选了「暂不使用」。这一步不要机械重问；可以按当前会话/任务自行判断要不要再邀请，想邀请就先说清理由。'
+    : '';
   return {
     ok: true,
     data: {
@@ -58,8 +61,9 @@ function noModelNeedInput() {
       reason: 'no-model',
       models: MODELS,
       modelChoices: MODEL_CHOICES,
-      next: { action: 'ask-user', afterSelect: 'action=task-plan' },
-      hint: '功能：这个仓库还没有选过分支模型。\n下一步：用提问工具问用户要不要用「Git 分支规范」帮他选一个。\n下一步：按 modelChoices 的 label + intro 列出四种模型，并给「先不选」选项。\n下一步：用户同意后调用 git_branch_model action=select，成功后再调用 action=task-plan。\n边界：用户拒绝或未选择则不做任何分支操作。',
+      previouslyDeclined: !!previouslyDeclined,
+      next: { action: 'ask-user', afterSelect: 'action=task-plan', afterDecline: 'action=model-choice' },
+      hint: '功能：这个仓库还没有选过分支模型，要不要用「Git 分支规范」由用户决定。\n下一步：用提问工具按 modelChoices 的 label + intro 列出四种模型，并给「这次先不用」「以后都不用」两个选项。\n下一步：用户选了某个模型 → git_branch_model action=select，成功后再调用 action=task-plan。\n下一步：选「这次先不用」→ action=model-choice choice=not-now，然后照常做当前任务（改动留在当前分支，用普通 git 提交，不建分支、不装提交保护）；这次不要再问。\n下一步：选「以后都不用」→ action=model-choice choice=disabled，此后不再问、插件不再介入。\n边界：用户没选之前不要替用户选模型，也不要为此停下任务。' + reminder,
     },
   };
 }
@@ -222,6 +226,34 @@ async function writeVersionPolicy(cwd, rule) {
   const p = versionPolicyPath(root);
   await fsp.mkdir(dirname(p), { recursive: true });
   await fsp.writeFile(p, JSON.stringify({ schema: 1, rule, approved: true }, null, 2) + '\n', 'utf8');
+}
+
+// User answers to "use a branch model?" are kept in a repo-local preferences
+// file: modelChoice is "not-now" (this time only) or "disabled" (never again);
+// hooksOptOut remembers a user who turned 提交保护 off (do not auto-reinstall);
+// versionPolicyDeferred remembers "暂不设置" for the version rule.
+function preferencesPath(root) {
+  return join(root, '.dsh', 'config', 'dsh-git-branch-spec', 'preferences.json');
+}
+
+async function readPreferences(cwd, rootOverride) {
+  const root = rootOverride || (await gitRoot(cwd));
+  try {
+    const rec = JSON.parse(await fsp.readFile(preferencesPath(root), 'utf8'));
+    return rec && typeof rec === 'object' ? rec : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writePreferences(cwd, patch) {
+  const root = await gitRoot(cwd);
+  const cur = await readPreferences(cwd, root);
+  const next = { ...cur, ...patch };
+  const p = preferencesPath(root);
+  await fsp.mkdir(dirname(p), { recursive: true });
+  await fsp.writeFile(p, JSON.stringify(next, null, 2) + '\n', 'utf8');
+  return next;
 }
 
 function parseVersion(v) {
@@ -587,6 +619,14 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     return defaultCwd;
   }
 
+  // One place that turns the stored preference into the no-model answer.
+  // disabled is NOT a question: the plugin stays out of the way.
+  async function noModelPayload(cwd) {
+    const pref = await readPreferences(cwd);
+    if (pref.modelChoice === 'disabled') return { ok: true, data: { disabled: true, reason: 'model-disabled' } };
+    return noModelNeedInput(pref.modelChoice === 'not-now');
+  }
+
   async function detect(cwd) {
     const d = await client.call('detect', { cwd });
     const gitAvailable = await hasGit();
@@ -618,6 +658,8 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     }
     const root = rr.root;
     const rec = await readRecord(cwd, root);
+    const pref = await readPreferences(cwd, root);
+    const heldChoice = pref.modelChoice === 'not-now' || pref.modelChoice === 'disabled';
     const current = await readHeadName(rr.gitDir);
     const r = await git(root, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
     const names = r.ok ? r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
@@ -625,14 +667,14 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     if (current && !names.includes(current)) names.unshift(current);
     let detectedModel = null;
     let det = null;
-    if (!rec) {
+    if (!rec && !heldChoice) {
       try {
         const d = await client.call('detect', { cwd: root });
         detectedModel = heuristicModel(d);
         if (detectedModel) det = { engine: detectedModel === 'git-flow' ? 'gitflow' : 'gittown', model: detectedModel };
       } catch {}
     }
-    const model = (rec && rec.model) || detectedModel || null;
+    const model = heldChoice ? null : (rec && rec.model) || detectedModel || null;
     const rules = model ? rulesFor(model) : null;
     const longLived = (rules && rules.longLived) || [];
     const topics = (rules && rules.topicBranches) || [];
@@ -664,7 +706,8 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
         effectiveModel: model,
         record: rec || null,
         detected: det,
-        source: rec ? 'record' : det ? 'detected' : 'none',
+        modelChoice: pref.modelChoice || null,
+        source: pref.modelChoice === 'disabled' ? 'disabled' : pref.modelChoice === 'not-now' ? 'not-now' : rec ? 'record' : det ? 'detected' : 'none',
       },
     };
   }
@@ -703,7 +746,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
   // write the new one, ensure required long-lived branches). `shared` still
   // requests a committable .gitflow for git-flow.
   async function select(cwd, model, opts = {}) {
-    const r = await applyModel(cwd, model, true, { shared: !!opts.shared });
+    const r = await applyModel(cwd, model, true, { shared: !!opts.shared, fromReconcile: !!opts.fromReconcile });
     if (r && r.ok) {
       const d = r.data || {};
       return {
@@ -773,7 +816,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     if (!dd || !dd.repo) return notRepoNeedInput();
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    if (!model) return noModelNeedInput();
+    if (!model) return noModelPayload(cwd);
     const current = dd.currentBranch || '';
     // `git rev-parse --abbrev-ref HEAD` returns "HEAD" (not empty) when detached.
     if (!current || current === 'HEAD') return { ok: true, data: { needInput: true, reason: 'detached', model } };
@@ -818,18 +861,22 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
   async function modelStatus(cwd) {
     const dd = await detect(cwd);
     const rec = await readRecord(cwd);
+    const pref = await readPreferences(cwd);
     const detectedModel = heuristicModel(dd);
     const detected = detectedModel
       ? { engine: detectedModel === 'git-flow' ? 'gitflow' : 'gittown', model: detectedModel }
       : null;
-    const effectiveModel = (rec && rec.model) || detectedModel || null;
+    const choice = pref.modelChoice || null;
+    const held = choice === 'not-now' || choice === 'disabled';
+    const effectiveModel = held ? null : (rec && rec.model) || detectedModel || null;
     return {
       ok: true,
       data: {
         record: rec || null,
         detected,
         effectiveModel,
-        source: rec ? 'record' : detected ? 'detected' : 'none',
+        source: choice === 'disabled' ? 'disabled' : choice === 'not-now' ? 'not-now' : rec ? 'record' : detected ? 'detected' : 'none',
+        modelChoice: choice,
         repo: !!(dd && dd.repo),
         gitAvailable: !!(dd && dd.gitAvailable),
         repoRoot: dd && dd.repoRoot,
@@ -904,6 +951,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
         try { await fsp.rm(file, { force: true }); } catch {}
       }
     }
+    await writePreferences(cwd, { hooksOptOut: false });
     return { ok: true, data: { installed, dir, guardScript: scriptPath } };
   }
 
@@ -939,13 +987,15 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
         removed.push(hook);
       }
     }
-    return { ok: true, data: { removed, restored } };
+    await writePreferences(cwd, { hooksOptOut: true });
+    return { ok: true, data: { removed, restored, optedOut: true, hint: '提交保护已关闭；之后不会自动装回，需要时可在面板重新开启。' } };
   }
 
   async function hookStatus(cwd) {
     if (!cwd) return { ok: false, error: 'no workspace' };
     const dir = await hooksDir(cwd);
-    const out = { dir: dir || '', enabled: false, hooks: [], guardScript: guardScriptPath(), guardScriptExists: true };
+    const out = { dir: dir || '', enabled: false, hooks: [], guardScript: guardScriptPath(), guardScriptExists: true, optedOut: false };
+    try { out.optedOut = !!(await readPreferences(cwd)).hooksOptOut; } catch {}
     try { await fsp.access(out.guardScript); } catch { out.guardScriptExists = false; }
     for (const hook of GUARD_HOOKS) {
       let text = '';
@@ -958,6 +1008,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
       out.hooks.push({ hook, managed, backup });
     }
     out.enabled = out.hooks.some((h) => h.managed);
+    if (!out.enabled) out.hint = out.optedOut ? '提交保护当前未开启（你之前关闭过），需要时可手动重新开启。' : '提交保护当前未开启。';
     try {
       const rec = await readRecord(cwd);
       const cur = await headBranch(cwd);
@@ -991,7 +1042,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     if (!cwd) return { ok: false, error: 'no workspace' };
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    if (!model) return { ok: true, data: { needInput: true, reason: 'no-model', models: MODELS } };
+    if (!model) return noModelPayload(cwd);
     if (model === 'trunk-based') return { ok: true, data: { action: 'noop', reason: 'trunk-based' } };
     const dd = await detect(cwd);
     if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
@@ -1107,7 +1158,8 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     const created = await ensureLongLived(cwd, model);
     await writeRecord(cwd, rulesFor(model));
     await ensureExclude(cwd);
-    const guard = await installHooks(cwd);
+    await writePreferences(cwd, { modelChoice: null, modelChoiceAt: null, hooksOptOut: false });
+    const guard = opts.fromReconcile ? null : await installHooks(cwd);
     return {
       ok: true,
       data: {
@@ -1135,7 +1187,30 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     try { await fsp.rm(recordPath(root), { force: true }); } catch {}
     try { await fsp.rm(join(root, '.dsh', 'config', 'branch-model.json'), { force: true }); } catch {}
     await uninstallHooks(cwd);
-    return { ok: true, data: { model: null, cleared: model || null, removedConfigs: removed } };
+    await writePreferences(cwd, { modelChoice: 'disabled', modelChoiceAt: new Date().toISOString() });
+    return { ok: true, data: { model: null, cleared: model || null, removedConfigs: removed, modelChoice: 'disabled' } };
+  }
+
+  // Record the user's answer to the "select a branch model?" question.
+  async function setModelChoice(cwd, choice) {
+    if (!cwd) return { ok: false, error: 'no workspace' };
+    const dd = await detect(cwd);
+    if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
+    const v = String(choice || '').trim();
+    if (!['not-now', 'disabled', 'reset'].includes(v)) return { ok: false, error: 'unknown model choice: ' + v };
+    await ensureExclude(cwd);
+    if (v === 'reset') {
+      await writePreferences(cwd, { modelChoice: null, modelChoiceAt: null });
+      return { ok: true, data: { modelChoice: null } };
+    }
+    if (v === 'disabled') {
+      const rec = await readRecord(cwd);
+      if (rec) await clearModel(cwd);
+      else await writePreferences(cwd, { modelChoice: 'disabled', modelChoiceAt: new Date().toISOString() });
+      return { ok: true, data: { modelChoice: 'disabled' } };
+    }
+    await writePreferences(cwd, { modelChoice: 'not-now', modelChoiceAt: new Date().toISOString() });
+    return { ok: true, data: { modelChoice: 'not-now' } };
   }
 
   // Open-time self-heal: adopt the detect result when there is no record,
@@ -1144,15 +1219,20 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
   async function reconcile(cwd) {
     const dd = await detect(cwd);
     const rec = await readRecord(cwd);
+    const pref = await readPreferences(cwd);
+    const choice = pref.modelChoice || null;
+    if (choice === 'disabled') {
+      return { ok: true, data: { model: null, adopted: false, repaired: false, removedConfigs: [], violations: [], branchCount: 0, modelChoice: 'disabled', status: await modelStatus(cwd) } };
+    }
     const detectedModel = heuristicModel(dd);
     let adopted = false;
     let repaired = false;
     const removed = [];
-    if (!rec && detectedModel) {
+    if (!rec && detectedModel && choice !== 'not-now') {
       await writeRecord(cwd, rulesFor(detectedModel));
       adopted = true;
     }
-    const model = (rec && rec.model) || detectedModel || null;
+    const model = choice === 'not-now' ? null : (rec && rec.model) || detectedModel || null;
     if (model) {
       const need = model === 'git-flow' ? !(dd && dd.gitflow) : !(dd && dd.gittown && dd.gittown.present);
       if (need) {
@@ -1161,14 +1241,13 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
         } else {
           if (await dropGitflowConfig(cwd)) removed.push('gitflow config');
         }
-        const sel = await select(cwd, model);
+        const sel = await select(cwd, model, { fromReconcile: true });
         if (sel && sel.ok === false) return { ok: false, error: sel.message || sel.error || 'reconcile failed' };
         repaired = true;
       }
       await ensureLongLived(cwd, model);
       await writeRecord(cwd, rulesFor(model));
       await ensureExclude(cwd);
-      await installHooks(cwd);
     }
     let violations = [];
     let branchCount;
@@ -1181,7 +1260,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     } catch {}
     return {
       ok: true,
-      data: { model, adopted, repaired, removedConfigs: removed, violations, branchCount, status: await modelStatus(cwd) },
+      data: { model, adopted, repaired, removedConfigs: removed, violations, branchCount, modelChoice: choice, status: await modelStatus(cwd) },
     };
   }
 
@@ -1368,7 +1447,10 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     const wt = await worktreeState(cwd);
     const dirty = wt.items.length > 0;
     const base = { dirty, uncommittedItems: wt.items, uncommittedCount: wt.uncommittedCount, deferredCount: wt.deferredCount, blockedByUncommitted: wt.blockedByUncommitted };
-    if (!model) return { ok: true, data: { ...base, mergeable: false, reason: 'no-model' } };
+    if (!model) {
+      const pref = await readPreferences(cwd);
+      return { ok: true, data: { ...base, mergeable: false, reason: pref.modelChoice === 'disabled' ? 'model-disabled' : 'no-model' } };
+    }
     const rules = rulesFor(model);
     const head = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const current = head.ok ? head.stdout.trim() : '';
@@ -1389,20 +1471,27 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
   }
 
   // 读取或设置用户批准的版本升级规则；不传 rule 只读取，不设默认值。
-  async function versionPolicy(cwd, rule) {
+  async function versionPolicy(cwd, rule, opts = {}) {
     if (!cwd) return { ok: false, error: 'no workspace' };
     const dd = await detect(cwd);
     if (!dd || !dd.repo) return { ok: false, error: 'not a git repository' };
+    if (opts && opts.defer === true) {
+      await writePreferences(cwd, { versionPolicyDeferred: true });
+      await ensureExclude(cwd);
+      return { ok: true, data: { rule: null, approved: false, deferred: true, choices: VERSION_RULE_CHOICES } };
+    }
     if (rule !== undefined && rule !== null && String(rule).trim() !== '') {
       const r = String(rule).trim();
       if (!VERSION_RULES.includes(r)) return { ok: false, error: 'unknown version rule: ' + r, choices: VERSION_RULE_CHOICES };
       await writeVersionPolicy(cwd, r);
+      await writePreferences(cwd, { versionPolicyDeferred: false });
       await ensureExclude(cwd);
       const choice = VERSION_RULE_CHOICES.find((c) => c.id === r);
       return { ok: true, data: { rule: r, approved: true, label: choice.label, choices: VERSION_RULE_CHOICES } };
     }
     const policy = await readVersionPolicy(cwd);
-    return { ok: true, data: { rule: policy ? policy.rule : null, approved: !!policy, choices: VERSION_RULE_CHOICES } };
+    const pref = await readPreferences(cwd);
+    return { ok: true, data: { rule: policy ? policy.rule : null, approved: !!policy, deferred: !policy && !!pref.versionPolicyDeferred, choices: VERSION_RULE_CHOICES } };
   }
 
   // 任务完成、准备合并时的版本升级建议：规则未获用户批准前只返回询问协议，不给建议版本。
@@ -1413,6 +1502,19 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     const policy = await readVersionPolicy(cwd, root);
     const base = { manifest: manifest.rel, packageName: manifest.name || null, currentVersion: manifest.version };
     if (!policy) {
+      const pref = await readPreferences(cwd, root);
+      if (pref.versionPolicyDeferred) {
+        return {
+          ...base,
+          status: 'deferred',
+          reason: 'version-policy-deferred',
+          rule: null,
+          suggestedVersion: null,
+          bump: null,
+          choices: VERSION_RULE_CHOICES,
+          message: '已选择「暂不设置」版本规则；之后不再自动提醒，需要时可再选。',
+        };
+      }
       return {
         ...base,
         status: 'needs-policy',
@@ -1422,7 +1524,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
         bump: null,
         choices: VERSION_RULE_CHOICES,
         next: { action: 'ask-user', afterSet: 'action=merge-status' },
-        hint: '功能：这个仓库还没有版本升级规则。\n下一步：用提问工具按 choices 的 label + intro 询问用户采用哪种规则，并给「暂不设置」选项。\n下一步：用户选择后调用 git_branch_model action=version-policy 带 versionRule=所选 id，然后重新调用 action=merge-status。\n边界：用户未选择前不要建议或修改版本号。',
+        hint: '功能：这个仓库还没有版本升级规则。\n下一步：用提问工具按 choices 的 label + intro 询问用户采用哪种规则，并给「暂不设置」选项。\n下一步：用户选择后调用 git_branch_model action=version-policy 带 versionRule=所选 id，然后重新调用 action=merge-status。\n下一步：用户选「暂不设置」→ 调用 action=version-policy 带 defer:true，本仓库记下这个选择；之后由你按会话/任务择时，想再问就先说理由，不要每轮必问。\n边界：用户未选择前不要建议或修改版本号。',
       };
     }
     const rule = policy.rule;
@@ -1619,7 +1721,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     if (!dd || !dd.repo) return notRepoNeedInput();
     const st = await modelStatus(cwd);
     const model = st.data && st.data.effectiveModel;
-    if (!model) return noModelNeedInput();
+    if (!model) return noModelPayload(cwd);
     const lb = await listBranches(cwd);
     const d = lb.data || {};
     if (d.unborn) return { ok: true, data: { needInput: true, reason: 'unborn', model } };
@@ -1854,6 +1956,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     uninstallHooks,
     hookStatus,
     migrateToTopic,
+    setModelChoice,
   };
   return i18n ? wrapService(raw, i18n) : raw;
 }
