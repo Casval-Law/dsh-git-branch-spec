@@ -7,6 +7,12 @@ This file is intended to be generated automatically by
 [Conventional Commits](https://www.conventionalcommits.org/) once the project is
 published. Until then it is maintained manually.
 
+## [0.1.6] - 2026-12-20
+
+- 修复合并/切换等操作后输入框 chip 未立即显示当前分支的问题：操作成功响应即定向更新 chip，并以真实重读对账。
+- 三处界面（完整面板、小窗、chip）统一订阅仓库变化：新增同源 SSE 推送与指纹巡检，SSE 不可用时自动降级为可见性感知轮询；busy 期间排队刷新不再丢弃。
+- `/overview` 提速：批量读取引用/配置与并发分支检查，git 子进程与延迟明显下降。
+
 ## [0.1.5] - 2026-12-20
 
 - 英文 README 与中文版同步：`README.en.md` 里的 managed hooks / managed checks 等旧说法统一改为白话 commit protection，并补充提交保护的披露边界（确认框说明、自动采纳不自动开启、卸载后不装回、可重新开启）。
