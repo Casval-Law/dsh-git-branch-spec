@@ -83,6 +83,8 @@
 | 3.3.9 | 面板合并 `feature/x` 到 `develop` 成功后 | 面板、chip、重开小窗都显示 `develop`（合并后停在目标分支） |
 | 3.3.10 | 面板/小窗任一分支切换、重命名、删除、新建后 | chip 立即显示新分支，无需切换会话 |
 | 3.3.11 | 在外部终端 `git switch` 后切回窗口 | chip 自动刷新为新分支（window focus） |
+| 3.3.17 | 面板/小窗/助手工具合并或切换成功后（最迟 300ms 内） | chip 立即显示目标/当前分支，三处一致；SSE 变更后不需窗口重聚焦 |
+| 3.3.18 | 在外部终端 git switch 且窗口保持可见（插件外变化） | ≤2.5 秒内 chip、面板、小窗自动跟随；文档隐藏期间不轮询 |
 | 3.3.12 | trunk-based 模型下直接在 main 改动 | 不强制新建分支（允许直接改 main） |
 | 3.3.13 | 当前在 `feature/x`（干净），发「修复文档 typo」 | `recommendation.action:"continue"`（小杂活与 feature 同级，累积在当前分支） |
 | 3.3.14 | 当前在 `feature/x`（干净），发「紧急修复崩溃」（hotfix） | `recommendation.action:"sub-branch"`、`base:"feature/x"`、`requiredType:"hotfix"` |

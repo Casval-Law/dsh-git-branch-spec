@@ -2,7 +2,22 @@
 
 import { localizeDeep, localizeToolDefinition, translateHostString } from './i18n.js';
 
+// Agent-tool actions that can move HEAD or refs; after a successful execution
+// the revision hub is poked so the composer chip / popover / panel refresh
+// without waiting for focus or a polling tick (ADR 0017).
+const MUTATING_ACTIONS = new Set(['select', 'run', 'ensure-branch', 'create', 'switch', 'rename', 'delete', 'merge', 'guard', 'model-choice']);
+
 export function registerTool(adapter, service, i18n) {
+  async function runTool(args, exec) {
+    const cwd = args.cwd || (await service.cwdFor(exec.agent));
+    const out = await definition.executeInner(cwd, args, exec);
+    // Known mutations: wake the refresh channel so open surfaces re-read now.
+    try {
+      if (service._hub && MUTATING_ACTIONS.has(args.action) && out && out.ok !== false) service._hub.notify(cwd);
+    } catch {}
+    return out;
+  }
+
   const definition = {
     name: 'git_branch_model',
     description:
@@ -98,8 +113,10 @@ export function registerTool(adapter, service, i18n) {
         return [{ type: 'text', text }];
       },
     },
-    async execute(args, exec) {
-      const cwd = args.cwd || (await service.cwdFor(exec.agent));
+    execute(args, exec) {
+      return runTool(args, exec);
+    },
+    async executeInner(cwd, args, exec) {
       switch (args.action) {
         case 'detect':
           return service.detect(cwd);

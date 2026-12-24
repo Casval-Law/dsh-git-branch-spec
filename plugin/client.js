@@ -775,15 +775,41 @@ window.__ModuleLoader__.load({
     // ---- cross-component refresh signal ----
     // The composer chip lives in a different slot from the popover/panel, so a
     // model change over there must broadcast before the chip re-reads status.
-    const refresh = { version: 0, branchVersion: 0, listeners: new Set() };
+    const refresh = { version: 0, branchVersion: 0, repoVersion: 0, listeners: new Set(), listenersRepo: new Set(), optimistic: null };
     function bumpModelRefresh() {
       refresh.version++;
       refresh.branchVersion++;
       for (const fn of refresh.listeners) fn();
+      for (const fn of refresh.listenersRepo) fn();
     }
     function bumpBranchRefresh() {
       refresh.branchVersion++;
       for (const fn of refresh.listeners) fn();
+    }
+    // Known repository mutations (merge/switch/rename/delete) call this so
+    // the panel and popover re-read too, not only the chip. While a surface is
+    // busy the re-read is deferred to the end of the operation (see busy queue).
+    function bumpRepoRefresh() {
+      refresh.repoVersion++;
+      for (const fn of refresh.listenersRepo) fn();
+    }
+    // ADR 0017 optimistic update: after a mutation returns its authoritative
+    // result (e.g. merge -> { current }), the chip shows that branch at once;
+    // the next real /overview read reconciles it. This is NOT a cache of old
+    // state (rejected by ADR 0008), it is the response of the action just run.
+    function optimisticBranch(cwd, branch) {
+      if (!cwd || !branch) return;
+      refresh.optimistic = { cwd: String(cwd), branch: String(branch) };
+      bumpBranchRefresh();
+    }
+    function useRepoRefresh() {
+      const [, force] = React.useReducer((x) => x + 1, 0);
+      React.useEffect(() => {
+        const fn = () => force();
+        refresh.listenersRepo.add(fn);
+        return () => refresh.listenersRepo.delete(fn);
+      }, []);
+      return refresh.repoVersion;
     }
     function useModelRefresh() {
       const [, force] = React.useReducer((x) => x + 1, 0);
@@ -871,6 +897,123 @@ window.__ModuleLoader__.load({
       }, []);
       const isStale = React.useCallback((tok) => tok !== seq.current, []);
       return { next, isStale };
+    }
+
+    // ---- repository watch (ADR 0017) ----
+    // One watcher per cwd shared by every mounted surface. Prefers the SSE
+    // channel (/events); if it cannot open or errors, falls back to polling
+    // the lightweight fingerprint endpoint (/watch). Only polls while the
+    // document is visible; hidden -> stop, visible -> immediate re-check.
+    const repoWatch = { entries: new Map(), pollMs: 1500, sseRetryMs: 5000 };
+    function repoWatchSubscribe(cwd, onChange) {
+      if (!cwd) return () => {};
+      let entry = repoWatch.entries.get(cwd);
+      if (!entry) {
+        entry = { cwd, listeners: new Set(), es: null, timer: null, pollTimer: null, lastRev: null, mode: 'idle', closed: false, sseFailures: 0 };
+        repoWatch.entries.set(cwd, entry);
+      }
+      entry.listeners.add(onChange);
+      if (entry.listeners.size === 1) startRepoWatch(entry);
+      return () => {
+        const e = repoWatch.entries.get(cwd);
+        if (!e) return;
+        e.listeners.delete(onChange);
+        if (e.listeners.size === 0) {
+          stopRepoWatch(e);
+          repoWatch.entries.delete(cwd);
+        }
+      };
+    }
+    function repoWatchEmit(entry, rev) {
+      if (!rev || entry.mode === 'hidden' || entry.closed) return;
+      if (entry.lastRev === rev) return;
+      entry.lastRev = rev;
+      for (const fn of [...entry.listeners]) {
+        try { fn(rev); } catch {}
+      }
+    }
+    function startRepoWatch(entry) {
+      entry.closed = false;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        entry.mode = 'hidden';
+        return;
+      }
+      if (typeof EventSource === 'function') {
+        try {
+          const es = new EventSource(API + '/events?cwd=' + encodeURIComponent(entry.cwd));
+          entry.es = es;
+          entry.mode = 'sse';
+          es.addEventListener('state', (ev) => {
+            try {
+              const d = JSON.parse((ev && ev.data) || '{}');
+              entry.sseFailures = 0;
+              repoWatchEmit(entry, d.rev);
+            } catch {}
+          });
+          es.onerror = () => {
+            entry.sseFailures++;
+            try { es.close(); } catch {}
+            if (entry.es === es) entry.es = null;
+            if (entry.closed || entry.mode === 'hidden') return;
+            // SSE unavailable (host does not stream / connection lost): poll.
+            entry.mode = 'poll';
+            pollRepoWatch(entry);
+          };
+          return;
+        } catch {
+          entry.es = null;
+        }
+      }
+      entry.mode = 'poll';
+      pollRepoWatch(entry);
+    }
+    function stopRepoWatch(entry) {
+      entry.closed = true;
+      if (entry.es) { try { entry.es.close(); } catch {} entry.es = null; }
+      if (entry.pollTimer) { clearInterval(entry.pollTimer); entry.pollTimer = null; }
+      entry.mode = 'idle';
+    }
+    function pollRepoWatch(entry) {
+      if (entry.closed) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        entry.mode = 'hidden';
+        if (entry.pollTimer) { clearInterval(entry.pollTimer); entry.pollTimer = null; }
+        return;
+      }
+      entry.mode = 'poll';
+      const check = async () => {
+        if (entry.closed || entry.mode !== 'poll') return;
+        try {
+          const r = await getJson('/watch', { cwd: entry.cwd });
+          const dd = (r && (r.data || r)) || {};
+          if (dd.rev) repoWatchEmit(entry, dd.rev);
+        } catch {}
+      };
+      if (!entry.pollTimer) {
+        check();
+        entry.pollTimer = setInterval(check, repoWatch.pollMs);
+        if (entry.pollTimer.unref) entry.pollTimer.unref();
+      }
+    }
+    if (typeof document !== 'undefined') {
+      try {
+        document.addEventListener('visibilitychange', () => {
+          for (const e of repoWatch.entries.values()) {
+            if (document.visibilityState === 'visible') {
+              if (e.mode === 'hidden') {
+                e.closed = false;
+                startRepoWatch(e);
+              }
+            } else if (document.visibilityState === 'hidden') {
+              // Save work while hidden: stop the channel/poller entirely and
+              // re-evaluate the next time the document becomes visible.
+              e.mode = 'hidden';
+              if (e.es) { try { e.es.close(); } catch {} e.es = null; }
+              if (e.pollTimer) { clearInterval(e.pollTimer); e.pollTimer = null; }
+            }
+          }
+        });
+      } catch {}
     }
 
     // ---- last-known workspace cwd ----
@@ -1353,6 +1496,9 @@ window.__ModuleLoader__.load({
           : undefined;
       const aws = useActiveWorkspace();
       const req = useRequestSeq();
+      const repoVersion = useRepoRefresh();
+      const pendingPanelRefresh = React.useRef(null);
+      const lastRepoVersionRef = React.useRef(0);
       const userPickedModelRef = React.useRef(false);
       const workspaceCwd = aws.cwd || currentCwd || (props && props.cwd) || lastKnownCwd || null;
       const [overrides, setOverrides] = React.useState(loadOverrides);
@@ -1423,7 +1569,7 @@ window.__ModuleLoader__.load({
       function resetTransient() {
         setSelected(null);
         userPickedModelRef.current = false;
-        setBusy(false);
+        setBusy(false); flushPendingPanelRefresh();
         setType('feature');
         setName('');
         setModelNote('');
@@ -1459,7 +1605,7 @@ window.__ModuleLoader__.load({
         } catch (e) {
           setResult({ ok: false, message: String((e && e.message) || e) });
         } finally {
-          setBusy(false);
+          setBusy(false); flushPendingPanelRefresh();
         }
       }
 
@@ -1508,7 +1654,7 @@ window.__ModuleLoader__.load({
 
       async function refreshNow() {
         const st = refreshState.current;
-        if (st.busy) return;
+        if (st.busy) { pendingPanelRefresh.current = st.cwd || cwd; return; }
         st.busy = true;
         setBusy(true);
         setBranchMsgP('');
@@ -1518,7 +1664,8 @@ window.__ModuleLoader__.load({
           setBranchMsgP(String((e && e.message) || e));
         } finally {
           st.busy = false;
-          setBusy(false);
+          setBusy(false); flushPendingPanelRefresh();
+          flushPendingPanelRefresh();
         }
       }
       refreshLatestRef.current = refreshNow;
@@ -1589,6 +1736,30 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
+      // ADR 0017: the panel follows repository changes from any surface.
+      // Busy operations never drop the event: it is queued and applied in
+      // the operation's finally block (flushPendingPanelRefresh).
+      function flushPendingPanelRefresh() {
+        const p = pendingPanelRefresh.current;
+        if (!p) return;
+        pendingPanelRefresh.current = null;
+        detectAt(p);
+      }
+      React.useEffect(() => {
+        if (repoVersion === lastRepoVersionRef.current) return;
+        lastRepoVersionRef.current = repoVersion;
+        if (busy) { pendingPanelRefresh.current = pendingPanelRefresh.current || cwd; return; }
+        detectAt(cwd);
+      }, [repoVersion, busy]);
+      React.useEffect(() => {
+        if (!cwd) return;
+        const un = repoWatchSubscribe(cwd, () => {
+          if (busy) { pendingPanelRefresh.current = cwd; return; }
+          detectAt(cwd);
+        });
+        return un;
+      }, [cwd, busy]);
+
       async function chooseDirectory() {
         try {
           const p = pickDirectoryFn ? await pickDirectoryFn() : null;
@@ -1645,7 +1816,7 @@ window.__ModuleLoader__.load({
         } catch (e) {
           setBranchMsgP(String((e && e.message) || e));
         } finally {
-          setBusy(false);
+          setBusy(false); flushPendingPanelRefresh();
         }
       }
 
@@ -1687,10 +1858,11 @@ window.__ModuleLoader__.load({
             setRowAction(null);
             setSwitchPlan(null);
             await detectAt(cwd);
+            bumpRepoRefresh();
           } catch (e) {
             setBranchMsgP(String((e && e.message) || e));
           } finally {
-            setBusy(false);
+            setBusy(false); flushPendingPanelRefresh();
           }
         }
 
@@ -1735,10 +1907,11 @@ window.__ModuleLoader__.load({
           const warn = rd && rd.warning ? '提示：' + rd.warning : '';
           setBranchMsgP('已合并 ' + (rd && rd.merged) + ' 到 ' + (rd && rd.into) + '，当前在 ' + ((rd && rd.current) || (rd && rd.into)) + '；' + (rd && rd.merged) + ' 仍保留（已合并，可安全删除）' + (warn ? '；' + warn : ''));
           await detectAt(cwd);
+            bumpRepoRefresh();
         } catch (e) {
           setBranchMsgP(String((e && e.message) || e));
         } finally {
-          setBusy(false);
+          setBusy(false); flushPendingPanelRefresh();
         }
       }
 
@@ -1756,7 +1929,7 @@ window.__ModuleLoader__.load({
         } catch (e) {
           setBranchMsgP(String((e && e.message) || e));
         } finally {
-          setBusy(false);
+          setBusy(false); flushPendingPanelRefresh();
         }
       }
 
@@ -1778,10 +1951,11 @@ window.__ModuleLoader__.load({
               setRowAction(null);
             }
             await detectAt(cwd);
+            bumpRepoRefresh();
           } catch (e) {
             setBranchMsgP(String((e && e.message) || e));
           } finally {
-            setBusy(false);
+            setBusy(false); flushPendingPanelRefresh();
           }
         }
 
@@ -1807,11 +1981,12 @@ window.__ModuleLoader__.load({
               setBranchMsgP('已删除 ' + target);
               setRowAction(null);
               await detectAt(cwd);
+            bumpRepoRefresh();
             }
           } catch (e) {
             setBranchMsgP(String((e && e.message) || e));
           } finally {
-            setBusy(false);
+            setBusy(false); flushPendingPanelRefresh();
           }
         }
 
@@ -1832,9 +2007,10 @@ window.__ModuleLoader__.load({
             setBranchMsgP('已清理 ' + done.length + ' 个已合并分支' + (done.length ? '：' + done.join('、') : '') + (failed.length ? '；失败 ' + failed.length + ' 个' : ''));
             setCleanupConfirm(false);
             await detectAt(cwd);
+            bumpRepoRefresh();
           }
         } catch (e) { setBranchMsgP(String((e && e.message) || e)); }
-        finally { setBusy(false); }
+        finally { setBusy(false); flushPendingPanelRefresh(); }
       }
 
       const base = () => (cwd ? { cwd } : {});
@@ -2549,6 +2725,15 @@ window.__ModuleLoader__.load({
       const [applied, setApplied] = React.useState(false);
       const rv = useModelRefresh();
       const rb = useBranchRefresh();
+      // Repository watch: any rev change of this workspace wakes the chip
+      // (SSE push, or the /watch fingerprint poller when SSE is unavailable).
+      const [watchTick, setWatchTick] = React.useState(0);
+      React.useEffect(() => {
+        if (!cwd) return undefined;
+        let alive = true;
+        const un = repoWatchSubscribe(cwd, () => { if (alive) setWatchTick((n) => n + 1); });
+        return () => { alive = false; un(); };
+      }, [cwd]);
       React.useEffect(() => {
         let alive = true;
         if (!cwd) {
@@ -2557,13 +2742,19 @@ window.__ModuleLoader__.load({
           return undefined;
         }
         rememberCwd(cwd);
+        // Optimistic target from a just-completed action on this workspace;
+        // rendered at once, then reconciled by the real read below.
+        const opt = refresh.optimistic;
+        if (opt && opt.cwd === cwd && opt.branch) setBranch(opt.branch);
         (async () => {
           try {
             const r = await getJson('/overview', { cwd });
             const dd = (r && (r.data || r)) || {};
             if (!alive) return;
-            setBranch(dd.repo && dd.currentBranch ? dd.currentBranch : '');
+            const real = dd.repo && dd.currentBranch ? dd.currentBranch : '';
+            setBranch(real);
             setApplied(!!dd.effectiveModel);
+            if (refresh.optimistic && refresh.optimistic.cwd === cwd && refresh.optimistic.branch === real) refresh.optimistic = null;
           } catch {
             if (alive) { setBranch(''); setApplied(false); }
           }
@@ -2571,7 +2762,7 @@ window.__ModuleLoader__.load({
         return () => {
           alive = false;
         };
-      }, [cwd, rv, rb]);
+      }, [cwd, rv, rb, watchTick]);
       // Publish this (active) conversation's workspace so the panel can follow
       // the real workspace instead of a non-reactive last-known value.
       React.useEffect(() => {
@@ -2701,6 +2892,8 @@ window.__ModuleLoader__.load({
       const [popDeleting, setPopDeleting] = React.useState(0);
       const [popDelAhead, setPopDelAhead] = React.useState(0);
       const reqPop = useRequestSeq();
+      const popRepoVersion = useRepoRefresh();
+      const popPendingRefresh = React.useRef(false);
 
       // 瞬时状态契约（同 Panel，见 check-ui-state.mjs）。
       const TRANSIENT_STATES = [
@@ -2778,6 +2971,34 @@ window.__ModuleLoader__.load({
           alive = false;
         };
       }, [open, cwd]);
+
+      // ADR 0017: while open, follow repository changes (SSE/poll wake and
+      // cross-surface refresh events) so the popover never stays stale.
+      React.useEffect(() => {
+        if (!open || !cwd) return undefined;
+        let alive = true;
+        const un = repoWatchSubscribe(cwd, () => {
+          if (!alive) return;
+          if (branchBusy || popBranchBusy || busy) { popPendingRefresh.current = true; return; }
+          refreshPop();
+        });
+        return () => { alive = false; un(); };
+      }, [open, cwd, busy, branchBusy, popBranchBusy]);
+      React.useEffect(() => {
+        if (!open || !cwd) return undefined;
+        if (branchBusy || popBranchBusy || busy) { popPendingRefresh.current = true; return undefined; }
+        popPendingRefresh.current = false;
+        refreshPop();
+        return undefined;
+      }, [popRepoVersion]);
+
+      // Deferred refresh: an event that arrived while a popover operation was
+      // running is applied once the operation settles (never dropped).
+      React.useEffect(() => {
+        if (!open || !cwd) return;
+        if (branchBusy || popBranchBusy || busy) return;
+        if (popPendingRefresh.current) { popPendingRefresh.current = false; refreshPop(); }
+      }, [open, cwd, busy, branchBusy, popBranchBusy]);
 
       // Clear transient selection/confirm state whenever the window closes, so
       // reopening never shows a stale selection. Anything that needed an explicit

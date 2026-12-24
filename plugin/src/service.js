@@ -10,6 +10,7 @@
 import { promises as fsp, readFileSync } from 'node:fs';
 import { join, dirname, isAbsolute } from 'node:path';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { canCommit as policyCanCommit, classify as policyClassify } from '../scripts/branch-policy.mjs';
 import { wrapService } from './i18n.js';
@@ -68,8 +69,10 @@ function noModelNeedInput(previouslyDeclined = false) {
   };
 }
 
+let gitSpawnCount = 0;
 function git(cwd, args) {
   return new Promise((resolve) => {
+    gitSpawnCount += 1;
     execFile('git', args, { cwd }, (err, stdout, stderr) => {
       resolve({ ok: !err, stdout: String(stdout || ''), stderr: String(stderr || ''), error: err ? String(err.message || err) : '' });
     });
@@ -647,6 +650,82 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
   // detector (which costs ~500ms and was being repeated 2-3x per page load).
   // The Rust detector is still used once for heuristic model detection when no
   // record exists.
+  // Batched overview collector (ADR 0017): one for-each-ref for names/tips/
+  // committer dates, one git config for recorded parents, then per-branch
+  // ahead/behind/ancestor checks on those cached tips. Constant number of
+  // git spawns for the common case; per-branch rev-list only where a model
+  // rule ties a topic branch to a base.
+  async function collectBranchMetaBatch(root, names, tips, subjects, bases) {
+    const out = {};
+    for (const name of names) out[name] = { base: bases[name] || 'main', ahead: 0, behind: 0, atBase: false, lastCommit: null, unmerged: false };
+    const baseTips = new Map();
+    async function baseTip(base) {
+      if (baseTips.has(base)) return baseTips.get(base);
+      let tip = tips[base] || '';
+      if (!tip) {
+        const r = await git(root, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + base]);
+        tip = r.ok ? r.stdout.trim() : '';
+      }
+      baseTips.set(base, tip);
+      return tip;
+    }
+    // Resolve every distinct base tip up front (usually just main), then run
+    // the per-branch checks concurrently: wall time stays ~2 git spawns
+    // instead of 2*N sequential waits.
+    const distinctBases = [...new Set(Object.values(bases))];
+    await Promise.all(distinctBases.map((b) => baseTip(b)));
+    await Promise.all(names.map(async (name) => {
+      const meta = out[name];
+      const lt = tips[name] || '';
+      if (subjects[name]) meta.lastCommit = { subject: subjects[name].subject || '', date: subjects[name].date || '' };
+      if (!lt) return; // unborn branch or a name with no ref: keep the empty defaults
+      const base = meta.base;
+      const bt = baseTips.get(base) || '';
+      meta.atBase = !!(bt && lt === bt);
+      if (base === name || meta.atBase) {
+        // Same ref or identical tip: ahead=behind=0, trivially an ancestor.
+        meta.ahead = 0; meta.behind = 0; meta.unmerged = false;
+        return;
+      }
+      if (!bt) { meta.unmerged = true; return; }
+      const [counts, anc] = await Promise.all([
+        git(root, ['rev-list', '--count', '--left-right', base + '...' + name]),
+        git(root, ['merge-base', '--is-ancestor', name, base]),
+      ]);
+      if (counts.ok) {
+        const parts = counts.stdout.trim().split(/\s+/);
+        meta.behind = parseInt(parts[0], 10) || 0;
+        meta.ahead = parseInt(parts[1], 10) || 0;
+      }
+      meta.unmerged = !anc.ok;
+    }));
+    return out;
+  }
+
+  function parseConfigParents(stdout) {
+    const map = {};
+    for (const line of String(stdout || '').split(/\r?\n/)) {
+      if (!line) continue;
+      let key = '';
+      let value = '';
+      if (line.includes('\x00')) {
+        const i = line.indexOf('\x00');
+        key = line.slice(0, i);
+        value = line.slice(i + 1);
+      } else {
+        const m = /^(\S+)\s+(.*)$/.exec(line);
+        if (!m) continue;
+        key = m[1];
+        value = m[2];
+      }
+      let mm = /^git-town-branch\.(.+)\.parent$/.exec(key);
+      if (mm && value) map[mm[1]] = value;
+      mm = /^gitflow\.branch\.(.+)\.base$/.exec(key);
+      if (mm && value && !map[mm[1]]) map[mm[1]] = value;
+    }
+    return map;
+  }
+
   async function overview(cwd) {
     const gitAvailable = await hasGit();
     if (!gitAvailable) {
@@ -661,8 +740,23 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     const pref = await readPreferences(cwd, root);
     const heldChoice = pref.modelChoice === 'not-now' || pref.modelChoice === 'disabled';
     const current = await readHeadName(rr.gitDir);
-    const r = await git(root, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
-    const names = r.ok ? r.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [];
+    // One for-each-ref yields name, tip, subject and committer date for every
+    // local branch; per-ref git processes are gone.
+    const r = await git(root, ['for-each-ref', '--format=%(refname:short)%00%(objectname)%00%(subject)%00%(committerdate:iso8601)', 'refs/heads']);
+    const tips = {};
+    const subjects = {};
+    const names = [];
+    if (r.ok) {
+      for (const line of r.stdout.split(/\r?\n/)) {
+        if (!line) continue;
+        const parts = line.split('\x00');
+        const name = parts[0] || '';
+        if (!name) continue;
+        names.push(name);
+        tips[name] = parts[1] || '';
+        subjects[name] = { subject: parts[2] || '', date: parts[3] || '' };
+      }
+    }
     const unborn = !!(current && !names.includes(current));
     if (current && !names.includes(current)) names.unshift(current);
     let detectedModel = null;
@@ -678,20 +772,35 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     const rules = model ? rulesFor(model) : null;
     const longLived = (rules && rules.longLived) || [];
     const topics = (rules && rules.topicBranches) || [];
-    const branches = await Promise.all(names.map(async (name) => {
+    // One git config call replaces two spawns per branch for parents.
+    const cfg = await git(root, ['config', '--get-regexp', '^(git-town-branch\\..*\\.parent|gitflow\\.branch\\..*\\.base)$']);
+    const parents = cfg.ok ? parseConfigParents(cfg.stdout) : {};
+    const plans = names.map((name) => {
       let role = 'other';
       let startPoint = '';
       let mergeTo = [];
-      if (longLived.includes(name)) role = 'longlived';
-      else {
+      if (longLived.includes(name)) {
+        role = 'longlived';
+      } else {
         const t = topics.find((x) => x.prefix && name.startsWith(x.prefix));
-        if (t) { role = 'topic'; startPoint = t.startPoint || ''; mergeTo = t.mergeTo || []; }
+        if (t) {
+          role = 'topic';
+          startPoint = t.startPoint || '';
+          mergeTo = t.mergeTo || [];
+        }
       }
-      const base = (await branchParent(root, name)) || mergeTo[0] || (rules && rules.mainBranch) || 'main';
-      const meta = await branchMeta(root, name, base);
-      return { name, role, startPoint, mergeTo, current: name === current, ...meta, merged: role === 'topic' && !meta.unmerged && !meta.atBase };
-    }));
+      const base = parents[name] || mergeTo[0] || (rules && rules.mainBranch) || 'main';
+      return { name, role, startPoint, mergeTo, base };
+    });
+    const bases = {};
+    for (const p of plans) bases[p.name] = p.base;
+    const metaByName = await collectBranchMetaBatch(root, names, tips, subjects, bases);
+    const branches = plans.map((p) => {
+      const meta = metaByName[p.name];
+      return { name: p.name, role: p.role, startPoint: p.startPoint, mergeTo: p.mergeTo, current: p.name === current, ...meta, merged: p.role === 'topic' && !meta.unmerged && !meta.atBase };
+    });
     const currentRole = (branches.find((b) => b.current) || {}).role || 'other';
+    const st = await git(root, ['status', '--porcelain']);
     return {
       ok: true,
       data: {
@@ -700,7 +809,7 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
         repoRoot: root,
         currentBranch: current,
         currentRole,
-        dirty: await isDirty(root),
+        dirty: st.ok && st.stdout.trim().length > 0,
         branches,
         unborn,
         effectiveModel: model,
@@ -710,6 +819,25 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
         source: pref.modelChoice === 'disabled' ? 'disabled' : pref.modelChoice === 'not-now' ? 'not-now' : rec ? 'record' : det ? 'detected' : 'none',
       },
     };
+  }
+
+  // Lightweight refresh fingerprint: repository root + HEAD name/content +
+  // every local ref's name and tip, hashed. No per-branch processes.
+  async function repoRev(cwd) {
+    try {
+      const gitAvailable = await hasGit();
+      if (!gitAvailable) return { ok: true, data: { rev: 'nogit', repo: false } };
+      const rr = await resolveRepo(cwd);
+      if (!rr) return { ok: true, data: { rev: 'norepo', repo: false } };
+      let head = '';
+      try { head = await fsp.readFile(join(rr.gitDir, 'HEAD'), 'utf8'); } catch { head = ''; }
+      const r = await git(rr.root, ['for-each-ref', '--format=%(refname)%00%(objectname)', 'refs/heads']);
+      const h = createHash('sha1');
+      h.update(rr.root); h.update('\x00'); h.update(head.trim()); h.update('\x00'); h.update(r.ok ? r.stdout : '');
+      return { ok: true, data: { rev: h.digest('hex').slice(0, 20), repo: true, repoRoot: rr.root } };
+    } catch {
+      return { ok: true, data: { rev: 'error', repo: false } };
+    }
   }
 
   async function capabilities() {
@@ -1957,6 +2085,8 @@ export function createService({ client, adapter, defaultCwd, i18n }) {
     hookStatus,
     migrateToTopic,
     setModelChoice,
+    repoRev,
+    _spawnStats: () => ({ gitSpawns: gitSpawnCount }),
   };
   return i18n ? wrapService(raw, i18n) : raw;
 }

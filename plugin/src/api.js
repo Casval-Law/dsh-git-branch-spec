@@ -2,6 +2,8 @@
 // Registered as a fetch-style WebResourceRoute (GET/HEAD only, so all params
 // travel in the query string).
 
+import { createRevisionHub } from './watch.js';
+
 function jsonResponse(value, status = 200) {
   return new Response(JSON.stringify(value), {
     status,
@@ -10,6 +12,48 @@ function jsonResponse(value, status = 200) {
 }
 
 export function registerRoutes(adapter, service) {
+  // Revision hub for the refresh channel (ADR 0017): created once per route
+  // registration; the host half may also call notify on known mutations.
+  const hub = createRevisionHub({ revOf: async (cwd) => { try { const r = await service.repoRev(cwd); return (r && r.data && r.data.rev) || ''; } catch { return ''; } } });
+  const clients = new Set();
+  function sseResponse(request, cwd) {
+    const enc = new TextEncoder();
+    let sub = null;
+    let hb = null;
+    const stream = new ReadableStream({
+      start(controller) {
+        let closed = false;
+        const send = (text) => { if (closed) return; try { controller.enqueue(enc.encode(text)); } catch { closed = true; } };
+        const cleanup = () => {
+          if (closed) { /* still run cleanup once below */ }
+          if (sub) { try { sub.close(); } catch {} sub = null; }
+          if (hb) { clearInterval(hb); hb = null; }
+          clients.delete(cleanup);
+          closed = true;
+          try { controller.close(); } catch {}
+        };
+        clients.add(cleanup);
+        send('retry: 1500\n\n');
+        sub = hub.subscribe(cwd, (ev) => {
+          if (!ev || !ev.rev) return;
+          if (!closed) send('event: state\ndata: ' + JSON.stringify({ cwd, rev: ev.rev }) + '\n\n');
+        });
+        hb = setInterval(() => { if (!closed) send(': hb\n\n'); }, 20000);
+        if (hb.unref) hb.unref();
+        if (request && request.signal) {
+          try { request.signal.addEventListener('abort', cleanup, { once: true }); } catch {}
+        }
+      },
+      cancel() {
+        if (sub) { try { sub.close(); } catch {} sub = null; }
+        if (hb) { clearInterval(hb); hb = null; }
+        for (const c of [...clients]) c();
+      },
+    });
+    return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'connection': 'keep-alive' } });
+  }
+  service._hub = hub;
+
   const resource = async (request) => {
     const url = new URL(request.url, 'http://localhost');
     const q = url.searchParams;
@@ -19,6 +63,8 @@ export function registerRoutes(adapter, service) {
       if (sub === '/capabilities') return jsonResponse(await service.capabilities());
       if (sub === '/default') return jsonResponse(await service.defaultRepo());
       if (sub === '/overview') return jsonResponse(await service.overview(cwd));
+      if (sub === '/watch') return jsonResponse(await service.repoRev(cwd));
+      if (sub === '/events') return sseResponse(request, cwd);
       if (sub === '/detect') return jsonResponse(await service.detect(cwd));
       if (sub === '/model/status') return jsonResponse(await service.modelStatus(cwd));
       if (sub === '/model/apply')
